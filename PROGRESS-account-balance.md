@@ -6,5 +6,9 @@ Nhánh: fb-account-balance (worktree C:/Users/ADMIN/orca/workspaces/FLOW-BY-QB-m
 - [x] 2. Bộ phân phối trong account_pool + worker (khoá tuần tự theo tài khoản)
 - [x] 3. API/UI trang Tài khoản: đang phục vụ ai, bao nhiêu việc
 - [x] 4. Unit test
-- [ ] 5. Deploy + test thật 2–3 user
+- [x] 5. Deploy + test thật 2–3 user
 - Test: 14 test mới pass; toàn bộ suite 31 fail = y hệt baseline HEAD (lỗi có sẵn), không lỗi mới. vite build OK.
+- Deploy a7a2bea lên nail-sg (healthy). Test thật 3 user × 2 ảnh (NANO_BANANA_PRO, 1 biến thể):
+  - Trước: cả 6 ảnh vào quocbao1772003, 121,8s.
+  - Sau: admin→quocbao1772003, ngocanh→ngocanh.pgcom, phucthai→baong.pgcom; 54,9s (nhanh ~2,2 lần).
+  - Token test đã thu hồi.
