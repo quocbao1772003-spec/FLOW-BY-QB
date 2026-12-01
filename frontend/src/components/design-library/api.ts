@@ -91,7 +91,8 @@ export interface DlProduct {
   difficulty: string | null;
   shape: string | null;
   length: string | null;
-  palette: Record<string, { hex: string; pct: number; name?: string }> | null;
+  palette: Record<string, { hex: string; pct: number; name?: string }> | DlColor[] | null;
+  nails: DlNails | unknown[] | null;
   color_harmony: string | null;
   layout: string | null;
   hero_nails: number | null;
@@ -168,3 +169,11 @@ export const dlApi = {
     ),
   element: (id: string) => api<DlElement>(`/api/dl/elements/${encodeURIComponent(id)}`),
 };
+
+/** Bảng màu mới (u8): màu thật trên vùng móng, kèm móng nào + hiệu ứng ánh. */
+export type DlColor = { hex: string; pct: number; nails?: string[]; effects?: string[] };
+/** Móng tách từ ảnh khay (u8). */
+export type DlNail = { position: string; img: string | null; bbox: number[] | null; base: string | null;
+  colors: { name: string; effect: string }[] | null; tech: string[]; td: string[] };
+export type DlNails = { v: 8; source_kind: string | null; seg_ok: boolean | null; n: number | null; items: DlNail[];
+  tech_conf: Record<string, { conf: number; nails: string[] }>; td_conf: Record<string, { conf: number; nails: string[] }> };

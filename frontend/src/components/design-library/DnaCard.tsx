@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { IconExternal, IconCopy } from "../../canvas/icons";
-import { dlImg, type DlElement, type DlProduct } from "./api";
+import { dlImg, type DlColor, type DlElement, type DlNails, type DlProduct } from "./api";
 import { lab } from "./labels";
 import { COLOR_HEX } from "./FilterColumn";
 
@@ -35,7 +35,10 @@ export function DnaCard({ p, onTag, onElement }: Props) {
     if (!c || CAT_ORDER.indexOf(e.category) < CAT_ORDER.indexOf(c.category)) byPos.set(e.position, e);
   }
   const nails = [...byPos.values()].sort((a, b) => a.position.localeCompare(b.position, undefined, { numeric: true }));
-  const pal = p.palette ? (["dominant", "secondary", "accent"] as const).map((k) => p.palette?.[k]).filter(Boolean) as { hex: string; pct: number }[] : [];
+  const pal: DlColor[] = Array.isArray(p.palette) ? p.palette
+    : p.palette ? (["dominant", "secondary", "accent"] as const).map((k) => (p.palette as Record<string, DlColor>)?.[k]).filter(Boolean) as DlColor[] : [];
+  const n8 = p.nails && !Array.isArray(p.nails) && (p.nails as DlNails).v === 8 ? (p.nails as DlNails) : null;
+  const confOf = (g: string, k: string) => n8 ? (g === "technique" ? n8.tech_conf : g === "three_d" ? n8.td_conf : null)?.[k] : undefined;
   const diff = ({ easy: 1, medium: 2, hard: 3, very_hard: 4 } as Record<string, number>)[p.difficulty || ""] || 0;
   const aud = p.audience;
   const dist = p.reviews?.dist || {};
@@ -46,9 +49,10 @@ export function DnaCard({ p, onTag, onElement }: Props) {
   const tagBtn = (g: string, k: string, hot = false, searches?: number | null) => {
     const isEl = ELEMENT_GROUPS.has(g) && !!p.tags[g]?.find((t) => t.key === k)?.has_elements;
     return (
-      <button key={`${g}:${k}`} type="button" className={`dl-lk${hot ? " hot" : ""}`} onClick={() => onTag(g, k)} title={searches ? `${searches.toLocaleString("vi")} lượt tìm/tháng ở Mỹ · bấm để lọc` : isEl ? "Mở thư viện element" : "Lọc mẫu cùng tag"}>
+      <button key={`${g}:${k}`} type="button" className={`dl-lk${hot ? " hot" : ""}`} onClick={() => onTag(g, k)} title={searches ? `${searches.toLocaleString("vi")} lượt tìm/tháng ở Mỹ · bấm để lọc` : confOf(g, k) ? `Tin cậy ${Math.round((confOf(g, k)?.conf || 0) * 100)}% · móng ${confOf(g, k)?.nails.join(", ")}` : isEl ? "Mở thư viện element" : "Lọc mẫu cùng tag"}>
         {g === "color" ? <i style={{ background: COLOR_HEX[k] || "#999" }} /> : isEl ? <span className="dl-lk__el" aria-hidden="true" /> : null}
         {lab(g, k)}
+        {confOf(g, k) ? <small className="dl-lk__n">{confOf(g, k)?.nails.length}/{n8?.n}</small> : null}
       </button>
     );
   };
@@ -151,6 +155,20 @@ export function DnaCard({ p, onTag, onElement }: Props) {
         </div>
       )}
 
+      {n8 && n8.items.some((x) => x.img) ? (
+        <div className="dl-blk">
+          <div className="dl-blk__h">Móng trong mẫu <em>{n8.n} móng · cắt từ ảnh {n8.source_kind === "tray" ? "khay" : n8.source_kind === "box_open" ? "hộp mở" : "sản phẩm"}</em></div>
+          <div className="dl-els">
+            {n8.items.map((x) => (
+              <div key={x.position} className="dl-els__it" title={[x.base, ...x.tech, ...x.td].filter(Boolean).join(" · ")}>
+                <span className="dl-els__ph dl-els__ph--nail">{x.img ? <img src={dlImg(x.img)} alt="" loading="lazy" /> : null}</span>
+                <b>{x.position}</b>
+                <span>{x.base || ""}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {nails.length > 0 && (
         <div className="dl-blk">
           <div className="dl-blk__h">Element trong mẫu <em>{nails.length} móng · {p.elements.length} crop · bấm để xem chi tiết</em></div>
@@ -170,13 +188,26 @@ export function DnaCard({ p, onTag, onElement }: Props) {
         <div className="dl-blk">
           <div className="dl-blk__h">Bảng màu · kỹ thuật · độ khó</div>
           {pal.length > 0 && (
-            <div className="dl-pal">
-              {pal.map((c) => <div key={c.hex} style={{ background: c.hex, flex: Math.max(c.pct, 0.08) }}>{c.hex} · {Math.round(c.pct * (c.pct <= 1 ? 100 : 1))}%</div>)}
-            </div>
+            <>
+              <div className="dl-pal">
+                {pal.map((c) => <div key={c.hex} style={{ background: c.hex, flex: Math.max(c.pct, 0.08) }} />)}
+              </div>
+              <ul className="dl-pal-list">
+                {pal.map((c) => (
+                  <li key={c.hex}>
+                    <i style={{ background: c.hex }} />
+                    <code>{c.hex}</code>
+                    <span>{Math.round(c.pct * (c.pct <= 1 ? 100 : 1))}%</span>
+                    {c.effects?.length ? <em>{c.effects.map((e) => lab("finish", e)).join(", ")}</em> : null}
+                    {c.nails?.length ? <small>{c.nails.length === n8?.n ? "mọi móng" : c.nails.join(" ")}</small> : null}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           <dl className="dl-kv">
             <dt>Phối màu</dt><dd>{lab("harmony", p.color_harmony)}</dd>
-            <dt>Bố cục 10 móng</dt><dd>{lab("layout", p.layout)}{p.hero_nails != null ? ` · ${p.hero_nails} móng hero` : ""}</dd>
+            <dt>Bố cục</dt><dd>{p.hero_nails != null ? `${p.hero_nails} móng · ` : ""}{lab("layout", p.layout)}</dd>
             <dt>Độ khó</dt>
             <dd><span className="dl-diff">{[1, 2, 3, 4].map((i) => <i key={i} className={i <= diff ? "on" : ""} />)}</span>{lab("diff", p.difficulty)} · đối chiếu bậc giá {p.price_tier || "—"}</dd>
           </dl>
