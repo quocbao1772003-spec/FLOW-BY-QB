@@ -28,6 +28,22 @@ Không lưu mật khẩu ở đâu cả. Mỗi tài khoản vẫn đăng nhập 
 - Ảnh tham chiếu và ảnh gốc làm video thuộc tài khoản khác sẽ được tự upload lại sang tài khoản đang chạy, từ bản lưu trên máy.
 - Mỗi board có một Flow project riêng cho từng tài khoản. Project cũ trước khi có tính năng này được tính là của tài khoản đầu tiên kết nối.
 
+## Chia đều người dùng ra các tài khoản (01/12/2026)
+
+**Trước đây:** mỗi lệnh hỏi kho tài khoản "tài khoản đầu tiên còn lượt" (`account_pool._select`), mà kho dùng chung xếp tài khoản quản trị viên lên đầu. Worker cho các user chạy song song (khoá theo user), nên 3–5 người tạo cùng lúc đều bắn vào **cùng 1 tài khoản Google**, 2 tài khoản còn lại ngồi không — vừa chậm vừa dễ dính `UNUSUAL_ACTIVITY`.
+
+**Bây giờ** (`agent/flowboard/services/account_balance.py`, nối ở `account_pool.pick_client/hold/account_lock`):
+
+- *Người đang chạy* = user có lệnh đang chờ/đang chạy, hoặc vừa xong trong 3 phút (bấm tạo liên tục vẫn giữ tài khoản).
+- Mỗi người được gán 1 tài khoản còn sống (extension online, đã nhận diện, còn lượt) có **ít người khác nhất**, hoà thì ít việc nhất, rồi theo thứ tự ▲▼ (gốc admin trước). Số người ≤ số tài khoản → mỗi người 1 tài khoản riêng; nhiều hơn → dùng chung, chia đều.
+- Gán "dính": lệnh sau của cùng người ở lại tài khoản cũ (ref/project ổn định), trừ khi tài khoản đó chết/hết lượt hoặc có tài khoản khác vắng hơn hẳn.
+- **Trong 1 tài khoản các lệnh chạy lần lượt** (khoá theo tài khoản); song song chỉ giữa các tài khoản khác nhau. Video Veo nhả khoá ngay khi Google nhận lệnh (chờ render chỉ là đọc trạng thái).
+- Mất extension giữa chừng (`extension_disconnected`) → lệnh ảnh chạy lại trên tài khoản khác; hết lượt → như cũ (đánh dấu Hết lượt, sang tài khoản kế).
+- Chọn tay **Ưu tiên dùng** (`use_flow_account`) vẫn thắng: chỉ chia tự động khi không chỉ định.
+- Áp cho 3 làn riêng: `flow` (ảnh, edit, Veo qua API), `music` (Flow Music), `video_ui` (video qua tab Flow).
+
+Trang **Tài khoản** hiện thêm: ô *Người chạy / tài khoản* (và "đang dùng chung" khi người > tài khoản), mỗi thẻ có dòng *Đang phục vụ: tên · làn · số việc* và trạng thái *Đang tạo · N việc trong hàng*. API: `GET /api/accounts` trả thêm `balance` và `accounts[].serving`.
+
 ## Trang Tài khoản Flow
 
 | Mục | Ý nghĩa |

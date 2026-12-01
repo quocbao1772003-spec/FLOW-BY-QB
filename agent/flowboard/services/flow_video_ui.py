@@ -292,7 +292,10 @@ async def run_job(params: dict, pool: Any, out_path: Path, *,
     cands = candidates(pool, params.get("account"))
     if not cands:
         return {"error_detail": "no connected account"}, "EXTENSION_OFFLINE"
-    client = next((c for c in cands if not is_busy(pool.key_of(c))), cands[0])
+    from flowboard.services.flow_music import _hold, _pick, _running
+
+    client = _pick(pool, "video_ui", cands) or next(
+        (c for c in cands if not is_busy(pool.key_of(c))), cands[0])
     key = pool.key_of(client)
     call_id = uuid.uuid4().hex
     state = CallState(call_id, out_path, on_step)
@@ -308,8 +311,10 @@ async def run_job(params: dict, pool: Any, out_path: Path, *,
         "ref_images": params.get("ref_images"), "max_credits": params.get("max_credits"),
         "download_quality": params.get("download_quality") or "1080p",
     }
-    async with lock_for(key):
+    with _hold(pool, "video_ui", client):
+      async with lock_for(key):
         register_call(state)
+        _running(pool, "video_ui", client)
         try:
             with pool.pin(client):
                 send = call_factory(client)

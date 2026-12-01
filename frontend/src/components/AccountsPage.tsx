@@ -44,6 +44,29 @@ export interface FlowAccountRow {
   last_error: string | null;
   extension_version: string | null;
   today?: Usage;
+  /** Who this account serves right now (agent: services/account_balance.py). */
+  serving?: Serving;
+}
+
+interface ServedUser {
+  user: string;
+  name: string;
+  lane: "flow" | "music" | "video_ui" | string;
+  jobs: number;
+  running: boolean;
+  me?: boolean;
+}
+
+interface Serving {
+  jobs: number;
+  running: number;
+  users: ServedUser[];
+}
+
+interface Balance {
+  active_users: number;
+  accounts: number;
+  mode: "dedicated" | "shared";
 }
 
 interface SwitchEvent {
@@ -56,6 +79,7 @@ interface SwitchEvent {
 export interface AccountsData {
   /** True = every user generates with every connected account. */
   shared_pool?: boolean;
+  balance?: Balance;
   auto_rotate: boolean;
   selected: string | null;
   active: string | null;
@@ -86,7 +110,9 @@ function statusOf(a: FlowAccountRow): { label: string; tone: "on" | "ready" | "s
   if (!a.connected) return { label: "Mất kết nối", tone: "off" };
   if (a.identified === false) return { label: "Chưa nhận diện tài khoản · không được giao lệnh", tone: "spent" };
   if (a.exhausted) return { label: `Hết lượt · mở lại ${time(a.exhausted_until)}`, tone: "spent" };
-  if (a.active) return { label: "Đang dùng", tone: "on" };
+  const sv = a.serving;
+  if (sv && sv.running > 0) return { label: `Đang tạo · ${sv.jobs} việc trong hàng`, tone: "on" };
+  if (sv && sv.users.length > 0) return { label: `Đang phục vụ ${sv.users.length} người`, tone: "on" };
   return { label: "Sẵn sàng", tone: "ready" };
 }
 
@@ -157,7 +183,6 @@ export function AccountsPage() {
   const live = accounts.filter((a) => a.connected);
   const ready = live.filter((a) => !a.exhausted && a.identified !== false);
   const spent = live.filter((a) => a.exhausted);
-  const active = accounts.find((a) => a.active);
   const events = data?.events ?? [];
   const musicOf = (a: FlowAccountRow) =>
     music.find((m) => m.email.toLowerCase() === (a.email ?? a.key).toLowerCase());
@@ -262,10 +287,12 @@ export function AccountsPage() {
           </span>
         </div>
         <div className="accounts-stat">
-          <span className="accounts-stat__value accounts-stat__value--text" title={active?.key ?? ""}>
-            {active?.email ?? "—"}
+          <span className="accounts-stat__value">
+            {data?.balance ? `${data.balance.active_users}/${data.balance.accounts}` : "—"}
           </span>
-          <span className="accounts-stat__label">Đang dùng</span>
+          <span className="accounts-stat__label" title="Người đang tạo / tài khoản còn lượt. Mỗi người một tài khoản riêng; nhiều người hơn tài khoản thì chia đều.">
+            Người chạy / tài khoản{data?.balance?.mode === "shared" ? " · đang dùng chung" : ""}
+          </span>
         </div>
       </div>
 
@@ -339,6 +366,7 @@ export function AccountsPage() {
                   {data?.shared_pool && a.owner_name && <span>· {a.owner_name} kết nối</span>}
                   {a.extension_version && <span>· extension {a.extension_version}</span>}
                 </div>
+                {a.serving && a.serving.users.length > 0 && <ServingLine s={a.serving} />}
                 {a.connected && a.identified !== false && <MusicLine m={musicOf(a)} />}
                 {a.connected && a.identified !== false && (
                   <VideoBlock v={vidOf(a)} busy={vidBusy === a.key} onCheck={() => void checkVideo(a)} />
@@ -423,7 +451,9 @@ export function AccountsPage() {
       </div>
       {accounts.length > 1 && (
         <p className="accounts-hint">
-          Số thứ tự là thứ tự dùng: tài khoản 1 hết lượt thì chuyển sang 2, rồi 3. Số liệu tính từ 0 giờ hôm nay.
+          Mỗi người đang tạo được giao một tài khoản riêng (ít việc nhất); nhiều người hơn số tài khoản thì mới dùng
+          chung, chia đều. Trong một tài khoản các lệnh chạy lần lượt. Số thứ tự là thứ tự ưu tiên khi chia và khi
+          đổi tài khoản hết lượt. Số liệu tính từ 0 giờ hôm nay.
         </p>
       )}
 
@@ -572,6 +602,28 @@ function VideoBlock({ v, busy, onCheck }: { v: VideoUiAccount | undefined; busy:
       <div className="video-acc__note">
         Khi duyệt credit hoặc tải video, Chrome hiện thanh “Flowboard Bridge đang gỡ lỗi trình duyệt” — bình thường, tự mất khi xong clip.
       </div>
+    </div>
+  );
+}
+
+const LANE: Record<string, string> = { flow: "ảnh/video", music: "nhạc", video_ui: "video tab" };
+
+function ServingLine({ s }: { s: Serving }) {
+  return (
+    <div className="account-card__line account-card__line--muted">
+      <span>Đang phục vụ:</span>
+      {s.users.map((u) => (
+        <span
+          key={`${u.lane}-${u.user}`}
+          className={`account-tag${u.running ? " account-tag--accent" : ""}`}
+          title={`${u.name}${u.me ? " (bạn)" : ""} · ${LANE[u.lane] ?? u.lane} · ${u.jobs} việc${u.running ? " · đang chạy" : ""}`}
+        >
+          {u.name}
+          {u.me ? " (bạn)" : ""} · {LANE[u.lane] ?? u.lane}
+          {u.jobs > 0 ? ` · ${u.jobs}` : ""}
+        </span>
+      ))}
+      {s.jobs > 0 && <span>· {s.jobs} việc trong hàng</span>}
     </div>
   );
 }

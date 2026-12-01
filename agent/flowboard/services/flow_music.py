@@ -433,6 +433,21 @@ def candidates(pool: Any, only: Optional[str] = None) -> list[Any]:
     return out
 
 
+def _pick(pool: Any, lane: str, clients: list) -> Optional[Any]:
+    fn = getattr(pool, "pick_client", None)
+    return fn(lane, clients) if fn else None
+
+def _hold(pool: Any, lane: str, client: Any):
+    import contextlib
+
+    fn = getattr(pool, "hold", None)
+    return fn(lane, client) if fn else contextlib.nullcontext(client)
+
+def _running(pool: Any, lane: str, client: Any) -> None:
+    fn = getattr(pool, "mark_running", None)
+    if fn:
+        fn(lane, client)
+
 async def run_job(params: dict, pool: Any, out_dir: Path, *, is_canceled=None,
                   fm_factory: Callable[[Any], FlowMusic] = lambda c: FlowMusic(bridge_call(c)),
                   **kw) -> tuple[dict, Optional[str]]:
@@ -449,11 +464,14 @@ async def run_job(params: dict, pool: Any, out_dir: Path, *, is_canceled=None,
                  if music_key(pool, c) not in tried and pool._exhausted(music_key(pool, c), now) is None]
         if not avail:
             return ({"tried": tried}, last.code if last else "credits_exhausted")
-        # prefer an idle account; otherwise queue on the first one
-        client = next((c for c in avail if not is_busy(music_key(pool, c))), avail[0])
+        # spread users over accounts (account_balance); else prefer an idle one
+        client = _pick(pool, "music", avail) or next(
+            (c for c in avail if not is_busy(music_key(pool, c))), avail[0])
         mkey = music_key(pool, client)
-        async with lock_for(mkey):
+        with _hold(pool, "music", client):
+          async with lock_for(mkey):
             try:
+                _running(pool, "music", client)
                 with pool.pin(client):
                     res = await generate_songs(fm_factory(client), params, out_dir, is_canceled=is_canceled, **kw)
                 res["account"] = pool.key_of(client)

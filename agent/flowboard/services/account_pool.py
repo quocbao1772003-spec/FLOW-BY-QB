@@ -32,7 +32,7 @@ import logging
 import threading
 import time
 from datetime import datetime, timedelta
-from typing import Any, Iterator, Optional
+from typing import Any, Iterable, Iterator, Optional
 
 try:
     from zoneinfo import ZoneInfo
@@ -84,6 +84,11 @@ class AccountPool:
         )
         self._state_path = state_path
         self._music: dict[str, dict] = {}  # email -> last seen Flow Music credits/session
+        # Spreads concurrent Flowboard users over the accounts (account_balance.py)
+        from flowboard.services.account_balance import Balancer
+
+        self.balancer = Balancer()
+        self._acct_locks: dict[tuple[str, str], Any] = {}
         self._state: dict[str, Any] = {
             "auto_rotate": True,
             "selected": None,        # account key the user picked
@@ -381,6 +386,85 @@ class AccountPool:
         finally:
             self._pinned.reset(token)
 
+    # ── spreading users over accounts (Owner 01/12/2026) ──────────────────
+    @classmethod
+    def lane_user(cls) -> str:
+        uid = cls._uid()
+        return f"u{uid}" if uid is not None else "local"
+
+    def account_lock(self, lane: str, key: str):
+        """One job at a time per account and lane (parallel calls on one
+        Google account get flagged UNUSUAL_ACTIVITY)."""
+        import asyncio
+
+        with self._lock:
+            lk = self._acct_locks.get((lane, key))
+            if lk is None:
+                lk = self._acct_locks[(lane, key)] = asyncio.Lock()
+            return lk
+
+    def pick_client(self, lane: str, clients: Optional[list] = None, *,
+                    exclude: Iterable[str] = (), rotating: bool = False) -> Optional[Any]:
+        """Account for the current user's next job in ``lane``.
+
+        ``clients`` given (music / video tab lanes): spread among those.
+        Otherwise (Flow image/video API): a manual choice ("Ưu tiên dùng") is
+        honoured as before; with automatic mode the user gets the available
+        account the fewest other active users are on (see account_balance).
+        ``rotating``: re-pick after a failure (quota / lost extension) —
+        respects the auto-switch setting and the recheck window."""
+        ex = {k.lower() for k in exclude}
+        if clients is None:
+            conn = [c for c in self.connected_clients() if self.key_of(c) not in ex]
+            known = [c for c in conn if self.identified(c)]
+            if rotating:
+                conn = known
+            elif known:
+                conn = known
+            if not conn:
+                return None
+            prefs = self._prefs()
+            auto = prefs.get("auto_rotate", True)
+            now = time.time()
+            if rotating and not auto:
+                return None
+            if not rotating:
+                sel = prefs.get("selected")
+                chosen = next((c for c in conn if self.key_of(c) == sel), None)
+                if chosen is not None and (not auto or self.is_available(chosen, now)):
+                    return chosen
+                if not auto:
+                    return chosen or conn[0]
+            fresh = [c for c in conn if self.is_available(c, now)]
+            if not fresh:
+                if rotating:
+                    fresh = [c for c in conn if now - float(
+                        (self._state["exhausted"].get(self.key_of(c)) or {}).get("at") or 0) >= RECHECK_AFTER_S]
+                else:
+                    return self._select(exclude=tuple(ex))
+            clients = fresh
+        else:
+            clients = [c for c in clients if self.key_of(c) not in ex]
+        if not clients:
+            return None
+        keys = [self.key_of(c) for c in clients]
+        k = self.balancer.choose(lane, self.lane_user(), keys)
+        return clients[keys.index(k)] if k in keys else clients[0]
+
+    @contextlib.contextmanager
+    def hold(self, lane: str, client: Any) -> Iterator[Any]:
+        """Book the current user's job on ``client`` (shown on the accounts
+        page, counted when spreading the next users)."""
+        user, key = self.lane_user(), self.key_of(client)
+        self.balancer.place(lane, user, key)
+        try:
+            yield client
+        finally:
+            self.balancer.release(lane, user, key)
+
+    def mark_running(self, lane: str, client: Any) -> None:
+        self.balancer.start(lane, self.lane_user(), self.key_of(client))
+
     # ── state changes ─────────────────────────────────────────────────────
     def mark_exhausted(self, client: Any, reason: str = "") -> None:
         key = self.key_of(client)
@@ -521,7 +605,32 @@ class AccountPool:
                 r["base"] = (u is None) or u.role == "admin"
         except Exception:  # noqa: BLE001
             pass
+        names: dict[str, str] = {}
+
+        def who(u: str) -> str:
+            if u not in names:
+                label = "Local" if u == "local" else u
+                if u.startswith("u") and u[1:].isdigit():
+                    try:
+                        from flowboard.services.users import get_user
+
+                        usr = get_user(int(u[1:]))
+                        if usr:
+                            label = usr.display_name or usr.username
+                    except Exception:  # noqa: BLE001
+                        pass
+                names[u] = label
+            return names[u]
+
+        for r in listed:
+            view = self.balancer.account_view(r["key"])
+            for x in view["users"]:
+                x["name"] = who(x["user"])
+                x["me"] = x["user"] == self.lane_user()
+            r["serving"] = view
+        n_ok = len([c for c in self.connected_clients() if self.identified(c) and self.is_available(c, now)])
         return {
+            "balance": self.balancer.summary("flow", n_ok),
             "shared_pool": self.shared(),
             "auto_rotate": self.auto_rotate,
             "selected": prefs.get("selected"),
@@ -539,6 +648,8 @@ class AccountPool:
             self._state.update({"auto_rotate": True, "selected": None, "order": [],
                                 "exhausted": {}, "labels": {}, "primary": None, "events": [],
                                 "users": {}})
+            self._acct_locks.clear()
+        self.balancer.reset()
 
 
 class FlowClientProxy:

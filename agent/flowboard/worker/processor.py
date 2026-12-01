@@ -9,6 +9,7 @@ round-trip is ported.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import time
 from datetime import datetime, timezone
@@ -126,28 +127,25 @@ async def _handle_create_project(params: dict) -> tuple[dict, Optional[str]]:
 
 # One Flow project per Google account per app session for image generation.
 _image_sessions: dict[str, str] = {}
-_image_session_lock: Optional[asyncio.Lock] = None
+# Per account, so accounts serving different users don't wait on each other.
+_image_session_locks: dict[str, asyncio.Lock] = {}
 
 
 def reset_image_project_session() -> None:
-    global _image_session_lock
     _image_sessions.clear()
-    _image_session_lock = None
+    _image_session_locks.clear()
 
 
 async def _new_image_project(ref_ids: list[str]) -> dict:
     """Create lazily once per app session and account; sync references into
     that project (re-uploading from the local cache when they live in another
     project or another account)."""
-    global _image_session_lock
     from flowboard.services import account_projects
     from flowboard.services.flow_sdk import is_valid_project_id
     from flowboard.services.media_project_sync import ensure_media_ids_in_project
 
-    if _image_session_lock is None:
-        _image_session_lock = asyncio.Lock()
-    async with _image_session_lock:
-        account = account_projects.current_account() or "_"
+    account = account_projects.current_account() or "_"
+    async with _image_session_locks.setdefault(account, asyncio.Lock()):
         project_id = _image_sessions.get(account)
         if project_id is None:
             created = await get_flow_sdk().create_project(
@@ -383,6 +381,7 @@ async def _handle_gen_video(params: dict) -> tuple[dict, Optional[str]]:
     )
     if dispatch.get("error"):
         return dispatch, str(dispatch["error"])[:200]
+    release_account_lock()
 
     op_names = dispatch.get("operation_names") or []
     if not op_names:
@@ -704,6 +703,7 @@ async def _handle_gen_video_omni(params: dict) -> tuple[dict, Optional[str]]:
     )
     if dispatch.get("error"):
         return dispatch, str(dispatch["error"])[:200]
+    release_account_lock()
 
     op_names = dispatch.get("operation_names") or []
     if not op_names:
@@ -1000,13 +1000,32 @@ _DEFAULT_HANDLERS: dict[str, Handler] = {
 
 
 def _request_user(rid: int) -> Optional[int]:
+    return _request_info(rid)[0]
+
+def lane_for(req_type: Optional[str], params: Optional[dict]) -> Optional[str]:
+    """Which account queue a job uses: "flow" (Flow API: images, Veo),
+    "music" (Flow Music tab), "video_ui" (Flow video tab); None = no Google
+    account involved (OpenAI images)."""
+    if req_type in ("gen_music", "stems_music"):
+        return "music"
+    if req_type == "gen_video_ui":
+        return "video_ui"
+    if req_type in ("gen_image", "edit_image") and _is_openai(params or {}):
+        return None
+    return "flow"
+
+def _request_info(rid: int) -> tuple[Optional[int], Optional[str]]:
+    """(Flowboard user id, account lane) of a queued request."""
     try:
         with get_session() as s:
             req = s.get(Request, rid)
-            uid = (req.params or {}).get("_user_id") if req else None
-            return uid if isinstance(uid, int) else None
+            if req is None:
+                return None, None
+            params = req.params or {}
+            uid = params.get("_user_id")
+            return (uid if isinstance(uid, int) else None), lane_for(req.type, params)
     except Exception:  # noqa: BLE001
-        return None
+        return None, None
 
 
 class WorkerController:
@@ -1036,18 +1055,31 @@ class WorkerController:
                 rid = await asyncio.wait_for(self._queue.get(), timeout=0.5)
             except asyncio.TimeoutError:
                 continue
-            uid = _request_user(rid)
+            uid, lane = _request_info(rid)
             if uid is None:
                 await self._process_one(rid)
                 continue
+            # The user counts as "running" from the moment the job is queued,
+            # so the balancer spreads the next users away from their account.
+            from flowboard.services.flow_client import account_pool
+
+            if lane:
+                account_pool.balancer.begin(lane, f"u{uid}")
             lock = self._user_locks.setdefault(uid, asyncio.Lock())
-            task = asyncio.create_task(self._run_for_user(lock, rid))
+            task = asyncio.create_task(self._run_for_user(lock, rid, uid, lane))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
 
-    async def _run_for_user(self, lock: asyncio.Lock, rid: int) -> None:
-        async with lock:
-            await self._process_one(rid)
+    async def _run_for_user(self, lock: asyncio.Lock, rid: int,
+                            uid: Optional[int] = None, lane: Optional[str] = None) -> None:
+        try:
+            async with lock:
+                await self._process_one(rid)
+        finally:
+            if lane and uid is not None:
+                from flowboard.services.flow_client import account_pool
+
+                account_pool.balancer.end(lane, f"u{uid}")
 
     def request_shutdown(self) -> None:
         self._shutdown.set()
@@ -1173,6 +1205,19 @@ class WorkerController:
 # so after trying every image model on it — are re-run on the next account.
 _ROTATING_TYPES = {"gen_image", "edit_image"}
 
+# Video jobs call this right after Google accepted the job, so the account
+# takes the next job while the clip renders (polling is just reads).
+_release_account: "contextvars.ContextVar" = contextvars.ContextVar("flowboard_release_account", default=None)
+
+def release_account_lock() -> None:
+    fn = _release_account.get()
+    if fn is not None:
+        fn()
+
+def _is_offline_error(err) -> bool:
+    e = str(err or "")
+    return e.startswith("extension_disconnected") or e == "extension_not_connected"
+
 
 async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tuple[dict, Optional[str]]:
     from flowboard.services import account_projects
@@ -1182,13 +1227,68 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
     if _is_openai(params):
         # OpenAI jobs don't touch Google Flow accounts (no pin, no rotation).
         return await handler(dict(params))
-    client = account_pool.current()
+    lane = lane_for(req_type, params)
+    if lane != "flow":
+        # Music / Flow-video-tab jobs pick (and lock) their account inside
+        # their own service (flow_music / flow_video_ui), same balancer.
+        return await handler(dict(params))
+    client = account_pool.pick_client("flow") or account_pool.current()
     tried: list[str] = []
     switched: list[dict] = []
     while True:
         key = account_pool.key_of(client) if client.connected else None
-        with account_pool.pin(client):
-            result, err = await handler(dict(params))
+        if key:
+            # One job at a time per Google account; jobs of different users
+            # run side by side on different accounts.
+            moved = False
+            with account_pool.hold("flow", client):
+                lock = account_pool.account_lock("flow", key)
+                await lock.acquire()
+                released = False
+
+                def release() -> None:
+                    nonlocal released
+                    if not released:
+                        released = True
+                        lock.release()
+
+                rtok = _release_account.set(release)
+                try:
+                    if not client.connected:
+                        # Lost while waiting — move this user to another account.
+                        alt = account_pool.pick_client("flow", exclude=tried + [key])
+                        if alt is not None and alt is not client:
+                            tried.append(key)
+                            client = alt
+                            moved = True
+                    if not moved:
+                        account_pool.mark_running("flow", client)
+                        with account_pool.pin(client):
+                            result, err = await handler(dict(params))
+                finally:
+                    _release_account.reset(rtok)
+                    release()
+            if moved:
+                continue
+        else:
+            with account_pool.pin(client):
+                result, err = await handler(dict(params))
+        if (
+            err
+            and key
+            and req_type in _ROTATING_TYPES
+            and _is_offline_error(err)
+            and len(tried) < 3
+        ):
+            tried.append(key)
+            nxt = account_pool.pick_client("flow", exclude=tried, rotating=True)
+            if nxt is not None:
+                nkey = account_pool.key_of(nxt)
+                logger.info("account %s lost its extension — retrying on %s", key, nkey)
+                switched.append({"from": key, "to": nkey, "reason": str(err)[:160]})
+                account_pool.record_switch(key, nkey, str(err))
+                client = nxt
+                continue
         if (
             err
             and key
@@ -1197,7 +1297,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
         ):
             account_pool.mark_exhausted(client, err)
             tried.append(key)
-            nxt = account_pool.next_account(set(tried))
+            nxt = account_pool.pick_client("flow", exclude=tried, rotating=True)
             if nxt is not None:
                 nkey = account_pool.key_of(nxt)
                 logger.info("account %s out of quota — retrying on %s", key, nkey)
