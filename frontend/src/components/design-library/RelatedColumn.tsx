@@ -99,7 +99,7 @@ function Elements({ tag, what, onBackSim, onWhat, onElement }: { tag: string; wh
           ))}
         </div>
       )}
-      {data && data.whats.length === 0 && <p className="dl-muted">Lọc theo loài/kiểu cụ thể (cúc, lan, mèo…) sẽ có khi stage u2 trên máy phụ chạy xong.</p>}
+      {data && data.whats.length === 0 && <p className="dl-muted">Lọc theo loài/kiểu cụ thể (cúc, lan, mèo…) đang được AI gắn dần (stage u2 trên máy phụ).</p>}
       <div className="dl-egrid">
         {items.map((e) => (
           <button key={e.id} type="button" className="dl-etile" onClick={() => onElement(e)} title={e.shape_desc || ""}>
@@ -107,7 +107,7 @@ function Elements({ tag, what, onBackSim, onWhat, onElement }: { tag: string; wh
               {e.img && <img src={dlImg(e.img)} alt="" loading="lazy" />}
               {e.quality && <span className="dl-q">{e.quality.toUpperCase()}</span>}
             </span>
-            <span className="dl-etile__b">{e.what || e.code}</span>
+            <span className="dl-etile__b">{e.what_key || e.what || e.code}</span>
           </button>
         ))}
         {!data && Array.from({ length: 9 }, (_, i) => <span key={i} className="dl-etile dl-skel" />)}
@@ -171,7 +171,7 @@ function ElementDetail({ id, hasList, onBackSim, onBackEls, onProduct, onElement
           </div>
         </>
       )}
-      <div className="dl-sec-h"><h3>Mẫu chứa element này</h3><span className="dl-muted">{e.what ? `cùng "${e.what}"` : "cùng loại"}</span></div>
+      <div className="dl-sec-h"><h3>Mẫu chứa element này</h3><span className="dl-muted">{e.what_key ? `cùng "${e.what_key}"` : "cùng loại"}</span></div>
       {e.source && (
         <button type="button" className="dl-src" onClick={() => onProduct(e.source!.sku)}>
           {e.source.img && <img src={dlImg(e.source.img)} alt="" />}

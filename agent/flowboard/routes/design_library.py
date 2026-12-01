@@ -343,7 +343,7 @@ def _el_where(tag: Optional[str], category: Optional[str], subtype: Optional[str
     if subtype:
         clauses.append("e.subtype = ?"); params.append(subtype)
     if what:
-        clauses.append("e.what = ?"); params.append(what.lower())
+        clauses.append("e.what_key = ?"); params.append(what.lower())
     if uid:
         clauses.append("e.uid = ?"); params.append(uid)
     if brand:
@@ -363,9 +363,9 @@ def elements(tag: Optional[str] = None, category: Optional[str] = None, subtype:
     n_products = db.execute(f"select count(distinct e.uid) from element e {w}", p).fetchone()[0]
     # nhóm con "là gì" (loài hoa, con vật…) — chỉ có khi u2 đã chạy
     w2, p2, _, _ = _el_where(tag, category, subtype, None, uid, q, brand)
-    whats = [{"key": r["what"], "n": r["n"]} for r in db.execute(
-        f"select e.what, count(*) n from element e {w2} and e.what is not null and e.what != '' "
-        f"group by e.what order by n desc limit 14", p2)]
+    whats = [{"key": r["what_key"], "n": r["n"]} for r in db.execute(
+        f"select e.what_key, count(*) n from element e {w2} and e.what_key is not null "
+        f"group by e.what_key order by n desc limit 16", p2)]
     # quality a/b trước, mỗi SP tối đa 2 crop ở trang đầu cho đa dạng
     rows = db.execute(
         f"select * from (select e.*, row_number() over (partition by e.uid order by e.quality) rn from element e {w}) "
@@ -390,8 +390,8 @@ def element(element_id: str) -> dict:
     if src is not None:
         d["source"]["img_large"] = (src["img"] or "").replace("p/", "pl/", 1) or None
     # mẫu khác có cùng loại element (ưu tiên cùng 'what')
-    key_sql = "e.what = ?" if d.get("what") else "e.category = ? and e.subtype = ?"
-    key_p = [d["what"]] if d.get("what") else [d["category"], d["subtype"]]
+    key_sql = "e.what_key = ?" if d.get("what_key") else "e.category = ? and e.subtype = ?"
+    key_p = [d["what_key"]] if d.get("what_key") else [d["category"], d["subtype"]]
     rows = db.execute(f"select p.*, min(e.id) eid from element e join product p on p.uid = e.uid where {key_sql} and e.uid != ? "
                       f"group by p.uid order by p.popularity desc limit 12", [*key_p, d["uid"]]).fetchall()
     d["also_in"] = [{**_card(x), "element_id": x["eid"]} for x in rows]

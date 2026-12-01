@@ -47,6 +47,7 @@ export interface DlElement {
   img: string | null;
   bbox: number[] | null;
   what: string | null;
+  what_key: string | null;
   make: string | null;
   paint_style: string | null;
   color_pairing: string[];

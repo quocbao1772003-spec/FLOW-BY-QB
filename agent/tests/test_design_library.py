@@ -17,7 +17,7 @@ create table tag(id integer primary key, grp text, key text, searches int, n int
 create table product_tag(uid text, tag_id int);
 create table element(id text primary key, code text, uid text, position text, role text, category text, subtype text, shape_desc text,
   colors text, finish text, size text, placement text, quality text, ip int, img text, bbox text, what text, make text, paint_style text,
-  color_pairing text, occasions text, seasons text, holidays text, audience text, age_band text, confidence real, popularity_pct real);
+  color_pairing text, what_key text, occasions text, seasons text, holidays text, audience text, age_band text, confidence real, popularity_pct real);
 create table similar(uid text, other text, score int, why text);
 create table review(id text primary key, uid text, rating int, date text, body text, has_photo int, verified int, topics text, sentiment text);
 create table symbol(element text, meanings text, brands text, uids text);
@@ -51,8 +51,8 @@ def dlib(tmp_path, monkeypatch):
         db.execute("insert into product_tag values (?,?)", (u, t))
     db.execute("insert into similar values ('handora__choco','handora__petal',71,?)", (json.dumps([["three_d", "sculpted_flower"]]),))
     for i, (u, q, what) in enumerate([("handora__choco", "a", "daisy"), ("handora__petal", "b", "daisy"), ("handora__petal", "c", "orchid")]):
-        db.execute("insert into element (id,code,uid,position,category,subtype,quality,ip,img,what,colors) values (?,?,?,?,?,?,?,?,?,?,?)",
-                   (f"e{i}", f"C{i}", u, f"P{i+1}", "3d_sculpted", "flower", q, 0, "e/" + "b" * 16 + ".webp", what, "[]"))
+        db.execute("insert into element (id,code,uid,position,category,subtype,quality,ip,img,what,what_key,colors) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (f"e{i}", f"C{i}", u, f"P{i+1}", "3d_sculpted", "flower", q, 0, "e/" + "b" * 16 + ".webp", what + " flower", what, "[]"))
     db.execute("insert into review values ('r1','handora__choco',5,'2026-11-01','Love them',1,1,'[]','pos')")
     db.execute("insert into meta values ('products','4')")
     db.commit(); db.close()
