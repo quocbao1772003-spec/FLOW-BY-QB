@@ -13,6 +13,7 @@ import { LibraryPage } from "./components/LibraryPage";
 import { AccountsPage } from "./components/AccountsPage";
 import { TemplatesPage } from "./components/TemplatesPage";
 import { TeamPage } from "./components/TeamPage";
+import { DesignLibraryPage } from "./components/design-library/DesignLibraryPage";
 import { LoginScreen } from "./components/LoginScreen";
 import { PublishTemplateDialog } from "./components/PublishTemplateDialog";
 import { useSessionStore, watchUnauthorized } from "./store/session";
@@ -88,6 +89,7 @@ function Workspace() {
         {view === "accounts" && <AccountsPage />}
         {view === "templates" && <TemplatesPage />}
         {view === "team" && <TeamPage />}
+        {view === "designlib" && <DesignLibraryPage />}
       </ReactFlowProvider>
       {/* <ChatSidebar /> */}
       <AiChatPanel />

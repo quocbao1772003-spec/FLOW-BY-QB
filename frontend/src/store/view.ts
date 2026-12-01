@@ -10,7 +10,8 @@ import { create } from "zustand";
 //   accounts — Google Flow accounts (Chrome profiles) and auto switching
 //   templates — shared template library
 //   team     — admin: Flowboard user accounts
-export type AppView = "canvas" | "flows" | "imagegen" | "music" | "video" | "library" | "accounts" | "templates" | "team";
+//   designlib — Thư viện thiết kế nails (tra cứu DNA mẫu móng, element)
+export type AppView = "canvas" | "flows" | "imagegen" | "music" | "video" | "library" | "accounts" | "templates" | "team" | "designlib";
 
 interface ViewState {
   view: AppView;
@@ -18,6 +19,6 @@ interface ViewState {
 }
 
 export const useViewStore = create<ViewState>((set) => ({
-  view: "canvas",
+  view: typeof window !== "undefined" && window.location.hash.startsWith("#dl") ? "designlib" : "canvas",
   setView: (v) => set({ view: v }),
 }));

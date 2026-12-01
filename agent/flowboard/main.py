@@ -26,6 +26,7 @@ from flowboard.routes import references as references_route
 from flowboard.routes import requests as requests_route
 from flowboard.routes import music as music_route
 from flowboard.routes import video_ui as video_ui_route
+from flowboard.routes import design_library as design_library_route
 from flowboard.services.flow_client import account_pool, flow_client
 from flowboard.services.ws_server import run_ws_server
 from flowboard.worker.processor import get_worker, reset_image_project_session
@@ -245,6 +246,7 @@ app.include_router(session_route.router)
 app.include_router(users_route.router)
 app.include_router(templates_route.router)
 app.include_router(flow_import_route.router)
+app.include_router(design_library_route.router)
 
 
 from fastapi import WebSocket as _WebSocket  # noqa: E402
