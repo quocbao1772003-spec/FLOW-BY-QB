@@ -8,7 +8,7 @@ import { COLOR_HEX } from "./FilterColumn";
 // ý nghĩa/biểu tượng (chỉ brand tự nói), element theo móng, bảng màu, độ khó, review, SEO.
 
 const ROWS: [string, string][] = [
-  ["season", "Mùa & lễ"], ["occasion", "Dịp sử dụng"], ["trend", "Trend"], ["motif", "Hoạ tiết"],
+  ["season", "Mùa & lễ"], ["occasion", "Dịp sử dụng"], ["trend", "Trend tìm kiếm (Mỹ)"], ["motif", "Hoạ tiết"],
   ["technique", "Kỹ thuật"], ["three_d", "Chi tiết 3D"], ["shape", "Dáng"], ["length", "Độ dài"],
   ["color", "Màu sơn"], ["finish", "Bề mặt"], ["style", "Style"], ["vibe", "Vibe"],
 ];
@@ -43,10 +43,10 @@ export function DnaCard({ p, onTag, onElement }: Props) {
   const avg = nRev ? Object.entries(dist).reduce((a, [k, v]) => a + Number(k) * v, 0) / nRev : null;
   const topPct = p.popularity_pct != null ? Math.max(1, Math.round((1 - p.popularity_pct) * 100)) : null;
 
-  const tagBtn = (g: string, k: string, hot = false) => {
-    const isEl = ELEMENT_GROUPS.has(g);
+  const tagBtn = (g: string, k: string, hot = false, searches?: number | null) => {
+    const isEl = ELEMENT_GROUPS.has(g) && !!p.tags[g]?.find((t) => t.key === k)?.has_elements;
     return (
-      <button key={`${g}:${k}`} type="button" className={`dl-lk${hot ? " hot" : ""}`} onClick={() => onTag(g, k)} title={isEl ? "Mở thư viện element" : "Mẫu cùng tag"}>
+      <button key={`${g}:${k}`} type="button" className={`dl-lk${hot ? " hot" : ""}`} onClick={() => onTag(g, k)} title={searches ? `${searches.toLocaleString("vi")} lượt tìm/tháng ở Mỹ · bấm để lọc` : isEl ? "Mở thư viện element" : "Lọc mẫu cùng tag"}>
         {g === "color" ? <i style={{ background: COLOR_HEX[k] || "#999" }} /> : isEl ? <span className="dl-lk__el" aria-hidden="true" /> : null}
         {lab(g, k)}
       </button>
@@ -95,7 +95,7 @@ export function DnaCard({ p, onTag, onElement }: Props) {
       </div>
 
       <div className="dl-blk">
-        <div className="dl-blk__h">Tag DNA <em>bấm tag có dấu ô để mở thư viện element</em></div>
+        <div className="dl-blk__h">Tag DNA <em>tag có dấu ô mở thư viện element · tag khác thêm vào bộ lọc</em></div>
         {!p.analysed ? (
           <p className="dl-empty"><b>Mẫu chưa phân tích ảnh.</b> Pipeline đang chạy dần cho mọi brand. Khi có dữ liệu, thư viện sẽ tự cập nhật ở lần import kế tiếp.</p>
         ) : (
@@ -106,7 +106,7 @@ export function DnaCard({ p, onTag, onElement }: Props) {
               return (
                 <div className="dl-tg__row" key={g}>
                   <div className="dl-tg__l">{title}</div>
-                  <div className="dl-tg__v">{list.map((t) => tagBtn(g, t.key, g === "three_d" && t.key.startsWith("sculpted")))}</div>
+                  <div className="dl-tg__v">{(g === "trend" ? [...list].sort((a, b) => (b.searches || 0) - (a.searches || 0)) : list).map((t) => tagBtn(g, t.key, g === "three_d" && t.key.startsWith("sculpted"), g === "trend" ? t.searches : null))}</div>
                 </div>
               );
             })}

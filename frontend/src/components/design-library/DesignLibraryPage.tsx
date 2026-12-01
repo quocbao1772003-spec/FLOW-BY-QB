@@ -157,6 +157,14 @@ export function DesignLibraryPage() {
     col2.current?.scrollTo({ top: 0 });
   };
   const openTag = (g: string, k: string) => {
+    // tag có element đã crop (kỹ thuật, hoạ tiết, chi tiết 3D, bề mặt, style) → thư viện element ở cột 3;
+    // tag còn lại (mùa, dịp, trend, màu, dáng, đối tượng) → áp làm bộ lọc
+    const hasEl = prod?.tags[g]?.find((t) => t.key === k)?.has_elements;
+    if (!hasEl) {
+      const key = `${g}:${k}`;
+      update({ tags: st.tags.includes(key) ? st.tags : [...st.tags, key] });
+      return;
+    }
     update({ col3: { mode: "els", tag: `${g}:${k}` } });
     setMtab("rel");
     col3.current?.scrollTo({ top: 0 });
