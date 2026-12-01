@@ -6,10 +6,11 @@ import { useGenerationStore } from "../store/generation";
 import {
   useSettingsStore,
   OMNI_FLASH_DURATIONS,
-  IMAGE_MODEL_OPTIONS,
+  imageModelChipOptions,
   type ImageModelKey,
   type OmniFlashDuration,
 } from "../store/settings";
+import { useHasOpenAiKey, useOpenAiModels } from "../store/openaiKey";
 import { enhancePrompt, mediaUrl, patchEdge, patchNode, uploadImage, uploadImageFromUrl } from "../api/client";
 import { useReferencesStore } from "../store/references";
 import { ChipSelect } from "../components/ChipSelect";
@@ -1993,6 +1994,8 @@ export function NodeCard(props: NodeProps<FlowNode>) {
   const setVideoQuality = useSettingsStore((s) => s.setVideoQuality);
   const imageModel = useSettingsStore((s) => s.imageModel);
   const setImageModel = useSettingsStore((s) => s.setImageModel);
+  const hasOpenAiKey = useHasOpenAiKey();
+  const openAiModels = useOpenAiModels();
   const [mentions, setMentions] = useState<{
     connected: MentionNode[];
     disconnected: MentionNode[];
@@ -2521,12 +2524,7 @@ export function NodeCard(props: NodeProps<FlowNode>) {
               <ChipSelect<ImageModelKey>
                 value={imageModel}
                 heading="Model ảnh"
-                options={IMAGE_MODEL_OPTIONS.map((m) => ({
-                  value: m.key,
-                  label: m.short,
-                  menuLabel: m.label,
-                  hint: m.hint,
-                }))}
+                options={imageModelChipOptions(hasOpenAiKey, true, openAiModels)}
                 onChange={setImageModel}
                 title="Model tạo ảnh — áp dụng cho các lần tạo ảnh tiếp theo (giống mục Cài đặt)"
                 ariaLabel="Image model"

@@ -203,10 +203,23 @@ async def _media_for_project(media_ids: list[str], project_id: str) -> tuple[lis
     return synced, None
 
 
+def _is_openai(params: dict) -> bool:
+    from flowboard.services import openai_image
+
+    return openai_image.is_openai_model(params.get("image_model"))
+
 async def _handle_gen_image(params: dict) -> tuple[dict, Optional[str]]:
     prompt = params.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
         return {}, "missing_prompt"
+    if _is_openai(params):
+        # Official OpenAI Image API — straight from the server, no Flow tab.
+        from flowboard.services import openai_image
+
+        raw = params.get("ref_media_ids")
+        if not isinstance(raw, list):
+            raw = params.get("character_media_ids")
+        return await openai_image.run({**params, "ref_media_ids": raw or []})
     aspect = params.get("aspect_ratio") or "IMAGE_ASPECT_RATIO_LANDSCAPE"
     # Tier resolution: caller-stamped value first (set at dispatch time),
     # then the live value from `flow_client` (resolved authoritatively
@@ -547,6 +560,10 @@ async def _handle_edit_image(params: dict) -> tuple[dict, Optional[str]]:
         return {}, "missing_prompt"
     if not isinstance(source_media_id, str) or not source_media_id.strip():
         return {}, "missing_source_media_id"
+    if _is_openai(params):
+        from flowboard.services import openai_image
+
+        return await openai_image.run(params, edit_source=source_media_id.strip())
     aspect = params.get("aspect_ratio") or "IMAGE_ASPECT_RATIO_LANDSCAPE"
     # Tier resolution — see _handle_gen_image for rationale. Fail loud,
     # no silent fallback to Pro.
@@ -1162,6 +1179,9 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
     from flowboard.services.account_pool import is_quota_error
     from flowboard.services.flow_client import account_pool
 
+    if _is_openai(params):
+        # OpenAI jobs don't touch Google Flow accounts (no pin, no rotation).
+        return await handler(dict(params))
     client = account_pool.current()
     tried: list[str] = []
     switched: list[dict] = []
@@ -1277,7 +1297,7 @@ def finalize_node_for_request(rid: int) -> bool:
             board_id = node.board_id
             sync_state.bump(board_id)
             return True
-        if req.status == "done":
+        if req.status == "done":
             media_ids = [m if isinstance(m, str) and m else None
                          for m in (result.get("media_ids") or [])]
             media_id = next((m for m in media_ids if m), None)

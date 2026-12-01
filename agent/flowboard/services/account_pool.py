@@ -127,8 +127,11 @@ class AccountPool:
             logger.warning("could not save accounts.json: %s", exc)
 
     # ── Flowboard users (server mode) ─────────────────────────────────────
-    # Each Chrome profile is paired with one Flowboard user; a user's jobs
-    # only ever run on that user's own Google Flow accounts.
+    # Each Chrome profile is paired with one Flowboard user. Default
+    # ("shared" pool, Owner 01/12/2026): every connected account is used by
+    # everyone — admins' accounts are the base (tried first), staff accounts
+    # are merged in. FLOWBOARD_ACCOUNT_POOL=per_user restores the old rule
+    # (a user's jobs only run on that user's own accounts).
     @staticmethod
     def _uid() -> Optional[int]:
         from flowboard.services.users import current_user_id
@@ -147,9 +150,31 @@ class AccountPool:
     def owner_of(client: Any) -> Optional[int]:
         return getattr(client, "_owner_user_id", None)
 
+    @staticmethod
+    def shared() -> bool:
+        import os
+
+        return os.environ.get("FLOWBOARD_ACCOUNT_POOL", "shared").strip().lower() != "per_user"
+
     def _visible(self, client: Any) -> bool:
+        if self.shared():
+            return True
         uid = self._uid()
         return uid is None or self.owner_of(client) == uid
+
+    def _admin_owned(self, client: Any) -> bool:
+        """Base of the shared pool = accounts paired by an admin (or by
+        nobody, i.e. local / open mode)."""
+        owner = self.owner_of(client)
+        if owner is None:
+            return True
+        try:
+            from flowboard.services.users import get_user
+
+            u = get_user(owner)
+        except Exception:  # noqa: BLE001
+            return False
+        return bool(u and u.role == "admin")
 
     # ── identity ──────────────────────────────────────────────────────────
     def key_of(self, client: Any) -> str:
@@ -252,10 +277,14 @@ class AccountPool:
                    and self._visible(self._clients[i])]
         order = self._state.get("order") or []
 
+        shared = self.shared()
+
         def rank(c):
             k = self.key_of(c)
-            # Profiles that haven't told us their Google account yet go last.
-            return (not self.identified(c), order.index(k) if k in order else len(order))
+            # Profiles that haven't told us their Google account yet go last;
+            # in the shared pool the admin's accounts come first (the base).
+            base = 0 if (not shared or self._admin_owned(c)) else 1
+            return (not self.identified(c), base, order.index(k) if k in order else len(order))
 
         return sorted(out, key=rank)
 
@@ -483,7 +512,17 @@ class AccountPool:
         mine = set(rows)
         events = [e for e in reversed(self._state.get("events") or [])
                   if all_users or e.get("from") in mine or e.get("to") in mine]
+        try:
+            from flowboard.services.users import get_user
+
+            for r in listed:
+                u = get_user(r["owner_user_id"]) if r.get("owner_user_id") is not None else None
+                r["owner_name"] = (u.display_name or u.username) if u else None
+                r["base"] = (u is None) or u.role == "admin"
+        except Exception:  # noqa: BLE001
+            pass
         return {
+            "shared_pool": self.shared(),
             "auto_rotate": self.auto_rotate,
             "selected": prefs.get("selected"),
             "active": cur_key,

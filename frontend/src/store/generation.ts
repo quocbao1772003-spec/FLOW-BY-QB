@@ -3,7 +3,7 @@ import { ensureBoardProject, createRequest, getRequest, getHealth, patchNode } f
 import { generateVideoUi, VIDEO_STEPS, type VideoUiRequest } from "../api/videoUi";
 import { api } from "../api/client";
 import { useBoardStore } from "./board";
-import { useSettingsStore } from "./settings";
+import { useSettingsStore, isOpenAiModel } from "./settings";
 
 const VIDEO_UI_ASPECT = (a?: string): "16:9" | "9:16" => (a && a.includes("PORTRAIT") ? "9:16" : "16:9");
 
@@ -248,7 +248,12 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
     variantCount?: number;
     prompts?: string[];
   }) {
-    const projectId = await get().ensureProjectId();
+    // OpenAI image models run on the server with the user's own API key —
+    // no Google Flow project / plan tier needed.
+    const viaOpenAi =
+      (opts.kind ?? "image") === "image" &&
+      isOpenAiModel(useSettingsStore.getState().imageModel);
+    const projectId = viaOpenAi ? "" : await get().ensureProjectId();
     if (projectId === null) return;
 
     // Pre-flight: refuse to dispatch if the paygate tier is unknown.
@@ -259,7 +264,7 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
     // AccountPanel's "Tier unknown — Open Flow" banner is the recovery
     // path.
     const knownTier = opts.paygateTier ?? get().paygateTier;
-    if (!knownTier) {
+    if (!knownTier && !viaOpenAi) {
       set({
         error: "Open Flow once so the extension can detect your plan, then retry. (See the Tier-unknown banner in the bottom-left.)",
       });
@@ -469,7 +474,7 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
             // (what was dispatched). Tier-1 UI locks Lite + Quality so
             // we trust params directly without a backend fallback round-trip.
             const stampedImageModel =
-              req.type === "gen_image"
+              req.type === "gen_image" || req.type === "edit_image"
                 ? (req.params["image_model"] as string | undefined)
                 : undefined;
             // For Veo (`gen_video`) the dispatched `video_quality` IS the
@@ -624,7 +629,8 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
   },
 
   async refineImage(rfId, opts) {
-    const projectId = await get().ensureProjectId();
+    const viaOpenAi = isOpenAiModel(useSettingsStore.getState().imageModel);
+    const projectId = viaOpenAi ? "" : await get().ensureProjectId();
     if (projectId === null) return;
 
     const node = useBoardStore.getState().nodes.find((n) => n.id === rfId);

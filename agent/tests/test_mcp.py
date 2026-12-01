@@ -99,6 +99,9 @@ def test_aspect_and_model_mapping():
     assert mcp_server._video_aspect("1:1") == "VIDEO_ASPECT_RATIO_PORTRAIT"
     assert mcp_server._image_model("pro") == "NANO_BANANA_PRO"
     assert mcp_server._image_model("Nano Banana 2.1") == "NANO_BANANA_2_1"
+    assert mcp_server._image_model("gpt-image-2.6-flare") == "OPENAI:gpt-image-2.6-flare"
+    assert mcp_server._image_model("OPENAI:GPT-Image-2.6-Sunburst") == "OPENAI:gpt-image-2.6-sunburst"
+    assert mcp_server._image_model("dall-e-3") == "OPENAI:dall-e-3"
     with pytest.raises(Exception):
         mcp_server._image_aspect("2:1")
 

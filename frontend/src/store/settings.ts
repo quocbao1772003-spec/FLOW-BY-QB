@@ -14,35 +14,115 @@ import { create } from "zustand";
  * rather than a switchable preference. When/if Flow ships variants per
  * tier (e.g. fast vs quality) we extend this store with `videoModelKey`.
  */
-export type ImageModelKey =
+export type FlowImageModelKey =
   | "NANO_BANANA_PRO"
   | "NANO_BANANA_2_1"
   | "NANO_BANANA_2"
   | "NANO_BANANA_2_LITE";
 
-/** Image models offered by Google Flow (picker order = Flow's own menu).
- *  `short` is the node-chip label. Backend maps key → Flow model tag. */
-export const IMAGE_MODEL_OPTIONS: {
+/** Official OpenAI Image API models — key format ``OPENAI:<openai model id>``.
+ *  The real list comes from GET /v1/models when the user presses "Kiểm tra"
+ *  in Settings › OpenAI API (per user, server-side); `OPENAI_FALLBACK_MODELS`
+ *  is only shown before that. Backend: agent/flowboard/services/openai_image.py. */
+export type OpenAiImageModelKey = `OPENAI:${string}`;
+
+export type ImageModelKey = FlowImageModelKey | OpenAiImageModelKey;
+
+export const isOpenAiModel = (key: string | undefined | null): key is OpenAiImageModelKey =>
+  typeof key === "string" && key.startsWith("OPENAI:") && key.length > 7;
+
+export interface ImageModelOption {
   key: ImageModelKey;
   label: string;
   short: string;
   hint: string;
-}[] = [
+  provider: "flow" | "openai";
+}
+
+/** Image models offered by Google Flow (picker order = Flow's own menu).
+ *  `short` is the node-chip label. Backend maps key → Flow model tag. */
+export const FLOW_IMAGE_MODEL_OPTIONS: ImageModelOption[] = [
   { key: "NANO_BANANA_PRO", label: "Nano Banana Pro", short: "🍌 Pro",
-    hint: "GEM_PIX_2 — chất lượng cao nhất, chậm hơn" },
+    hint: "GEM_PIX_2 — chất lượng cao nhất, chậm hơn", provider: "flow" },
   { key: "NANO_BANANA_2_1", label: "Nano Banana 2.1", short: "🍌 2.1",
-    hint: "Model mới nhất của Flow (10/2026) — mặc định trên Flow" },
+    hint: "Model mới nhất của Flow (10/2026) — mặc định trên Flow", provider: "flow" },
   { key: "NANO_BANANA_2", label: "Nano Banana 2", short: "🍌 2",
-    hint: "NARWHAL — bản trước của 2.1, nhanh" },
+    hint: "NARWHAL — bản trước của 2.1, nhanh", provider: "flow" },
   { key: "NANO_BANANA_2_LITE", label: "Nano Banana 2 Lite", short: "🍌 2 Lite",
-    hint: "HARBOR_SEAL — nhẹ và nhanh nhất" },
+    hint: "HARBOR_SEAL — nhẹ và nhanh nhất", provider: "flow" },
 ];
 
-export const imageModelLabel = (key: string | undefined | null): string =>
-  IMAGE_MODEL_OPTIONS.find((m) => m.key === key)?.label ?? (key || "");
+/** A model row as served by GET /api/openai-image (`models`). */
+export interface OpenAiModelRow {
+  key: string;
+  model: string;
+  label: string;
+  hint: string;
+}
+
+/** Fallback list (no key / key not tested yet) — same ids the server sends. */
+export const OPENAI_FALLBACK_MODELS: OpenAiModelRow[] = [
+  { key: "OPENAI:gpt-image-2.6-sunburst", model: "gpt-image-2.6-sunburst",
+    label: "GPT Image 2.6 Sunburst", hint: "OpenAI — chất lượng cao nhất, chi tiết (11/2026)" },
+  { key: "OPENAI:gpt-image-2.6-flare", model: "gpt-image-2.6-flare",
+    label: "GPT Image 2.6 Flare", hint: "OpenAI — nhanh, rẻ hơn, hợp thử nhiều bản" },
+  { key: "OPENAI:gpt-image-2.5-sunburst", model: "gpt-image-2.5-sunburst",
+    label: "GPT Image 2.5 Sunburst", hint: "OpenAI — bản trước, chất lượng cao" },
+  { key: "OPENAI:gpt-image-2.5-flare", model: "gpt-image-2.5-flare",
+    label: "GPT Image 2.5 Flare", hint: "OpenAI — bản trước, nhanh" },
+];
+
+const shortOpenAi = (label: string) =>
+  "◎ " + label.replace(/^GPT Image /, "").replace(/^ChatGPT Image /, "ChatGPT ");
+
+export function openAiOptions(rows: OpenAiModelRow[]): ImageModelOption[] {
+  return rows.map((r) => ({
+    key: r.key as OpenAiImageModelKey,
+    label: r.label,
+    short: shortOpenAi(r.label),
+    hint: r.hint,
+    provider: "openai" as const,
+  }));
+}
+
+/** Static list (Flow + fallback OpenAI) — for labels / older callers. */
+export const IMAGE_MODEL_OPTIONS: ImageModelOption[] = [
+  ...FLOW_IMAGE_MODEL_OPTIONS,
+  ...openAiOptions(OPENAI_FALLBACK_MODELS),
+];
+
+/** Shown under an OpenAI model while the user has no key saved. */
+export const OPENAI_NEEDS_KEY_HINT = "Thêm API key trong Cài đặt › OpenAI API";
+
+/** Options for a ChipSelect model picker: Flow models + the OpenAI models
+ *  this user's account can use (`openAiRows`, from the server). Without a
+ *  key the OpenAI rows are greyed and can't be picked. */
+export function imageModelChipOptions(
+  hasOpenAiKey: boolean,
+  short = false,
+  openAiRows: OpenAiModelRow[] = OPENAI_FALLBACK_MODELS,
+): { value: ImageModelKey; label: string; menuLabel?: string; hint: string; disabled?: boolean }[] {
+  return [...FLOW_IMAGE_MODEL_OPTIONS, ...openAiOptions(openAiRows)].map((m) => {
+    const locked = m.provider === "openai" && !hasOpenAiKey;
+    return {
+      value: m.key,
+      label: short ? m.short : m.label,
+      ...(short ? { menuLabel: m.label } : {}),
+      hint: locked ? OPENAI_NEEDS_KEY_HINT : m.hint,
+      ...(locked ? { disabled: true } : {}),
+    };
+  });
+}
+
+export const imageModelLabel = (key: string | undefined | null): string => {
+  const hit = IMAGE_MODEL_OPTIONS.find((m) => m.key === key);
+  if (hit) return hit.label;
+  if (isOpenAiModel(key)) return key.slice(7);
+  return key || "";
+};
 
 const isImageModelKey = (v: unknown): v is ImageModelKey =>
-  IMAGE_MODEL_OPTIONS.some((m) => m.key === v);
+  FLOW_IMAGE_MODEL_OPTIONS.some((m) => m.key === v) || isOpenAiModel(v as string);
 // Veo 3.1 ships in four flavours:
 //   - Lite (smaller checkpoint, fastest, lower fidelity)
 //   - Fast (default — bigger model, balanced)

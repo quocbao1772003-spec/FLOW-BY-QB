@@ -302,7 +302,9 @@ export function AccountPanel({ collapsed = false }: { collapsed?: boolean }) {
             )}
           </div>
         )}
-        {email && (
+        {/* Always reachable: Settings also holds the OpenAI API key pool,
+            which works without a Flow extension session. */}
+        {(
           <button
             type="button"
             className="account-panel__cog"

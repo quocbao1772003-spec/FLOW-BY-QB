@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useBoardStore } from "../store/board";
 import { useGenerationStore } from "../store/generation";
-import { useSettingsStore, IMAGE_MODEL_OPTIONS, type ImageModelKey } from "../store/settings";
+import { useSettingsStore, imageModelChipOptions, isOpenAiModel, type ImageModelKey } from "../store/settings";
+import { useHasOpenAiKey, useOpenAiModels } from "../store/openaiKey";
 import { ChipSelect } from "./ChipSelect";
-import { mediaUrl, uploadImage } from "../api/client";
+import { mediaUrl, uploadImage, uploadImageLocal } from "../api/client";
 import { IconArrowUp, IconImage, IconPlus, IconSpinner } from "../canvas/icons";
 import {
   MentionAutocomplete,
@@ -34,6 +35,8 @@ export function ImageGenPage() {
   const dispatchGeneration = useGenerationStore((s) => s.dispatchGeneration);
   const imageModel = useSettingsStore((s) => s.imageModel);
   const setImageModel = useSettingsStore((s) => s.setImageModel);
+  const hasOpenAiKey = useHasOpenAiKey();
+  const openAiModels = useOpenAiModels();
   const openResultViewer = useGenerationStore((s) => s.openResultViewer);
 
   const addReferenceNode = useBoardStore((s) => s.addReferenceNode);
@@ -100,9 +103,15 @@ export function ImageGenPage() {
     if (refs.length >= 4 || !onQuickGenBoard) return;
     setUploadingRef(true);
     try {
-      const projectId = await ensureProjectId();
-      if (!projectId) return;
-      const resp = await uploadImage(file, projectId);
+      // OpenAI models read refs straight from this server — no Flow upload.
+      let resp;
+      if (isOpenAiModel(imageModel)) {
+        resp = await uploadImageLocal(file);
+      } else {
+        const projectId = await ensureProjectId();
+        if (!projectId) return;
+        resp = await uploadImage(file, projectId);
+      }
       const name = file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "ref";
       const rfId = await addReferenceNode(
         {
@@ -181,7 +190,7 @@ export function ImageGenPage() {
           variant="field"
           value={imageModel}
           heading="Model ảnh"
-          options={IMAGE_MODEL_OPTIONS.map((m) => ({ value: m.key, label: m.label, hint: m.hint }))}
+          options={imageModelChipOptions(hasOpenAiKey, false, openAiModels)}
           onChange={setImageModel}
           ariaLabel="Image model"
         />

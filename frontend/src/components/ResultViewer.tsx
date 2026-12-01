@@ -19,7 +19,7 @@ import {
 // the dispatch code stamps onto node.data — keep in sync with
 // `ImageModelKey` (store/settings.ts) and `VideoQuality` respectively.
 const IMAGE_MODEL_LABELS: Record<string, string> = Object.fromEntries(
-  IMAGE_MODEL_OPTIONS.map((m) => [m.key, m.label.replace("Nano ", "")]),
+  IMAGE_MODEL_OPTIONS.map((m) => [m.key, m.label.replace("Nano ", "").replace("GPT Image", "GPT")]),
 );
 const VIDEO_QUALITY_LABELS: Record<string, string> = {
   lite: "Lite",
@@ -135,12 +135,12 @@ export function ResultViewer() {
     if (data && ["image", "character", "visual_asset"].includes(data.type)) {
       if (data.imageModel) {
         return {
-          label: IMAGE_MODEL_LABELS[data.imageModel] ?? data.imageModel,
+          label: IMAGE_MODEL_LABELS[data.imageModel] ?? data.imageModel.replace(/^OPENAI:/, ""),
           isBadge: true,
         };
       }
       return {
-        label: IMAGE_MODEL_LABELS[settingsImageModel] ?? settingsImageModel,
+        label: IMAGE_MODEL_LABELS[settingsImageModel] ?? settingsImageModel.replace(/^OPENAI:/, ""),
         isBadge: false,
       };
     }

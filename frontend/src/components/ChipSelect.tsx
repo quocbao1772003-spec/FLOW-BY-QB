@@ -27,6 +27,8 @@ export interface ChipOption<V extends string | number> {
   menuLabel?: ReactNode;
   /** Second, muted line in the menu row. */
   hint?: ReactNode;
+  /** Shown greyed out and can't be picked (e.g. needs an API key). */
+  disabled?: boolean;
 }
 
 interface Props<V extends string | number> {
@@ -90,7 +92,7 @@ export function ChipSelect<V extends string | number>({
 
   function pick(i: number) {
     const o = options[i];
-    if (!o) return;
+    if (!o || o.disabled) return;
     setOpen(false);
     if (o.value !== value) onChange(o.value);
     btnRef.current?.focus();
@@ -208,9 +210,10 @@ export function ChipSelect<V extends string | number>({
                   key={String(o.value)}
                   role="option"
                   aria-selected={isSel}
+                  aria-disabled={o.disabled || undefined}
                   className={`chip-menu__item${isSel ? " chip-menu__item--selected" : ""}${
                     i === active ? " chip-menu__item--active" : ""
-                  }`}
+                  }${o.disabled ? " chip-menu__item--disabled" : ""}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(i)}

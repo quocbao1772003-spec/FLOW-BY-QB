@@ -33,6 +33,9 @@ export interface FlowAccountRow {
   active: boolean;
   selected: boolean;
   primary: boolean;
+  /** Shared pool: paired by an admin (= base, tried first). */
+  base?: boolean;
+  owner_name?: string | null;
   exhausted: boolean;
   exhausted_reason: string | null;
   exhausted_until: number | null;
@@ -51,6 +54,8 @@ interface SwitchEvent {
 }
 
 export interface AccountsData {
+  /** True = every user generates with every connected account. */
+  shared_pool?: boolean;
   auto_rotate: boolean;
   selected: string | null;
   active: string | null;
@@ -204,6 +209,7 @@ export function AccountsPage() {
           <p className="page__subtitle">
             Mỗi Chrome profile có extension là một tài khoản Google, dùng cho Flow (ảnh, video) và Flow Music.
             Hết lượt thì lệnh tự chạy lại bằng tài khoản kế tiếp.
+            {data?.shared_pool && " Kho dùng chung: tài khoản của quản trị viên là gốc (dùng trước), tài khoản bạn kết nối được gộp vào cho cả team."}
           </p>
         </div>
         <div className="accounts-page__head-actions">
@@ -324,11 +330,13 @@ export function AccountsPage() {
                   <span className="account-card__email">{a.email || "Profile chưa nhận diện"}</span>
                   {a.selected && <span className="account-tag account-tag--accent">Ưu tiên</span>}
                   {a.primary && <span className="account-tag">Tài khoản chính</span>}
+                  {data?.shared_pool && a.base && <span className="account-tag">Gốc</span>}
                 </div>
                 <div className="account-card__line account-card__line--muted">
                   <span className={`account-dot account-dot--${st.tone}`} aria-hidden="true" />
                   <span>{st.label}</span>
                   {a.name && <span>· {a.name}</span>}
+                  {data?.shared_pool && a.owner_name && <span>· {a.owner_name} kết nối</span>}
                   {a.extension_version && <span>· extension {a.extension_version}</span>}
                 </div>
                 {a.connected && a.identified !== false && <MusicLine m={musicOf(a)} />}

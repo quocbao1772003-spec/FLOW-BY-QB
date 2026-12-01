@@ -262,3 +262,22 @@ class FlowTemplate(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)
     use_count: int = 0
+
+class OpenAiKey(SQLModel, table=True):
+    """Shared pool of official OpenAI API keys (Owner 01/12/2026): every
+    Flowboard user generates with the pool. Keys added by an admin are the
+    base (tried first); keys added by staff are merged in. Only ciphertext is
+    stored (services/secret_box.py); ``hint`` = last 4 chars for ••••1234."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    ciphertext: str
+    hint: str = ""
+    fingerprint: str = Field(index=True)  # sha256 of the key — dedupe only
+    added_by: Optional[int] = Field(default=None, index=True)  # user id; None = local mode
+    is_base: bool = False                  # added by an admin
+    status: str = "untested"               # untested | ok | invalid | no_credit | rate_limited | error
+    status_detail: str = ""
+    disabled_until: Optional[datetime] = None  # rate_limited cool-down
+    models: list = Field(default_factory=list, sa_column=Column(JSON))  # image models from GET /v1/models
+    last_used_at: Optional[datetime] = None
+    last_test_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=_utcnow)

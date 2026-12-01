@@ -102,7 +102,56 @@ class _Sock:
         return json.dumps(v)
 
 
-def test_each_user_only_uses_own_flow_accounts(client):
+def test_shared_pool_admin_accounts_first_then_merged(client):
+    """Default (Owner 01/12/2026): every user uses every connected account;
+    the admin's account is the base, staff accounts are merged in, and
+    quota auto-switch runs across the whole pool."""
+    a = svc.create_user("boss", "secret123", role="admin")
+    b = svc.create_user("lan", "secret123")
+    svc._invalidate_cache()
+    pa, _ = svc.create_token(a.id, "bridge")
+    pb, _ = svc.create_token(b.id, "bridge")
+
+    async def scenario():
+        socks = {
+            # staff connects first — admin still becomes the base
+            "b": _Sock({"type": "bridge_hello", "protocol": 2, "instanceId": "inst-BBBBBBBBBBBBBBBB", "version": "0.2.0", "pairToken": pb}),
+            "a": _Sock({"type": "bridge_hello", "protocol": 2, "instanceId": "inst-AAAAAAAAAAAAAAAA", "version": "0.2.0", "pairToken": pa}),
+        }
+        tasks = [asyncio.create_task(ws_server._handler(s)) for s in socks.values()]
+        await asyncio.sleep(0.05)
+        await socks["b"].inbox.put({"type": "user_info", "userInfo": {"email": "lan.flow@x.test"}})
+        await socks["a"].inbox.put({"type": "user_info", "userInfo": {"email": "boss.flow@x.test"}})
+        await asyncio.sleep(0.05)
+        for uid in (a.id, b.id):
+            tok = svc.current_user_id.set(uid)
+            try:
+                assert [account_pool.key_of(c) for c in account_pool.connected_clients()] == [
+                    "boss.flow@x.test", "lan.flow@x.test"]
+                assert account_pool.key_of(account_pool.current()) == "boss.flow@x.test"
+                snap = account_pool.snapshot()
+                assert snap["shared_pool"] is True
+                rows = {r["key"]: r for r in snap["accounts"]}
+                assert rows["boss.flow@x.test"]["base"] is True and rows["lan.flow@x.test"]["base"] is False
+                assert rows["lan.flow@x.test"]["owner_name"] == "lan"
+            finally:
+                svc.current_user_id.reset(tok)
+        # Out of quota on the base → staff's account takes over, for everyone.
+        tok = svc.current_user_id.set(b.id)
+        try:
+            account_pool.mark_exhausted(account_pool.current(), "QUOTA")
+            nxt = account_pool.next_account({"boss.flow@x.test"})
+            assert account_pool.key_of(nxt) == "lan.flow@x.test"
+        finally:
+            svc.current_user_id.reset(tok)
+        for s in socks.values():
+            await s.inbox.put(None)
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+def test_per_user_mode_only_uses_own_flow_accounts(client, monkeypatch):
+    monkeypatch.setenv("FLOWBOARD_ACCOUNT_POOL", "per_user")
     a = svc.create_user("boss", "secret123", role="admin")
     b = svc.create_user("lan", "secret123")
     svc._invalidate_cache()

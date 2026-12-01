@@ -7110,3 +7110,161 @@ button:disabled {
   animation: none;
 }
 
+
+/* ── Settings › OpenAI API (shared key pool) ─────────────────────────── */
+.openai-keys__intro {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+
+.openai-keys__list {
+  margin-bottom: 10px;
+}
+
+.openai-key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.openai-key__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.openai-key__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.openai-key__mask {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.openai-key__status {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.openai-key__status--ok { color: var(--success); }
+.openai-key__status--warn { color: var(--warn); }
+.openai-key__status--bad { color: var(--error); }
+
+.openai-key__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.openai-key__actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.openai-key__btn {
+  min-width: 64px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-high);
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, border-color 0.12s;
+}
+.openai-key__btn:hover:not(:disabled) {
+  background: var(--panel-higher);
+  border-color: var(--accent);
+}
+.openai-key__btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.openai-key__btn--danger {
+  min-width: 44px;
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.06);
+}
+.openai-key__btn--danger:hover:not(:disabled) {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.openai-keys__add {
+  display: flex;
+  gap: 8px;
+}
+
+.openai-keys__input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  outline: none;
+}
+.openai-keys__input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+}
+
+.openai-keys__add-btn {
+  height: 32px;
+  min-width: 120px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.openai-keys__add-btn:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.24);
+}
+.openai-keys__add-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.openai-keys__msg {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.openai-keys__msg--ok {
+  color: var(--success);
+  background: rgba(96, 219, 176, 0.08);
+  border: 1px solid rgba(96, 219, 176, 0.3);
+}
+.openai-keys__msg--bad {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.06);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}

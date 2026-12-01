@@ -126,15 +126,27 @@ def _video_aspect(value: Optional[str]) -> str:
     raise FlowboardError(f"aspect_ratio video không hợp lệ: {value!r}. Dùng 16:9 hoặc 9:16.")
 
 
+def _is_openai(model: str) -> bool:
+    return model.startswith("OPENAI:")
+
 def _image_model(value: Optional[str]) -> str:
     if not value:
         return DEFAULT_IMAGE_MODEL
+    raw = value.strip()
+    # Official OpenAI Image API (shared key pool, Settings › OpenAI API):
+    # "gpt-image-2.6-flare", "dall-e-3", "chatgpt-image-latest" or "OPENAI:<id>".
+    low = raw.lower()
+    if low.startswith("openai:"):
+        low = low[7:].strip()
+    if low.startswith(("gpt-image-", "dall-e-", "chatgpt-image-")):
+        return "OPENAI:" + low
     key = re.sub(r"[\s.\-]+", "_", value.strip().upper()).replace("NANOBANANA", "NANO_BANANA")
     key = key.replace("🍌", "").strip("_")
     if key in IMAGE_MODELS:
         return IMAGE_MODELS[key]
     raise FlowboardError(
-        f"model không hợp lệ: {value!r}. Dùng NANO_BANANA_PRO, NANO_BANANA_2_1, NANO_BANANA_2 hoặc NANO_BANANA_2_LITE."
+        f"model không hợp lệ: {value!r}. Dùng NANO_BANANA_PRO, NANO_BANANA_2_1, NANO_BANANA_2, "
+        "NANO_BANANA_2_LITE hoặc model OpenAI như gpt-image-2.6-sunburst / gpt-image-2.6-flare."
     )
 
 
@@ -697,8 +709,11 @@ async def generate_image(
     media ids. aspect_ratio: 1:1, 16:9, 9:16, 4:3, 3:4. variants: 1–4.
     variant_prompts gives each variant its own prompt. model:
     NANO_BANANA_PRO, NANO_BANANA_2_1, NANO_BANANA_2 (default) or
-    NANO_BANANA_2_LITE. Waits up to wait_seconds, then returns request_id if
-    still running. Spends Flow credits."""
+    NANO_BANANA_2_LITE (Google Flow), or an OpenAI image model such as
+    gpt-image-2.6-sunburst / gpt-image-2.6-flare (official OpenAI API via the
+    team's shared key pool in Settings › OpenAI API; refs go to /images/edits).
+    Waits up to wait_seconds, then returns request_id if still running.
+    Spends Flow credits (or OpenAI credit for OpenAI models)."""
     if not prompt.strip():
         raise FlowboardError("prompt trống.")
     variants = max(1, min(int(variants or 1), 4))
@@ -756,7 +771,8 @@ async def generate_image(
         if m and m not in refs:
             refs.append(m)
 
-    await _project_id(board_id)
+    if not _is_openai(image_model):
+        await _project_id(board_id)
     await _mark_queued(target["id"], prompt, variants)
     params: dict[str, Any] = {
         "prompt": prompt,
@@ -793,7 +809,8 @@ async def edit_image(
     glossy red", "remove the background text"). variant_index picks which
     variant to edit. as_new_node=true (default) keeps the original and puts
     the result in a new connected node; false replaces the node's image.
-    ref_node_ids add extra reference images. Spends Flow credits."""
+    ref_node_ids add extra reference images. model: same values as
+    generate_image (OpenAI models edit via /images/edits). Spends credits."""
     src = await _node(node_id)
     source_media = _resolve_media_from_node(src, variant_index)
     data = src.get("data") or {}
@@ -820,7 +837,8 @@ async def edit_image(
     else:
         target = src
 
-    await _project_id(board_id)
+    if not _is_openai(image_model):
+        await _project_id(board_id)
     await _mark_queued(target["id"], prompt, 1)
     req = await _dispatch(target["id"], "edit_image", {
         "prompt": prompt,

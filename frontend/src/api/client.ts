@@ -1101,3 +1101,100 @@ export async function runAssistant(
   }
   return res.json() as Promise<AssistantRunResponse>;
 }
+
+// ── OpenAI Image API (Settings › OpenAI API) ─────────────────────────────
+// Shared key pool: admin keys are the base, staff keys are merged in, every
+// user generates with the pool. Keys are never returned (only ••••1234).
+
+export type OpenAiKeyStatus =
+  | "untested" | "ok" | "invalid" | "no_credit" | "rate_limited" | "error";
+
+export interface OpenAiPoolKey {
+  id: number;
+  masked: string;
+  addedBy: string | null;
+  addedByMe: boolean;
+  base: boolean;
+  status: OpenAiKeyStatus;
+  statusDetail: string;
+  coolingUntil: string | null;
+  models: string[];
+  lastUsedAt: string | null;
+  lastTestAt: string | null;
+  createdAt: string | null;
+  canDelete: boolean;
+}
+
+export interface OpenAiModelInfo {
+  key: string;
+  model: string;
+  label: string;
+  hint: string;
+}
+
+export interface OpenAiImageStatus {
+  /** At least one key in the pool is usable. */
+  configured: boolean;
+  keys: OpenAiPoolKey[];
+  /** Image models the pool's keys can use (or the fallback list). */
+  models: OpenAiModelInfo[];
+  modelsSource: "account" | "fallback";
+  isAdmin: boolean;
+}
+
+export interface OpenAiTestResult {
+  ok: boolean;
+  error?: string;
+  imageModels?: string[];
+}
+
+export function getOpenAiImageStatus() {
+  return api<OpenAiImageStatus>("/api/openai-image");
+}
+
+async function openAiCall<T>(path: string, init: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+  });
+  if (!res.ok) throw new Error(await extractErrorMessage(res));
+  return res.json() as Promise<T>;
+}
+
+/** Add a key to the shared pool; the server tests it right away. */
+export function addOpenAiKey(apiKey: string) {
+  return openAiCall<OpenAiImageStatus & { test: OpenAiTestResult }>(
+    "/api/openai-image/keys", { method: "POST", body: JSON.stringify({ apiKey }) });
+}
+
+export function deleteOpenAiKey(id: number) {
+  return openAiCall<OpenAiImageStatus>(`/api/openai-image/keys/${id}`, { method: "DELETE" });
+}
+
+/** Re-test a saved key (GET /v1/models) — refreshes status + models. */
+export function testOpenAiKey(id: number) {
+  return openAiCall<OpenAiImageStatus & { test: OpenAiTestResult }>(
+    `/api/openai-image/keys/${id}/test`, { method: "POST" });
+}
+
+/** Check a key being typed, before adding it. */
+export async function testTypedOpenAiKey(apiKey: string): Promise<OpenAiTestResult> {
+  try {
+    return await openAiCall<OpenAiTestResult>(
+      "/api/openai-image/test", { method: "POST", body: JSON.stringify({ apiKey }) });
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Upload to the Flowboard server only (no Google Flow) — for OpenAI-model
+ *  references. Same response shape as uploadImage. */
+export async function uploadImageLocal(file: File, nodeId?: number): Promise<UploadResponse> {
+  const compressed = await compressImageFile(file);
+  const form = new FormData();
+  if (nodeId !== undefined) form.append("node_id", String(nodeId));
+  form.append("file", compressed);
+  const res = await fetch("/api/upload-local", { method: "POST", body: form });
+  if (!res.ok) throw new Error(await extractErrorMessage(res));
+  return res.json() as Promise<UploadResponse>;
+}

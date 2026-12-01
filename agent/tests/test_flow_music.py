@@ -262,6 +262,9 @@ def test_accounts_endpoint(client):
 
 # ── per-user scoping (FR-075) ──────────────────────────────────────────────
 def test_music_is_scoped_per_user(client, monkeypatch, tmp_path):
+    # Account isolation only applies in per_user mode; requests stay
+    # private per user in both modes (checked below).
+    monkeypatch.setenv("FLOWBOARD_ACCOUNT_POOL", "per_user")
     from flowboard.services import users as svc
     from flowboard.services.flow_client import account_pool
     from flowboard.worker import processor

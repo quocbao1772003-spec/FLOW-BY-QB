@@ -359,3 +359,38 @@ async def upload_image_from_url(body: UrlUploadBody):
         out["media_id"], size, mime, parsed.netloc,
     )
     return out
+
+@router.post("/upload-local")
+async def upload_image_local(
+    node_id: Optional[int] = Form(default=None),
+    file: UploadFile = File(...),
+):
+    """Cache an image on this server only (no Google Flow upload). Used for
+    OpenAI-model references, which are sent straight to the OpenAI API —
+    works without a Flow tab / extension."""
+    import uuid
+
+    mime = (file.content_type or "").lower().split(";")[0].strip()
+    if mime not in ALLOWED_UPLOAD_MIMES:
+        raise HTTPException(
+            status_code=415,
+            detail=f"unsupported mime: {mime!r}; allowed: {sorted(ALLOWED_UPLOAD_MIMES)}",
+        )
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    if not raw:
+        raise HTTPException(status_code=400, detail="empty file")
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"file too large: {len(raw)} > {MAX_UPLOAD_BYTES}")
+    media_id = str(uuid.uuid4())
+    path = media_service.MEDIA_CACHE_DIR / f"{media_id}{_EXT_BY_MIME.get(mime, '.bin')}"
+    path.write_bytes(raw)
+    with get_session() as s:
+        s.add(Asset(uuid_media_id=media_id, kind="image", local_path=str(path),
+                    mime=mime, node_id=node_id))
+        s.commit()
+    out: dict = {"media_id": media_id, "mime": mime, "size": len(raw), "local_only": True}
+    dims = _sniff_image_dimensions(raw)
+    if dims is not None:
+        out["width"], out["height"] = dims
+        out["aspect_ratio"] = _classify_aspect(*dims)
+    return out

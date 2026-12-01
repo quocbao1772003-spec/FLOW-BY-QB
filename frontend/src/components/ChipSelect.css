@@ -155,3 +155,13 @@
 .chip-menu__item--selected .chip-menu__hint {
   color: rgba(var(--accent-rgb, 242, 85, 143), 0.7);
 }
+
+/* Option that can't be picked yet (e.g. OpenAI model without an API key). */
+.chip-menu__item--disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.chip-menu__item--disabled.chip-menu__item--active {
+  background: transparent;
+}

@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useGenerationStore } from "../store/generation";
 import {
   useSettingsStore,
-  IMAGE_MODEL_OPTIONS,
+  FLOW_IMAGE_MODEL_OPTIONS,
+  openAiOptions,
+  OPENAI_NEEDS_KEY_HINT,
   type VideoQuality,
 } from "../store/settings";
+import { useHasOpenAiKey, useOpenAiModels } from "../store/openaiKey";
+import { OpenAiKeysSection } from "./settings/OpenAiKeysSection";
 
 /**
  * Dashboard Settings popover anchored to the AccountPanel gear button.
@@ -20,7 +24,6 @@ import {
  *     localStorage; every gen_image / edit_image dispatch reads it.
  */
 
-const IMAGE_MODELS = IMAGE_MODEL_OPTIONS;
 
 // Order: lite → fast → quality (paid), then the Ultra-only relaxed
 // variants (0-credit low-priority queue). Lite/Fast/Quality are
@@ -79,6 +82,8 @@ export function SettingsPanel({ open, onClose, onLogout, logoutPending }: Settin
   const setVideoQuality = useSettingsStore((s) => s.setVideoQuality);
   const videoModel = useSettingsStore((s) => s.videoModel);
   const setVideoModel = useSettingsStore((s) => s.setVideoModel);
+  const hasOpenAiKey = useHasOpenAiKey();
+  const openAiModels = useOpenAiModels();
 
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -203,26 +208,37 @@ export function SettingsPanel({ open, onClose, onLogout, logoutPending }: Settin
       <div className="settings-panel__section">
         <div className="settings-panel__label">Image model</div>
         <div className="settings-panel__radio-group">
-          {IMAGE_MODELS.map((m) => (
-            <label
-              key={m.key}
-              className={`settings-panel__radio${imageModel === m.key ? " settings-panel__radio--active" : ""}`}
-            >
-              <input
-                type="radio"
-                name="image-model"
-                value={m.key}
-                checked={imageModel === m.key}
-                onChange={() => setImageModel(m.key)}
-              />
-              <div>
-                <div className="settings-panel__radio-label">{m.label}</div>
-                <div className="settings-panel__radio-hint">{m.hint}</div>
-              </div>
-            </label>
-          ))}
+          {[...FLOW_IMAGE_MODEL_OPTIONS, ...openAiOptions(openAiModels)].map((m) => {
+            const locked = m.provider === "openai" && !hasOpenAiKey;
+            return (
+              <label
+                key={m.key}
+                className={`settings-panel__radio${imageModel === m.key ? " settings-panel__radio--active" : ""}${locked ? " settings-panel__radio--locked" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name="image-model"
+                  value={m.key}
+                  checked={imageModel === m.key}
+                  disabled={locked}
+                  onChange={() => setImageModel(m.key)}
+                />
+                <div>
+                  <div className="settings-panel__radio-label">
+                    {m.label}
+                    {m.provider === "openai" && <span className="model-badge">OpenAI</span>}
+                  </div>
+                  <div className="settings-panel__radio-hint">
+                    {locked ? OPENAI_NEEDS_KEY_HINT : m.hint}
+                  </div>
+                </div>
+              </label>
+            );
+          })}
         </div>
       </div>
+
+      <OpenAiKeysSection />
 
       {onLogout && (
         // Sign out lives here (not in the AccountPanel chip) so the
