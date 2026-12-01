@@ -403,7 +403,7 @@ _SAFE = re.compile(r"^[a-f0-9]{16}\.webp$")
 
 @router.get("/img/{kind}/{name}")
 def img(kind: str, name: str):
-    if kind not in ("p", "pl", "e") or not _SAFE.match(name):
+    if kind not in ("p", "pl", "e", "n") or not _SAFE.match(name):
         raise HTTPException(status_code=400, detail="bad_path")
     f = DL_DIR / "thumbs" / kind / name
     if not f.exists():

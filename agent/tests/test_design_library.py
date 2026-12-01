@@ -120,3 +120,12 @@ def test_img_path_safety(client, dlib):
     assert client.get("/api/dl/img/p/" + "a" * 16 + ".webp").status_code == 200
     assert client.get("/api/dl/img/p/..%2F..%2Fsecret.webp").status_code in (400, 404)
     assert client.get("/api/dl/img/x/" + "a" * 16 + ".webp").status_code == 400
+
+
+def test_img_nail_crop_kind(client, dlib):
+    # ảnh crop móng (u8) phục vụ qua /img/n/...
+    from flowboard.routes import design_library as dl
+    d = dl.DL_DIR / "thumbs" / "n"; d.mkdir(parents=True, exist_ok=True)
+    (d / ("b" * 16 + ".webp")).write_bytes(b"RIFF0000WEBP")
+    assert client.get("/api/dl/img/n/" + "b" * 16 + ".webp").status_code == 200
+    assert client.get("/api/dl/img/x/" + "b" * 16 + ".webp").status_code == 400
