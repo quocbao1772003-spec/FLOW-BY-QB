@@ -183,18 +183,25 @@ async def test_provider(name: str) -> dict:
 
 
 @router.get("/config")
-def get_config() -> dict:
-    """Return the feature → provider mapping plus the ``configured`` flag.
+async def get_config() -> dict:
+    """Return the feature → provider mapping actually in use.
 
-    Per-feature values are ``str | null`` — null means the user hasn't
-    pinned a provider for that feature yet. ``configured`` is True only
-    when all three features are pinned at the same provider (single-
-    provider UI invariant); the frontend uses this to gate the forced
-    AI Provider setup dialog on first run.
+    The AI provider is one shared server setting (the admin picks it,
+    staff are never asked). Per-feature values are the *effective*
+    providers: the saved pick when its provider is connected, otherwise
+    the first connected provider (Claude first). ``configured`` is True
+    when every feature has a usable provider — the frontend only forces
+    the setup dialog (admins only) when it is False, i.e. no provider is
+    connected at all. ``auto`` = at least one feature runs on the
+    fallback; ``saved`` = the raw saved mapping.
     """
+    eff, auto = await registry.effective_providers()
+    # Read after effective_providers(): it may have persisted a first pick.
     saved = secrets.read_active_providers()
-    out: dict = {f: saved.get(f) for f in _VALID_FEATURES}
-    out["configured"] = secrets.is_active_providers_configured()
+    out: dict = {f: eff.get(f) or saved.get(f) for f in _VALID_FEATURES}
+    out["configured"] = all(eff.get(f) for f in _VALID_FEATURES)
+    out["auto"] = auto
+    out["saved"] = {f: saved.get(f) for f in _VALID_FEATURES}
     return out
 
 

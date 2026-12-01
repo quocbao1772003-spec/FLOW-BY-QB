@@ -4,31 +4,46 @@ import { AiProviderDialog } from "./AiProviderDialog";
 import { isAdmin, useSessionStore } from "../store/session";
 
 /**
- * App-level gate that force-opens the AI Provider dialog whenever the
- * backend reports `configured=false`. The user can't dismiss this
- * dialog — it stays mounted until /config flips to configured (i.e.
- * they ran Apply with all 3 feature tests green).
+ * App-level gate for the AI Provider setup dialog.
  *
- * Why an app-level gate (vs putting this on the badge): the backend's
- * dispatch paths now raise loud when no provider is configured. Without
- * a gate, the user's first Generate click would surface a cryptic
- * "no provider configured" toast. Forcing setup at boot makes the
- * happy-path dispatches a guaranteed-success contract.
+ * The AI provider is ONE shared server setting (the admin picks it). The
+ * backend already falls back to the first connected provider (Claude
+ * first) when the saved pick is missing or not connected, so
+ * `/api/llm/config.configured` is False only when NO provider is usable
+ * at all. Only then — and only for admins (staff can't change it) — does
+ * this gate open the dialog, and the admin can press "Để sau" to dismiss
+ * it; that choice is remembered in localStorage until a provider works
+ * again (then the flag is cleared so a future outage prompts once more).
  *
  * Polling cadence: 30s while visible, plus an immediate refresh on
- * tab-visibility change. Same pattern as AiProviderBadge so they stay
- * in lockstep — when the user Applies inside the dialog, both surfaces
- * see the new state on the next refresh tick.
+ * tab-visibility change and on the "flowboard:llm-config-changed" event.
  */
 
 const POLL_INTERVAL_MS = 30_000;
+const LATER_KEY = "flowboard.aiSetupLater";
+
+function readLater(): boolean {
+  try {
+    return window.localStorage.getItem(LATER_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeLater(v: boolean) {
+  try {
+    if (v) window.localStorage.setItem(LATER_KEY, "1");
+    else window.localStorage.removeItem(LATER_KEY);
+  } catch {
+    /* storage blocked — dismissal lasts for this page load only */
+  }
+}
 
 export function ForcedSetupGate() {
   // null = haven't checked yet (don't render anything to avoid a flash
   // of forced-open dialog before the real state lands).
   const [configured, setConfigured] = useState<boolean | null>(null);
-  // On a team server only an admin can pick the AI provider, so staff are
-  // never locked behind this dialog.
+  const [later, setLater] = useState<boolean>(() => readLater());
   const admin = useSessionStore((s) => isAdmin(s.user));
 
   useEffect(() => {
@@ -38,10 +53,12 @@ export function ForcedSetupGate() {
         const cfg = await getLlmConfig();
         if (!alive) return;
         setConfigured(cfg.configured);
+        if (cfg.configured && readLater()) {
+          writeLater(false);
+          setLater(false);
+        }
       } catch {
-        // Backend hiccup — leave the prior state in place. If the very
-        // first call fails we stay at `null` (neutral, no forced
-        // dialog) until the next tick succeeds.
+        // Backend hiccup — keep the prior state (null = no dialog).
       }
     };
     void refresh();
@@ -52,8 +69,6 @@ export function ForcedSetupGate() {
       if (document.visibilityState === "visible") void refresh();
     };
     document.addEventListener("visibilitychange", onVis);
-    // Apply inside the dialog dispatches this event so the gate can
-    // close immediately instead of waiting up to 30s for the next poll.
     const onConfigChange = () => void refresh();
     window.addEventListener("flowboard:llm-config-changed", onConfigChange);
     return () => {
@@ -64,16 +79,17 @@ export function ForcedSetupGate() {
     };
   }, []);
 
-  if (configured !== false || !admin) return null;
+  if (configured !== false || !admin || later) return null;
 
   return (
     <AiProviderDialog
       open
       force
-      // onClose is unreachable in force mode (no ✕ / ESC / backdrop),
-      // but the prop is required by the dialog's contract — wire it to
-      // a no-op so accidental future close paths don't escape the gate.
       onClose={() => {}}
+      onLater={() => {
+        writeLater(true);
+        setLater(true);
+      }}
     />
   );
 }

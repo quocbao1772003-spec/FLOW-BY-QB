@@ -46,6 +46,56 @@ def list_providers() -> list[LLMProvider]:
     return list(_PROVIDERS.values())
 
 
+# Preference order when Flowboard picks a provider by itself (nothing
+# saved yet, or the saved one stopped working). Claude first: the team
+# server ships with it (CLAUDE_CODE_OAUTH_TOKEN).
+AUTO_ORDER: tuple[str, ...] = ("claude", "openai", "gemini")
+_FEATURES: tuple[str, ...] = ("auto_prompt", "vision", "planner")
+
+
+async def first_available() -> Optional[str]:
+    """First connected provider in AUTO_ORDER, or None."""
+    for name in AUTO_ORDER:
+        p = _PROVIDERS.get(name)
+        if p is not None and await p.is_available():
+            return name
+    return None
+
+
+async def effective_providers() -> tuple[dict[str, str], bool]:
+    """Feature -> provider actually used, plus whether a fallback was used.
+
+    The AI provider is ONE shared server setting (admin picks it; staff
+    are never asked). If the saved pick is missing or its provider isn't
+    connected, fall back to the first connected provider so nobody is
+    blocked by a setup dialog. The fallback is persisted only when nothing
+    was saved at all, so a temporarily-down admin pick is never overwritten.
+    """
+    saved = secrets.read_active_providers()
+    out: dict[str, str] = {}
+    auto = False
+    fallback: Optional[str] = None
+    probed = False
+    for f in _FEATURES:
+        name = saved.get(f)
+        p = _PROVIDERS.get(name) if name else None
+        if p is not None and await p.is_available():
+            out[f] = name  # type: ignore[assignment]
+            continue
+        if not probed:
+            fallback = await first_available()
+            probed = True
+        if fallback is not None:
+            out[f] = fallback
+            auto = True
+    if fallback is not None and not any(saved.get(f) for f in _FEATURES):
+        for f in _FEATURES:
+            secrets.set_feature_provider(f, fallback)
+        logger.info("llm: auto-selected shared provider %s", fallback)
+        auto = False
+    return out, auto
+
+
 async def run_llm(
     feature: Feature,
     user_prompt: str,
@@ -70,12 +120,12 @@ async def run_llm(
          eat a longer subprocess / HTTP timeout.
       4. Dispatch.
     """
-    config = secrets.read_active_providers()
+    config, _auto = await effective_providers()
     provider_name = config.get(feature)
     if provider_name is None:
         raise LLMError(
-            f"No AI provider configured for {feature}; "
-            f"open the AI Provider settings to set one up."
+            f"No AI provider available for {feature}; "
+            f"ask an admin to connect one in Settings → AI Providers."
         )
     provider = _PROVIDERS.get(provider_name)
     if provider is None:

@@ -80,18 +80,31 @@ def fake_providers(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.mark.asyncio
 async def test_unconfigured_feature_raises_loud(tmp_secrets_path, fake_providers):
-    """Brand-new install: secrets.json doesn't exist → no provider
-    configured → registry must raise LLMError so the user sees a clear
-    "open AI Provider settings" message instead of silently routing to
-    a provider they didn't pick. The forced-setup dialog in the UI
-    intercepts before this dispatch path actually runs in practice."""
+    """Nothing saved AND no provider connected → LLMError (nothing to fall
+    back to). No provider is invoked."""
     from flowboard.services.llm.base import LLMError
 
-    with pytest.raises(LLMError, match="No AI provider configured"):
+    for fake in fake_providers.values():
+        fake._available = False
+    with pytest.raises(LLMError, match="No AI provider available"):
         await registry.run_llm("auto_prompt", "hi")
-    # No provider was invoked.
     for fake in fake_providers.values():
         assert fake.run_calls == []
+
+
+@pytest.mark.asyncio
+async def test_unconfigured_falls_back_to_connected_and_persists(
+    tmp_secrets_path, fake_providers
+):
+    """Fresh server, nothing saved: the shared provider is auto-picked
+    (Claude first, here Claude is down → OpenAI) and saved so every user
+    gets the same one."""
+    fake_providers["claude"]._available = False
+    await registry.run_llm("auto_prompt", "hi")
+    assert len(fake_providers["openai"].run_calls) == 1
+    assert secrets.read_active_providers() == {
+        "auto_prompt": "openai", "vision": "openai", "planner": "openai",
+    }
 
 
 @pytest.mark.asyncio
@@ -152,24 +165,26 @@ async def test_no_attachments_through_text_only_provider_works(
 async def test_unavailable_provider_raises_before_dispatch(
     tmp_secrets_path, fake_providers
 ):
-    """User picked openai but no key/CLI → fail fast with a clear
-    error pointing them to Settings, NOT a longer HTTP timeout."""
+    """Admin picked openai but it isn't connected → dispatch falls back
+    to the first connected provider; the saved pick is NOT overwritten
+    (it is used again as soon as openai is connected)."""
     fake_providers["openai"]._available = False
     secrets.set_feature_provider("planner", "openai")
-    with pytest.raises(LLMError, match="not configured"):
-        await registry.run_llm("planner", "x")
+    await registry.run_llm("planner", "x")
     assert fake_providers["openai"].run_calls == []
+    assert len(fake_providers["claude"].run_calls) == 1
+    assert secrets.read_active_providers()["planner"] == "openai"
 
 
 # ── Unknown provider name ──────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_unknown_provider_raises(tmp_secrets_path, fake_providers):
-    """Hand-edited secrets.json with a typo → registry surfaces the typo
-    in the error so the user can find + fix it."""
+    """Hand-edited secrets.json with a typo → falls back to a connected
+    provider instead of breaking Auto-Prompt."""
     secrets.write({"activeProviders": {"auto_prompt": "claud3"}})
-    with pytest.raises(LLMError, match="Unknown provider 'claud3'"):
-        await registry.run_llm("auto_prompt", "x")
+    await registry.run_llm("auto_prompt", "x")
+    assert len(fake_providers["claude"].run_calls) == 1
 
 
 # ── Argument forwarding ────────────────────────────────────────────────

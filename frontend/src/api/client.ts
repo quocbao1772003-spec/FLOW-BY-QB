@@ -769,6 +769,11 @@ export interface LLMConfig {
   // True only when all 3 features are pinned at the same provider —
   // the single-provider UI invariant. Drives the forced-setup dialog.
   configured: boolean;
+  // Values above are the *effective* providers (shared server setting,
+  // falling back to the first connected provider). `auto` = a fallback
+  // is in use; `saved` = the raw mapping the admin saved.
+  auto?: boolean;
+  saved?: Partial<Record<"auto_prompt" | "vision" | "planner", LLMProviderName | null>>;
 }
 
 export async function getLlmProviders(): Promise<LLMProviderInfo[]> {

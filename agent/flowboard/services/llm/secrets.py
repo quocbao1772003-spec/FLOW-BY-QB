@@ -40,12 +40,31 @@ _DEFAULT_PATH = Path.home() / ".flowboard" / "secrets.json"
 def _path() -> Path:
     """Indirection so tests can monkeypatch the location.
 
-    Tests typically set ``FLOWBOARD_SECRETS_PATH`` to a tmp file. Production
-    callers leave the env var unset and the default ``~/.flowboard/secrets.json``
-    applies.
+    Resolution:
+      1. ``FLOWBOARD_SECRETS_PATH`` (tests / explicit override).
+      2. ``$FLOWBOARD_STORAGE/llm_secrets.json`` when ``FLOWBOARD_STORAGE`` is
+         set (team server: /data is the persistent volume). The legacy
+         ``~/.flowboard/secrets.json`` lived inside the container and was
+         wiped on every rebuild, so the admin's AI-provider pick was lost
+         after each deploy. A legacy file is copied over once.
+      3. ``~/.flowboard/secrets.json`` (local PC install).
     """
     override = os.environ.get("FLOWBOARD_SECRETS_PATH")
-    return Path(override) if override else _DEFAULT_PATH
+    if override:
+        return Path(override)
+    storage = os.environ.get("FLOWBOARD_STORAGE")
+    if storage:
+        p = Path(storage) / "llm_secrets.json"
+        if not p.exists() and _DEFAULT_PATH.exists():
+            try:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(_DEFAULT_PATH.read_text())
+                os.chmod(p, 0o600)
+                logger.info("secrets: migrated %s -> %s", _DEFAULT_PATH, p)
+            except OSError as exc:
+                logger.warning("secrets: migrate failed (%s)", exc)
+        return p
+    return _DEFAULT_PATH
 
 
 def read() -> dict:

@@ -49,7 +49,9 @@ const SHOWN_PROVIDERS: LLMProviderName[] = ["gemini", "claude", "openai"];
 // use, has the lowest CLI install friction, and (on a configured machine)
 // passes the test gate fastest. The user can still click any other card —
 // this just gives them a sensible starting point instead of a blank panel.
-const FIRST_RUN_DEFAULT: LLMProviderName = "gemini";
+const FIRST_RUN_DEFAULT: LLMProviderName = "claude";
+// Same order as the backend's registry.AUTO_ORDER fallback.
+const PREFERRED_ORDER: LLMProviderName[] = ["claude", "openai", "gemini"];
 
 // CLI install reference — shown as a footer under the test checklist so
 // users know how to upgrade / reinstall the CLI without leaving the
@@ -160,10 +162,16 @@ export function AiProvidersSection() {
     if (pending !== null || config === null) return;
     if (current !== null && SHOWN_PROVIDERS.includes(current)) {
       setPending(current);
-    } else {
-      setPending(FIRST_RUN_DEFAULT);
+      return;
     }
-  }, [current, pending, config]);
+    if (providers === null) return;
+    // Nothing usable saved: preselect a provider that is already
+    // connected (Claude first) instead of an unconfigured Gemini card.
+    const connected = PREFERRED_ORDER.find((n) =>
+      providers.some((p) => p.name === n && p.available && p.configured),
+    );
+    setPending(connected ?? FIRST_RUN_DEFAULT);
+  }, [current, pending, config, providers]);
 
   function showToast(msg: string) {
     setToast(msg);

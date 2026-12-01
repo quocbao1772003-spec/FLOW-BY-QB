@@ -229,7 +229,7 @@ async def generate_plan_reply(
         # hasn't completed the AI Provider setup, fall back to mock
         # silently here (the forced-setup gate in the UI is what nudges
         # them to configure; mock keeps the chat reply path graceful).
-        config = secrets.read_active_providers()
+        config, _auto = await registry.effective_providers()
         provider_name = config.get("planner")
         provider = registry.get_provider(provider_name) if provider_name else None
         if provider is None or not await provider.is_available():

@@ -6153,6 +6153,16 @@ button:disabled {
   line-height: 1;
 }
 .ai-provider-dialog__close:hover { color: var(--text); }
+.ai-provider-dialog__later {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.ai-provider-dialog__later:hover { color: var(--text); border-color: var(--muted); }
 /* Forced-setup mode: deeper backdrop + banner cue so the user knows
  * this dialog isn't dismissable until they finish setup. */
 .ai-provider-dialog-backdrop--force {

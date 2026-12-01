@@ -180,13 +180,80 @@ def test_test_endpoint_unknown_provider_404(client, tmp_secrets_path):
 
 # ── GET /api/llm/config ───────────────────────────────────────────────
 
+def _core(cfg: dict) -> dict:
+    return {k: v for k, v in cfg.items() if k not in ("auto", "saved")}
 
-def test_get_config_fresh_install_has_no_providers(client, tmp_secrets_path):
+
+def _avail(**flags):
+    """Patch provider availability (claude/gemini/openai) for one test."""
+    from contextlib import ExitStack
+    stack = ExitStack()
+    for name in ("claude", "gemini", "openai"):
+        stack.enter_context(patch.object(
+            registry._PROVIDERS[name], "is_available",
+            AsyncMock(return_value=flags.get(name, False)),
+        ))
+    return stack
+
+
+@pytest.fixture
+def no_provider_connected():
+    """No provider connected → /config shows the raw saved state (no
+    fallback) regardless of the CLIs installed on this host."""
+    with _avail():
+        yield
+
+
+@pytest.fixture
+def only_claude_connected():
+    with _avail(claude=True):
+        yield
+
+
+def test_get_config_falls_back_to_connected_provider(
+    client, tmp_secrets_path, only_claude_connected
+):
+    """Owner bug 01/12: Gemini selected but not set up while Claude is
+    connected → config reports Claude, configured=true (no popup), and
+    the admin's saved pick is kept untouched."""
+    secrets.write({"activeProviders": {
+        "auto_prompt": "gemini", "vision": "gemini", "planner": "gemini"}})
+    cfg = client.get("/api/llm/config").json()
+    assert cfg["auto_prompt"] == cfg["vision"] == cfg["planner"] == "claude"
+    assert cfg["configured"] is True
+    assert cfg["auto"] is True
+    assert cfg["saved"]["vision"] == "gemini"
+
+
+def test_get_config_fresh_install_auto_picks_and_saves(
+    client, tmp_secrets_path, only_claude_connected
+):
+    cfg = client.get("/api/llm/config").json()
+    assert cfg["configured"] is True
+    assert cfg["auto"] is False
+    assert secrets.read_active_providers() == {
+        "auto_prompt": "claude", "vision": "claude", "planner": "claude"}
+
+
+def test_secrets_live_in_storage_volume(tmp_path, monkeypatch):
+    """Team server: FLOWBOARD_STORAGE set → file under the volume (survives
+    container rebuilds); a legacy ~/.flowboard file is migrated once."""
+    monkeypatch.delenv("FLOWBOARD_SECRETS_PATH", raising=False)
+    legacy = tmp_path / "home" / "secrets.json"
+    legacy.parent.mkdir()
+    legacy.write_text('{"activeProviders": {"auto_prompt": "claude"}}')
+    monkeypatch.setattr(secrets, "_DEFAULT_PATH", legacy)
+    monkeypatch.setenv("FLOWBOARD_STORAGE", str(tmp_path / "data"))
+    assert secrets._path() == tmp_path / "data" / "llm_secrets.json"
+    assert secrets.read_active_providers() == {"auto_prompt": "claude"}
+
+
+def test_get_config_fresh_install_has_no_providers(client, tmp_secrets_path, no_provider_connected):
     """No saved config → every feature is null and configured=false. The
     frontend uses `configured=false` to force-open the setup dialog."""
     resp = client.get("/api/llm/config")
     assert resp.status_code == 200
-    assert resp.json() == {
+    assert _core(resp.json()) == {
         "auto_prompt": None,
         "vision": None,
         "planner": None,
@@ -194,13 +261,13 @@ def test_get_config_fresh_install_has_no_providers(client, tmp_secrets_path):
     }
 
 
-def test_get_config_returns_user_picks(client, tmp_secrets_path):
+def test_get_config_returns_user_picks(client, tmp_secrets_path, no_provider_connected):
     """Partial picks come back as-is; missing features stay null. Mixed
     state (different providers per feature) keeps configured=false."""
     secrets.set_feature_provider("vision", "gemini")
     secrets.set_feature_provider("planner", "openai")
     resp = client.get("/api/llm/config")
-    assert resp.json() == {
+    assert _core(resp.json()) == {
         "auto_prompt": None,
         "vision": "gemini",
         "planner": "openai",
@@ -214,12 +281,14 @@ def test_get_config_configured_when_all_three_match(client, tmp_secrets_path):
     secrets.set_feature_provider("auto_prompt", "gemini")
     secrets.set_feature_provider("vision", "gemini")
     secrets.set_feature_provider("planner", "gemini")
-    resp = client.get("/api/llm/config")
+    with _avail(gemini=True):
+        resp = client.get("/api/llm/config")
     assert resp.json()["configured"] is True
+    assert resp.json()["vision"] == "gemini"
 
 
 def test_get_config_not_configured_when_one_feature_diverges(
-    client, tmp_secrets_path
+    client, tmp_secrets_path, no_provider_connected
 ):
     """Mixed config (legacy/hand-edited) → configured=false even though
     every feature is set; UI prompts the user to consolidate."""
@@ -233,7 +302,7 @@ def test_get_config_not_configured_when_one_feature_diverges(
 # ── PUT /api/llm/config ───────────────────────────────────────────────
 
 
-def test_set_config_single_feature(client, tmp_secrets_path):
+def test_set_config_single_feature(client, tmp_secrets_path, no_provider_connected):
     resp = client.put("/api/llm/config", json={"vision": "gemini"})
     assert resp.status_code == 200
     cfg = client.get("/api/llm/config").json()
@@ -244,14 +313,14 @@ def test_set_config_single_feature(client, tmp_secrets_path):
     assert cfg["configured"] is False
 
 
-def test_set_config_multiple_features(client, tmp_secrets_path):
+def test_set_config_multiple_features(client, tmp_secrets_path, no_provider_connected):
     resp = client.put(
         "/api/llm/config",
         json={"vision": "gemini", "planner": "openai", "auto_prompt": "claude"},
     )
     assert resp.status_code == 200
     cfg = client.get("/api/llm/config").json()
-    assert cfg == {
+    assert _core(cfg) == {
         "auto_prompt": "claude",
         "vision": "gemini",
         "planner": "openai",
@@ -283,7 +352,7 @@ def test_set_config_empty_body_returns_400(client, tmp_secrets_path):
 
 
 def test_set_config_does_not_validate_provider_availability(
-    client, tmp_secrets_path
+    client, tmp_secrets_path, no_provider_connected
 ):
     """User can pre-pin a provider before completing setup. Dispatch path
     surfaces the gap when it's actually invoked. OpenAI without a key

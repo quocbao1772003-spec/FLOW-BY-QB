@@ -22,9 +22,11 @@ interface AiProviderDialogProps {
   onClose(): void;
   /** When true, hide ✕, ignore ESC, ignore backdrop click. */
   force?: boolean;
+  /** Forced mode only: show a "Later" button (the gate remembers it). */
+  onLater?(): void;
 }
 
-export function AiProviderDialog({ open, onClose, force = false }: AiProviderDialogProps) {
+export function AiProviderDialog({ open, onClose, force = false, onLater }: AiProviderDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,6 +60,15 @@ export function AiProviderDialog({ open, onClose, force = false }: AiProviderDia
           <span className="ai-provider-dialog__title">
             {force ? "Set up your AI provider" : "AI Providers"}
           </span>
+          {force && onLater && (
+            <button
+              type="button"
+              className="ai-provider-dialog__later"
+              onClick={onLater}
+            >
+              Để sau
+            </button>
+          )}
           {!force && (
             <button
               type="button"
@@ -71,9 +82,9 @@ export function AiProviderDialog({ open, onClose, force = false }: AiProviderDia
         </div>
         {force && (
           <div className="ai-provider-dialog__force-banner" role="alert">
-            Flowboard needs an AI provider before it can run Auto-Prompt,
-            Vision, or Planner. Pick one card, run all 3 tests green, then
-            Apply to continue.
+            No AI provider is connected on this server, so Auto-Prompt,
+            Vision and Planner are off. Pick one card, run the test, then
+            Apply — or choose “Để sau” to set it up later.
           </div>
         )}
         <AiProvidersSection />
