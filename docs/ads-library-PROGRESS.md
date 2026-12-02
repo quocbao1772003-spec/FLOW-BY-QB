@@ -29,3 +29,11 @@ Spec: `C:/Users/ADMIN/orca/workspaces/Tối ưu SEO/Meta-ads/ads-library/SPEC.md
 ## 02/12 tối — Bước 2.1: backend
 - `agent/flowboard/routes/ads_library.py` (/api/al/*: meta, facets, creatives, creatives/{key}, concepts, seasons, insight, media) + include trong main.py. DB ở STORAGE_DIR/ads_library/.
 - `agent/tests/test_ads_library.py` 6/6 pass (chạy bằng venv của fb-dlib: PYTHONPATH=E:/fb-ads/agent).
+
+## 02/12 khuya — Bước 2.2: frontend
+- components/ads-library/AdsLibraryPage.tsx + ads-library.css (tái dùng class dl-*), view 'adslib' (#al?...), mục sidebar 'Thư viện Ads'.
+- vite build OK; tsc không lỗi ở file mới (repo có lỗi TS cũ ở canvas/*). node_modules = junction tới E:/fb-dlib.
+- TIẾP: chạy dev với DB thật → chụp QA 1366/768/390 → deploy kiểu ddb_ui_publish.
+
+## 02/12 — Bước 2.3: QA + deploy
+- QA dev DB thật (docs/design/ads-library/qa/shoot.cjs, 1366/768/390): sửa 500 do SQLite dùng chung giữa thread → kết nối riêng từng thread; nhãn mã lý do tiếng Việt; mobile header/rank.
