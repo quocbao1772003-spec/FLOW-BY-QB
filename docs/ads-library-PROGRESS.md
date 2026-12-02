@@ -9,6 +9,13 @@ Spec: `C:/Users/ADMIN/orca/workspaces/Tối ưu SEO/Meta-ads/ads-library/SPEC.md
 - Đã gửi Owner qua @handora_meta_ads_bot (`build/send_tele.py`), nút ✅ Duyệt / ❌ Bỏ qua id `ads-library-mockup-v1` → kết quả ghi ở `meta-ads/library/decisions.jsonl` (approval_bot.py listen).
 - CHƯA code. Chờ: (1) Owner duyệt, (2) Phòng Meta Ads gửi `ads_library.sqlite`.
 
+## 02/12 chiều — mockup v2 dữ liệu thật
+- DB `Meta-ads/ads-library/data/ads_library.sqlite` (SCHEMA.md). `build/mk_data_db.py` đọc bản copy tạm (chỉ đọc) → 90 creative chi nhiều nhất + Insight số thật (chi $276k, ROAS 1.10, CBO/ABO).
+- Ảnh: media/img + media/vid của DB; creative chưa tải ảnh dùng ảnh cũ creative-by-segment.
+- Bảng `tests`, `concepts` còn trống; cột tag trống → concept vẫn gắn tay (luồng B).
+- Phát hiện gửi Phòng Meta Ads: campaigns.budget_mode không có ASC (Camp ASC/ASC+ ghi CBO).
+- Gửi lại Owner bản v2, nút id `ads-library-mockup-v2`.
+
 ## Bước 2 (chưa làm)
 - `agent/flowboard/routes/ads_library.py` chỉ đọc (khuôn `design_library.py`), DB đẩy nóng kiểu `ddb_ui_publish.py`.
 - `frontend/src/components/ads-library/*` tái dùng FilterColumn/RelatedColumn/CSS design-library.
