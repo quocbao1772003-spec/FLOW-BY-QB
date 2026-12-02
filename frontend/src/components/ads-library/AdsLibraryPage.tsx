@@ -10,13 +10,18 @@ import { StructureView } from "./StructureView";
 import { alApi2, type AlConceptRank } from "./api2";
 import "../design-library/design-library.css";
 import "./ads-library.css";
+import { CompetitorFeed } from "../ads-scale/CompetitorFeed";
+import { ScaleJobs } from "../ads-scale/ScaleJobs";
+import { ScaleWizard } from "../ads-scale/ScaleWizard";
+import { ScaleButton } from "../ads-scale/ScaleButton";
 
 // Thư viện Ads — 3 cột: Bộ lọc | Creative | Concept (theo mockup v2 Owner duyệt 02/12).
 // Chỉ đọc /api/al/*. Trạng thái trên hash #al?... để chia sẻ link.
 
 interface St extends AlQuery {
-  view: "lib" | "ins" | "tpl" | "aud" | "cs";
+  view: "lib" | "ins" | "tpl" | "aud" | "cs" | "feed" | "scale";
   key: string | null;
+  scale?: string | null; // Ads Scale: jobId đang mở wizard (#al?scale=<id>)
 }
 
 const FIELDS: (keyof AlQuery)[] = ["concept", "label", "clabel", "season", "kind", "bm", "q", "sort", "status", "d0", "d1"];
@@ -24,7 +29,8 @@ const FIELDS: (keyof AlQuery)[] = ["concept", "label", "clabel", "season", "kind
 function readHash(): St {
   const h = window.location.hash.startsWith("#al?") ? window.location.hash.slice(4) : "";
   const p = new URLSearchParams(h);
-  const s: St = { view: (["ins", "tpl", "aud", "cs"].includes(p.get("v") || "") ? p.get("v") : "lib") as St["view"], key: p.get("k") };
+  const tab = p.get("tab");
+  const s: St = { view: (tab === "feed" || tab === "scale" ? tab : ["ins", "tpl", "aud", "cs"].includes(p.get("v") || "") ? p.get("v") : "lib") as St["view"], key: p.get("k"), scale: p.get("scale") };
   for (const f of FIELDS) {
     const v = p.get(f);
     if (v) s[f] = v;
@@ -34,7 +40,9 @@ function readHash(): St {
 
 function writeHash(s: St, push: boolean) {
   const p = new URLSearchParams();
-  if (s.view !== "lib") p.set("v", s.view);
+  if (s.view === "feed" || s.view === "scale") p.set("tab", s.view);
+  else if (s.view !== "lib") p.set("v", s.view);
+  if (s.scale) p.set("scale", s.scale);
   for (const f of FIELDS) if (s[f]) p.set(f, String(s[f]));
   if (s.key) p.set("k", s.key);
   const url = `#al?${p.toString()}`;
@@ -210,12 +218,19 @@ export function AdsLibraryPage() {
           <button type="button" className={st.view === "ins" ? "on" : ""} onClick={() => update({ view: "ins" })}>Insight</button>
           <button type="button" className={st.view === "aud" ? "on" : ""} onClick={() => update({ view: "aud", key: null })}>Chân dung khách hàng</button>
           <button type="button" className={st.view === "cs" ? "on" : ""} onClick={() => update({ view: "cs", key: null })}>Cấu trúc camp</button>
+          <button type="button" className={st.view === "feed" ? "on" : ""} onClick={() => update({ view: "feed", key: null, scale: null })}>Feed đối thủ</button>
+          <button type="button" className={st.view === "scale" ? "on" : ""} onClick={() => update({ view: "scale", key: null, scale: null })}>Scale</button>
         </div>
       </header>
 
       {error && <p className="page__empty dl-error">✗ {error === "503 Service Unavailable" ? "Chưa có dữ liệu Thư viện Ads trên server." : error}</p>}
 
-      {st.view === "tpl" ? (
+      {st.scale && <ScaleWizard key={st.scale} jobId={st.scale} onClose={() => update({ scale: null })} />}
+      {st.view === "feed" ? (
+        <CompetitorFeed />
+      ) : st.view === "scale" ? (
+        <ScaleJobs />
+      ) : st.view === "tpl" ? (
         <TemplatesView meta={meta} onOpen={(k) => update({ view: "lib", key: k })} />
       ) : st.view === "aud" ? (
         <AudienceView />
@@ -416,6 +431,7 @@ function CreativeCard({ d, meta, onFilter, onZoom, daily }: { d: AlDetail; meta:
           <div className="al-ac__sub">
             {season(d.season)} · {d.first_date || "—"} → {d.last_date || "—"} · {d.n_tests} ad set
           </div>
+          <ScaleButton src={{ key: d.key, name: d.concept_name || d.copy?.name, thumb: d.thumb ? alMedia(d.thumb) : null, roas: d.roas, spend: d.spend }} win={d.label === "win" || d.label === "win_retarget"} />
           {d.copy?.link && (
             <a className="dl-shop" href={d.copy.link} target="_blank" rel="noreferrer">
               Trang đích ↗
