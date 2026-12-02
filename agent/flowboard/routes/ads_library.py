@@ -31,9 +31,6 @@ DB_FILE = AL_DIR / "ads_library.sqlite"
 
 router = APIRouter(prefix="/api/al", tags=["ads-library"])
 
-_lock = threading.Lock()
-_conn: Optional[sqlite3.Connection] = None
-_conn_mtime = 0.0
 
 _JSON = {"conditions", "top_loss_codes", "reason_codes", "evidence", "loss_codes", "seasons", "products"}
 
@@ -42,22 +39,25 @@ _LABEL_OF = {5: "win", 4: "win_retarget", 3: "loss", 2: "neutral", 1: "nodata"}
 _RANK_OF = {v: k for k, v in _LABEL_OF.items()}
 
 
+_tls = threading.local()
+
+
 def _db() -> sqlite3.Connection:
-    global _conn, _conn_mtime
+    # 1 kết nối / thread: dùng chung 1 kết nối giữa các request song song làm lẫn kết quả (IndexError / 500)
     if not DB_FILE.exists():
         raise HTTPException(status_code=503, detail="ads_library_missing")
     m = DB_FILE.stat().st_mtime
-    with _lock:
-        if _conn is None or m != _conn_mtime:
-            if _conn is not None:
-                try:
-                    _conn.close()
-                except Exception:
-                    pass
-            c = sqlite3.connect(f"file:{DB_FILE.as_posix()}?mode=ro&immutable=1", uri=True, check_same_thread=False)
-            c.row_factory = sqlite3.Row
-            _conn, _conn_mtime = c, m
-        return _conn
+    c = getattr(_tls, "conn", None)
+    if c is None or getattr(_tls, "mtime", None) != m:
+        if c is not None:
+            try:
+                c.close()
+            except Exception:
+                pass
+        c = sqlite3.connect(f"file:{DB_FILE.as_posix()}?mode=ro&immutable=1", uri=True, check_same_thread=False)
+        c.row_factory = sqlite3.Row
+        _tls.conn, _tls.mtime = c, m
+    return c
 
 
 def _row(r: sqlite3.Row) -> dict:

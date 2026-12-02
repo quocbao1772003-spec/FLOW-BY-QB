@@ -84,13 +84,13 @@ def adslib(tmp_path, monkeypatch):
     db.close()
     monkeypatch.setattr(al, "AL_DIR", d)
     monkeypatch.setattr(al, "DB_FILE", d / "ads_library.sqlite")
-    monkeypatch.setattr(al, "_conn", None)
+    monkeypatch.setattr(al, "_tls", al.threading.local())
     return d
 
 
 def test_missing_db_is_503(client, tmp_path, monkeypatch):
     monkeypatch.setattr(al, "DB_FILE", tmp_path / "nope.sqlite")
-    monkeypatch.setattr(al, "_conn", None)
+    monkeypatch.setattr(al, "_tls", al.threading.local())
     assert client.get("/api/al/meta").status_code == 503
 
 
