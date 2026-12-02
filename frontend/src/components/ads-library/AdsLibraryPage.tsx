@@ -330,7 +330,7 @@ export function AdsLibraryPage() {
                         <Badge l={c.label} />
                         <span>{money(c.spend)}</span>
                       </span>
-                      {c.last_date && meta?.d1 && c.last_date >= addDays(meta.d1, -2) && <span className="al-live">Đang chạy</span>}
+                      {(c.live ?? (c.last_date && meta?.d1 && c.last_date >= addDays(meta.d1, -2))) && <span className="al-live">Đang chạy</span>}
                     </button>
                   ))}
                   {list && list.items.length === 0 && <p className="page__empty">Không có creative khớp — bỏ bớt bộ lọc.</p>}

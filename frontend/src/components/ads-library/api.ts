@@ -1,6 +1,7 @@
 import { api } from "../../api/client";
 
 export interface AlCard {
+  live?: boolean | number | null;
   key: string;
   kind: string;
   thumb: string | null;

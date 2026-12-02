@@ -90,7 +90,8 @@ left join ({_AGG}) g on g.k = c.creative_key
 left join concepts cc on cc.concept_id = c.concept_id
 left join concept_names cn on cn.concept_id = c.concept_id
 """
-_SEL = "select c.*, g.sp, g.val, g.pur, g.n_tests, g.rk, coalesce(cn.name, cc.name) cname, cc.label clabel " + _BASE
+_SEL = ("select c.*, g.sp, g.val, g.pur, g.n_tests, g.rk, coalesce(cn.name, cc.name) cname, cc.label clabel, "
+        "exists(select 1 from ads x where x.creative_key = c.creative_key and x.effective_status = 'ACTIVE') is_live " + _BASE)
 
 
 _LIVE = "select creative_key from ads where effective_status = 'ACTIVE' and creative_key is not null"
@@ -142,7 +143,7 @@ def _card(r: sqlite3.Row) -> dict:
         "purchases": r["pur"] or 0, "label": _LABEL_OF.get(r["rk"] or 1, "nodata"), "n_tests": r["n_tests"] or 0,
         "concept_id": r["concept_id"], "concept_name": r["cname"] or r["concept_id"], "concept_label": r["clabel"],
         "season": r["season"], "first_date": r["first_date"], "last_date": r["last_date"],
-        "w": r["width"], "h": r["height"],
+        "w": r["width"], "h": r["height"], "live": bool(r["is_live"]) if "is_live" in r.keys() else None,
     }
 
 
@@ -287,16 +288,22 @@ def structure() -> dict:
 def audience() -> dict:
     """Chân dung khách hàng: aud_rank (section → danh sách) + tóm tắt nếu có."""
     db = _db()
+    # aud_rank dạng dài (section, key, label, metric, value, extra) → dạng rộng: sections[section] = [{key,label,extra,<metric>:value...}]
     out: dict = {"sections": {}}
     if _has(db, "aud_rank"):
-        for r in db.execute("select * from aud_rank order by section, rowid"):
-            d = _row(r)
-            if isinstance(d.get("extra"), str):
-                try:
-                    d["extra"] = json.loads(d["extra"])
-                except Exception:
-                    pass
-            out["sections"].setdefault(r["section"], []).append(d)
+        rows: dict = {}
+        for r in db.execute("select section, key, label, metric, value, extra from aud_rank order by section, rowid"):
+            k = (r["section"], r["key"])
+            if k not in rows:
+                ex = r["extra"]
+                if isinstance(ex, str) and ex[:1] in "{[":
+                    try:
+                        ex = json.loads(ex)
+                    except Exception:
+                        pass
+                rows[k] = {"key": r["key"], "label": r["label"] or r["key"], "extra": ex or None}
+                out["sections"].setdefault(r["section"], []).append(rows[k])
+            rows[k][r["metric"]] = r["value"]
     return out
 
 
