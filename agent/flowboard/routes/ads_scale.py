@@ -478,6 +478,14 @@ def feed(brand: Optional[str] = None, type: Optional[str] = None, kind: Optional
     return {"total": total, "items": [dict(r) for r in rows]}
 
 
+@router.get("/feed/item/{aid}")
+def feed_item(aid: str) -> dict:
+    r = _db().execute("select * from comp_ads where id=?", (aid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "not_found")
+    return dict(r)
+
+
 @router.get("/feed/facets")
 def feed_facets() -> dict:
     db = _db()
