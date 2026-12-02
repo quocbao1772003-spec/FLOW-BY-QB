@@ -454,3 +454,12 @@ export function IconList(p: IconProps) {
     </Svg>
   );
 }
+
+export function IconKanban(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <path d="M8 7v7M12 7v4M16 7v9" />
+    </Svg>
+  );
+}

@@ -188,3 +188,14 @@ def test_mcp_kanban_tools_roundtrip(client, monkeypatch):
     lst = {l["id"]: l["name"] for l in board["lists"]}
     assert lst[board["cards"][0]["list_id"]] == "Hoàn thành"  # every photo approved
     assert asyncio.run(srv.kanban_list_boards())["boards"][0]["card_count"] == 1
+
+
+def test_attach_finished_node_does_not_move_card(client):
+    b = _board(client)
+    fb = client.post("/api/boards", json={"name": "Flow"}).json()
+    node = client.post("/api/nodes", json={"board_id": fb["id"], "type": "image",
+                                           "data": {"mediaId": "abc9"}, "status": "done"}).json()
+    c = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "D1", "list": "Đã duyệt",
+                                               "node_id": node["id"]}).json()
+    assert c["list_id"] == next(l["id"] for l in b["lists"] if l["name"] == "Đã duyệt")
+    assert c["cover_media_id"] == "abc9" and c["gen"]["status"] == "done"

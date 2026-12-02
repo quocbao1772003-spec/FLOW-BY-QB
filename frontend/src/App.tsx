@@ -14,6 +14,7 @@ import { AccountsPage } from "./components/AccountsPage";
 import { TemplatesPage } from "./components/TemplatesPage";
 import { TeamPage } from "./components/TeamPage";
 import { DesignLibraryPage } from "./components/design-library/DesignLibraryPage";
+import { KanbanPage } from "./components/kanban/KanbanPage";
 import { LoginScreen } from "./components/LoginScreen";
 import { PublishTemplateDialog } from "./components/PublishTemplateDialog";
 import { useSessionStore, watchUnauthorized } from "./store/session";
@@ -90,6 +91,7 @@ function Workspace() {
         {view === "templates" && <TemplatesPage />}
         {view === "team" && <TeamPage />}
         {view === "designlib" && <DesignLibraryPage />}
+        {view === "kanban" && <KanbanPage />}
       </ReactFlowProvider>
       {/* <ChatSidebar /> */}
       <AiChatPanel />

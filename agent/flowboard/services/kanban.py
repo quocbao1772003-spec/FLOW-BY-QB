@@ -244,8 +244,11 @@ def sync_board(board_id: int) -> None:
                 if g and g["status"] in ("running", "done", "failed"):
                     key = g["status"]
             if key and key != c.auto_key:
+                first = c.auto_key is None
                 c.auto_key = key
-                target = by_auto.get(key)
+                # First look at a node that had already finished before it was
+                # attached: just remember the state, don't yank the card.
+                target = None if (first and key in ("done", "failed")) else by_auto.get(key)
                 if target is not None and target.id != c.list_id:
                     c.list_id = target.id
                     c.pos = _end_pos(s, target.id)

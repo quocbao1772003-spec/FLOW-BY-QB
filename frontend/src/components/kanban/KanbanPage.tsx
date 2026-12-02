@@ -1,0 +1,935 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { IconClose, IconPlus, IconTrash, IconUpload, IconExternal } from "../../canvas/icons";
+import { mediaUrl, uploadImageLocal } from "../../api/client";
+import { useBoardStore } from "../../store/board";
+import { useViewStore } from "../../store/view";
+import { useSessionStore } from "../../store/session";
+import {
+  AUTO_LABEL, REJECT_CHIPS, avatarColor, fmtDue, fmtTime, initials, kb, labelColor,
+  type KbBoard, type KbBoardSummary, type KbCard, type KbPhoto,
+} from "./api";
+import "./kanban.css";
+
+// Kanban (Owner 02/12/2026) — Trello-style board. Layout follows the mockup
+// Owner approved (docs/design/kanban, v2). Cards tied to a Flowboard node
+// show live progress; product photos can be approved or rejected with a
+// reason (AI analyses it and regenerates that photo).
+
+const POLL_MS = 5000;
+const LS_BOARD = "flowboard:kanbanBoard";
+
+function Ic({ d, size = 12, style }: { d: string; size?: number; style?: React.CSSProperties }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, ...style }}>
+      <path d={d} />
+    </svg>
+  );
+}
+const P = {
+  cal: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+  check: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+  tick: "M20 6 9 17l-5-5",
+  msg: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+  zap: "M13 2 3 14h9l-1 8 10-12h-9z",
+  chev: "m6 9 6 6 6-6",
+  left: "m15 18-6-6 6-6",
+  right: "m9 18 6-6-6-6",
+  x: "M18 6 6 18M6 6l12 12",
+  bot: "M12 4v4M5 8h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM9 14h.01M15 14h.01",
+  star: "m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z",
+};
+
+function Avatar({ name, agent }: { name: string; agent?: boolean }) {
+  const isBot = agent || /agent|bot|phòng/i.test(name);
+  return (
+    <span className="kb-av" title={name} style={{ background: isBot ? "#4a4a4a" : avatarColor(name) }}>
+      {isBot ? <Ic d={P.bot} /> : initials(name)}
+    </span>
+  );
+}
+
+function Label({ text, color }: { text: string; color: string }) {
+  return <span className="kb-label" style={{ color, background: `${color}22` }}>{text}</span>;
+}
+
+function genView(c: KbCard): { st: string; txt: string; right: string; pct: number } | null {
+  const pc = c.photo_counts;
+  if (pc.total > 0) {
+    const pct = Math.round((pc.approved / pc.total) * 100);
+    if (pc.regenerating) return { st: "run", txt: `Đang tạo lại ${pc.regenerating} ảnh`, right: `${pc.approved}/${pc.total} đạt`, pct };
+    if (pc.failed) return { st: "err", txt: `Lỗi tạo lại ${pc.failed} ảnh`, right: `${pc.approved}/${pc.total} đạt`, pct };
+    if (pc.approved === pc.total) return { st: "ok", txt: `Đủ ${pc.total}/${pc.total} ảnh đạt`, right: "", pct: 100 };
+    return { st: "wait", txt: `${pc.pending} ảnh chờ duyệt`, right: `${pc.approved}/${pc.total} đạt`, pct };
+  }
+  const g = c.gen;
+  if (!g) return null;
+  if (g.status === "running") return { st: "run", txt: g.request_status === "queued" ? "Đang xếp hàng" : "Đang tạo ảnh", right: g.type || "", pct: g.request_status === "queued" ? 5 : 55 };
+  if (g.status === "done") return { st: "ok", txt: "Tạo xong", right: fmtTime(g.finished_at), pct: 100 };
+  if (g.status === "failed") return { st: "err", txt: `Lỗi: ${(g.error || "failed").slice(0, 40)}`, right: "", pct: 30 };
+  if (g.status === "missing") return { st: "err", txt: "Node đã bị xoá", right: "", pct: 0 };
+  return null;
+}
+
+function GenBox({ v }: { v: NonNullable<ReturnType<typeof genView>> }) {
+  const bar = v.st === "err" ? "#f66950" : v.st === "ok" ? "#60dbb0" : undefined;
+  return (
+    <div className={`kb-gen${v.st === "err" ? " kb-gen--err" : ""}`}>
+      <div className="kb-gen__row">
+        <span className={`kb-dot kb-dot--${v.st}`} />
+        <b>{v.txt}</b>
+        {v.right && <span className="kb-gen__pct">{v.right}</span>}
+      </div>
+      <div className="kb-bar"><i style={{ width: `${v.pct}%`, background: bar }} /></div>
+    </div>
+  );
+}
+
+function CardTile({ c, onOpen, onDragStart, dragging }: {
+  c: KbCard; onOpen(): void; onDragStart(e: React.DragEvent): void; dragging: boolean;
+}) {
+  const due = fmtDue(c.due);
+  const done = c.checklist.filter((x) => x.done).length;
+  const g = genView(c);
+  return (
+    <div
+      className={`kb-card${dragging ? " kb-card--lift" : ""}`}
+      draggable
+      onDragStart={onDragStart}
+      onClick={onOpen}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => e.key === "Enter" && onOpen()}
+      data-card={c.id}
+    >
+      {c.cover_media_id && <img className="kb-card__img" src={mediaUrl(c.cover_media_id)} alt="" loading="lazy" draggable={false} />}
+      <div className="kb-card__body">
+        {c.labels.length > 0 && (
+          <div className="kb-labels">{c.labels.map((l, i) => <Label key={i} text={l.text} color={labelColor(l)} />)}</div>
+        )}
+        <div>
+          {c.code && <div className="kb-card__code">{c.code}</div>}
+          <div className="kb-card__title">{c.title}</div>
+        </div>
+        {g && <GenBox v={g} />}
+        <div className="kb-meta">
+          {due.text && <span className={due.cls}><Ic d={P.cal} />{due.text}</span>}
+          {c.checklist.length > 0 && <span><Ic d={P.check} />{done}/{c.checklist.length}</span>}
+          {c.comment_count > 0 && <span><Ic d={P.msg} />{c.comment_count}</span>}
+          {c.assignees[0] && <Avatar name={c.assignees[0]} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function KanbanPage() {
+  const user = useSessionStore((s) => s.user);
+  const isAdmin = user?.role === "admin";
+  const [boards, setBoards] = useState<KbBoardSummary[] | null>(null);
+  const [boardId, setBoardId] = useState<number | null>(() => {
+    try {
+      const v = localStorage.getItem(LS_BOARD);
+      return v ? Number(v) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [board, setBoard] = useState<KbBoard | null>(null);
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+  const [openCard, setOpenCard] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ card: number; list: number | null; index: number } | null>(null);
+  const [addingIn, setAddingIn] = useState<number | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [tab, setTab] = useState<number | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+
+  const loadBoards = useCallback(async () => {
+    try {
+      const list = await kb.boards(isAdmin);
+      setBoards(list);
+      if (list.length && (boardId === null || !list.some((b) => b.id === boardId))) setBoardId(list[0].id);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }, [isAdmin, boardId]);
+
+  const loadBoard = useCallback(async () => {
+    if (boardId === null) return;
+    try {
+      setBoard(await kb.board(boardId));
+      setErr("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }, [boardId]);
+
+  useEffect(() => { void loadBoards(); }, [loadBoards]);
+  useEffect(() => {
+    if (boardId === null) return;
+    try { localStorage.setItem(LS_BOARD, String(boardId)); } catch { /* ignore */ }
+    void loadBoard();
+    const t = window.setInterval(() => { if (!document.hidden) void loadBoard(); }, POLL_MS);
+    return () => window.clearInterval(t);
+  }, [boardId, loadBoard]);
+
+  const lists = useMemo(() => [...(board?.lists ?? [])].sort((a, b) => a.pos - b.pos || a.id - b.id), [board]);
+  const cardsByList = useMemo(() => {
+    const m = new Map<number, KbCard[]>();
+    const needle = q.trim().toLowerCase();
+    for (const l of lists) m.set(l.id, []);
+    for (const c of board?.cards ?? []) {
+      if (needle) {
+        const hay = [c.title, c.code, ...c.labels.map((l) => l.text), ...c.assignees].join(" ").toLowerCase();
+        if (!hay.includes(needle)) continue;
+      }
+      m.get(c.list_id)?.push(c);
+    }
+    for (const arr of m.values()) arr.sort((a, b) => a.pos - b.pos || a.id - b.id);
+    return m;
+  }, [board, lists, q]);
+  const people = useMemo(() => {
+    const s = new Set<string>();
+    for (const c of board?.cards ?? []) c.assignees.forEach((a) => s.add(a));
+    return [...s].slice(0, 5);
+  }, [board]);
+
+  async function newBoard() {
+    const name = window.prompt("Tên bảng Kanban mới", "Bảng mới");
+    if (!name?.trim()) return;
+    const b = await kb.createBoard(name.trim());
+    setBoardId(b.id);
+    setBoard(b);
+    void loadBoards();
+    setMenu(false);
+  }
+
+  async function renameBoard() {
+    if (!board) return;
+    const name = window.prompt("Đổi tên bảng", board.name);
+    if (!name?.trim()) return;
+    setBoard(await kb.renameBoard(board.id, name.trim()));
+    void loadBoards();
+    setMenu(false);
+  }
+
+  async function deleteBoard() {
+    if (!board || !window.confirm(`Xoá bảng "${board.name}" và toàn bộ thẻ?`)) return;
+    await kb.deleteBoard(board.id);
+    setBoard(null);
+    setBoardId(null);
+    setMenu(false);
+    void loadBoards();
+  }
+
+  async function addList() {
+    if (!board) return;
+    const name = window.prompt("Tên cột mới");
+    if (!name?.trim()) return;
+    await kb.createList(board.id, name.trim());
+    void loadBoard();
+  }
+
+  async function addCard(listId: number, title: string) {
+    if (!board || !title.trim()) return;
+    await kb.createCard(board.id, listId, title.trim());
+    void loadBoard();
+  }
+
+  // ── drag & drop (native HTML5) ──
+  function dropIndex(listEl: HTMLElement, y: number, cardId: number): number {
+    const tiles = [...listEl.querySelectorAll<HTMLElement>("[data-card]")].filter((t) => Number(t.dataset.card) !== cardId);
+    let i = 0;
+    for (const t of tiles) {
+      const r = t.getBoundingClientRect();
+      if (y > r.top + r.height / 2) i++;
+    }
+    return i;
+  }
+
+  async function onDrop(listId: number) {
+    const d = drag;
+    setDrag(null);
+    if (!d || !board) return;
+    const card = board.cards.find((c) => c.id === d.card);
+    if (!card) return;
+    // optimistic
+    setBoard({ ...board, cards: board.cards.map((c) => (c.id === d.card ? { ...c, list_id: listId, pos: d.index - 0.5 } : c)) });
+    try {
+      await kb.moveCard(d.card, listId, d.index);
+    } finally {
+      void loadBoard();
+    }
+  }
+
+  const showTabs = lists.length > 0;
+
+  return (
+    <div className="page page--kanban">
+      <div className="kb-head">
+        <h1 className="page__title">Kanban</h1>
+        <div style={{ position: "relative" }}>
+          <button type="button" className="kb-boardsel" onClick={() => setMenu((v) => !v)}>
+            {board?.name ?? (boards?.length === 0 ? "Chưa có bảng" : "…")} <Ic d={P.chev} />
+          </button>
+          {menu && (
+            <div className="kb-menu" onMouseLeave={() => setMenu(false)}>
+              {(boards ?? []).map((b) => (
+                <button key={b.id} type="button" className={`kb-menu__it${b.id === boardId ? " kb-menu__it--on" : ""}`}
+                  onClick={() => { setBoardId(b.id); setMenu(false); }}>
+                  <span>{b.name}</span><span className="kb-col__count">{b.card_count}</span>
+                </button>
+              ))}
+              <div className="kb-menu__sep" />
+              <button type="button" className="kb-menu__it" onClick={() => void newBoard()}><IconPlus size={12} /> Bảng mới</button>
+              {board && <button type="button" className="kb-menu__it" onClick={() => void renameBoard()}>Đổi tên bảng</button>}
+              {board && <button type="button" className="kb-menu__it kb-menu__it--bad" onClick={() => void deleteBoard()}>Xoá bảng</button>}
+            </div>
+          )}
+        </div>
+        <span className="kb-spacer" />
+        <input className="kb-search" placeholder="Tìm thẻ theo tên, mã, nhãn…" value={q} onChange={(e) => setQ(e.target.value)} />
+        {people.length > 0 && <div className="kb-avatars">{people.map((p) => <Avatar key={p} name={p} />)}</div>}
+        {board && lists[0] && (
+          <button type="button" className="page__cta" onClick={() => setAddingIn(lists[0].id)}>
+            <IconPlus size={13} /> <span className="kb-cta-txt">Thẻ mới</span>
+          </button>
+        )}
+      </div>
+
+      {err && <div className="page__empty" style={{ color: "#f66950" }}>{err}</div>}
+
+      {boards && boards.length === 0 && (
+        <div className="page__empty">
+          Chưa có bảng Kanban nào.{" "}
+          <button type="button" className="accounts-btn" onClick={() => void newBoard()}>Tạo bảng đầu tiên</button>
+        </div>
+      )}
+
+      {board && showTabs && (
+        <div className="kb-tabs">
+          {lists.map((l) => (
+            <button key={l.id} type="button" className={`footer-tab${(tab ?? lists[0].id) === l.id ? " footer-tab--active" : ""}`}
+              onClick={() => {
+                setTab(l.id);
+                boardRef.current?.querySelector<HTMLElement>(`[data-list="${l.id}"]`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+              }}>
+              {l.name} {cardsByList.get(l.id)?.length ?? 0}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {board && (
+        <div className="kb-board" ref={boardRef}>
+          {lists.map((l) => {
+            const cards = cardsByList.get(l.id) ?? [];
+            const over = drag?.list === l.id;
+            return (
+              <div
+                key={l.id}
+                data-list={l.id}
+                className={`kb-col${over ? " kb-col--drop" : ""}`}
+                onDragOver={(e) => {
+                  if (!drag) return;
+                  e.preventDefault();
+                  const idx = dropIndex(e.currentTarget, e.clientY, drag.card);
+                  if (drag.list !== l.id || drag.index !== idx) setDrag({ ...drag, list: l.id, index: idx });
+                }}
+                onDrop={(e) => { e.preventDefault(); void onDrop(l.id); }}
+              >
+                <ListHead list={l} count={cards.length} onChanged={loadBoard} />
+                <div className="kb-col__body">
+                  {cards.map((c, i) => (
+                    <FragmentWithGhost key={c.id} show={over && drag?.index === i && drag.card !== c.id}>
+                      <CardTile
+                        c={c}
+                        dragging={drag?.card === c.id}
+                        onOpen={() => setOpenCard(c.id)}
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", String(c.id));
+                          setDrag({ card: c.id, list: null, index: i });
+                        }}
+                      />
+                    </FragmentWithGhost>
+                  ))}
+                  {over && drag && drag.index >= cards.filter((c) => c.id !== drag.card).length && <div className="kb-card kb-card--ghost" />}
+                </div>
+                {addingIn === l.id ? (
+                  <AddCard onAdd={(t) => void addCard(l.id, t)} onClose={() => setAddingIn(null)} />
+                ) : (
+                  <button type="button" className="kb-col__add" onClick={() => setAddingIn(l.id)}>
+                    <IconPlus size={12} /> Thêm thẻ
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <div className="kb-col kb-col--new">
+            <button type="button" className="kb-col__add" style={{ margin: "10px 8px" }} onClick={() => void addList()}>
+              <IconPlus size={12} /> Thêm cột
+            </button>
+          </div>
+        </div>
+      )}
+
+      {openCard !== null && board && (
+        <CardDetail
+          cardId={openCard}
+          board={board}
+          onClose={() => setOpenCard(null)}
+          onChanged={loadBoard}
+        />
+      )}
+    </div>
+  );
+}
+
+function FragmentWithGhost({ show, children }: { show: boolean; children: ReactNode }) {
+  return (
+    <>
+      {show && <div className="kb-card kb-card--ghost" />}
+      {children}
+    </>
+  );
+}
+
+function ListHead({ list, count, onChanged }: { list: KbBoard["lists"][number]; count: number; onChanged(): void }) {
+  const [menu, setMenu] = useState(false);
+  async function rename() {
+    const name = window.prompt("Đổi tên cột", list.name);
+    if (name?.trim()) await kb.updateList(list.id, { name: name.trim() });
+    setMenu(false);
+    onChanged();
+  }
+  async function setAuto(v: string) {
+    await kb.updateList(list.id, { auto_status: v });
+    setMenu(false);
+    onChanged();
+  }
+  async function del() {
+    try {
+      await kb.deleteList(list.id);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    }
+    setMenu(false);
+    onChanged();
+  }
+  return (
+    <div className="kb-col__head" style={{ position: "relative" }}>
+      <button type="button" className="kb-col__name" onClick={() => setMenu((v) => !v)} title="Đổi tên, luật tự chuyển, xoá cột">
+        {list.name}
+      </button>
+      <span className="kb-col__count">{count}</span>
+      {list.auto_status && (
+        <span className="kb-col__auto" title={`Thẻ có luồng tạo ảnh tự chuyển vào cột này khi: ${AUTO_LABEL[list.auto_status]}`}>
+          <Ic d={P.zap} />{AUTO_LABEL[list.auto_status]}
+        </span>
+      )}
+      {menu && (
+        <div className="kb-menu" style={{ top: 36, left: 8 }} onMouseLeave={() => setMenu(false)}>
+          <button type="button" className="kb-menu__it" onClick={() => void rename()}>Đổi tên cột</button>
+          <div className="kb-menu__sep" />
+          <div className="kb-menu__t">Tự chuyển thẻ vào cột khi</div>
+          {(["", "running", "done", "failed", "complete"] as const).map((k) => (
+            <button key={k} type="button" className={`kb-menu__it${(list.auto_status ?? "") === k ? " kb-menu__it--on" : ""}`} onClick={() => void setAuto(k)}>
+              {k ? <><Ic d={P.zap} />{AUTO_LABEL[k]}</> : "Không tự chuyển"}
+            </button>
+          ))}
+          <div className="kb-menu__sep" />
+          <button type="button" className="kb-menu__it kb-menu__it--bad" onClick={() => void del()}>Xoá cột</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AddCard({ onAdd, onClose }: { onAdd(t: string): void; onClose(): void }) {
+  const [t, setT] = useState("");
+  return (
+    <div style={{ padding: "0 8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
+      <input
+        autoFocus
+        className="kb-input"
+        placeholder="Tên thẻ…"
+        value={t}
+        onChange={(e) => setT(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && t.trim()) { onAdd(t); setT(""); }
+          if (e.key === "Escape") onClose();
+        }}
+      />
+      <div className="kb-btnrow">
+        <button type="button" className="accounts-btn" onClick={onClose}>Huỷ</button>
+        <button type="button" className="page__cta" style={{ justifyContent: "center" }} onClick={() => { if (t.trim()) { onAdd(t); setT(""); } }}>Thêm</button>
+      </div>
+    </div>
+  );
+}
+
+// ── Card detail ───────────────────────────────────────────────────────────
+
+const PH_TAG: Record<KbPhoto["status"], [string, string, string]> = {
+  approved: ["Đạt", "kb-ph__tag--ok", P.tick],
+  rejected: ["Từ chối", "kb-ph__tag--bad", P.x],
+  regenerating: ["Đang tạo lại", "kb-ph__tag--run", P.zap],
+  failed: ["Lỗi tạo lại", "kb-ph__tag--bad", P.x],
+  pending: ["Chờ duyệt", "", P.cal],
+};
+
+function CardDetail({ cardId, board, onClose, onChanged }: {
+  cardId: number; board: KbBoard; onClose(): void; onChanged(): void;
+}) {
+  const [c, setC] = useState<KbCard | null>(null);
+  const [lb, setLb] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [newLabel, setNewLabel] = useState("");
+  const [newPerson, setNewPerson] = useState("");
+  const [newCheck, setNewCheck] = useState("");
+  const [comment, setComment] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const setView = useViewStore((s) => s.setView);
+  const switchBoard = useBoardStore((s) => s.switchBoard);
+
+  const load = useCallback(async () => {
+    try {
+      setC(await kb.card(cardId));
+    } catch {
+      onClose();
+    }
+  }, [cardId, onClose]);
+  useEffect(() => {
+    void load();
+    const t = window.setInterval(() => { if (!document.hidden) void load(); }, POLL_MS);
+    return () => window.clearInterval(t);
+  }, [load]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && lb === null) onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [lb, onClose]);
+
+  async function patch(p: Record<string, unknown>) {
+    const out = await kb.updateCard(cardId, p);
+    setC(out);
+    onChanged();
+  }
+
+  if (!c) return null;
+  const list = board.lists.find((l) => l.id === c.list_id);
+  const photos = (c.photos ?? []).slice().sort((a, b) => a.pos - b.pos || a.id - b.id);
+  const pc = c.photo_counts;
+  const doneCheck = c.checklist.filter((x) => x.done).length;
+  const rejects = photos.filter((p) => p.reject?.reason || p.reject?.chips?.length);
+  const g = genView(c);
+  const due = fmtDue(c.due);
+
+  async function uploadPhotos(files: FileList) {
+    setBusy(true);
+    try {
+      for (const f of Array.from(files)) {
+        const up = await uploadImageLocal(f);
+        await kb.addPhoto(cardId, f.name.replace(/\.[^.]+$/, ""), up.media_id);
+      }
+      await load();
+      onChanged();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openNode() {
+    if (!c?.gen?.flow_board_id) return;
+    await switchBoard(c.gen.flow_board_id);
+    setView("canvas");
+  }
+
+  return (
+    <div className="tpl-dialog__backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="tpl-dialog kb-detail" role="dialog" aria-label={c.title}>
+        <div className="kb-detail__head">
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <input
+              className="kb-title-input tpl-dialog__title"
+              defaultValue={c.title}
+              key={`t${c.id}-${c.updated_at}`}
+              onBlur={(e) => e.target.value.trim() && e.target.value !== c.title && void patch({ title: e.target.value.trim() })}
+            />
+            <div className="kb-detail__sub">
+              {c.code ? `${c.code} · ` : ""}cột <b style={{ color: "var(--fg-2)" }}>{list?.name}</b>
+              {c.created_by ? ` · tạo bởi ${c.created_by}` : ""}
+            </div>
+          </div>
+          <button type="button" className="kb-x" onClick={onClose} aria-label="Đóng"><IconClose size={14} /></button>
+        </div>
+
+        <div className="kb-detail__grid">
+          <div>
+            <div className="kb-sec">
+              <div className="kb-sec__t">
+                Ảnh sản phẩm
+                <span className="kb-sec__r">
+                  {pc.total ? `${pc.total} ảnh · ${pc.approved} đạt` : `${photos.length} ảnh`}
+                  {pc.rejected + pc.failed ? ` · ${pc.rejected + pc.failed} từ chối/lỗi` : ""}
+                  {pc.regenerating ? ` · ${pc.regenerating} đang tạo lại` : ""}
+                  {pc.pending ? ` · ${pc.pending} chờ duyệt` : ""}
+                </span>
+              </div>
+              <div className="kb-ph">
+                {photos.map((p, i) => {
+                  const tag = p.is_reference ? (["Ảnh chuẩn", "kb-ph__tag--ok", P.star] as const) : PH_TAG[p.status];
+                  return (
+                    <div key={p.id}
+                      className={`kb-ph__it${p.status === "rejected" || p.status === "failed" ? " kb-ph__it--bad" : ""}${p.status === "regenerating" ? " kb-ph__it--run" : ""}`}
+                      onClick={() => setLb(i)}>
+                      {p.media_id ? <img src={mediaUrl(p.media_id)} alt="" loading="lazy" /> : <div style={{ aspectRatio: "1" }} />}
+                      <span className={`kb-ph__tag ${tag[1]}`}><Ic d={tag[2]} />{tag[0]}</span>
+                      {p.status === "pending" && !p.is_reference && (
+                        <span className="kb-ph__acts" onClick={(e) => e.stopPropagation()}>
+                          <button type="button" title="Duyệt ảnh này" onClick={async () => { await kb.approve(p.id); void load(); onChanged(); }}>
+                            <Ic d={P.tick} style={{ color: "#60dbb0" }} />
+                          </button>
+                          <button type="button" title="Từ chối, yêu cầu làm lại" onClick={() => setLb(i)}>
+                            <Ic d={P.x} style={{ color: "#f66950" }} />
+                          </button>
+                        </span>
+                      )}
+                      {p.status === "regenerating" && <div className="kb-bar"><i style={{ width: p.request_id ? "55%" : "15%" }} /></div>}
+                      <span className="kb-ph__type">{i + 1}/{photos.length}{p.label ? ` · ${p.label}` : ""}</span>
+                    </div>
+                  );
+                })}
+                <button type="button" className="kb-up" onClick={() => fileRef.current?.click()} disabled={busy}>
+                  <IconUpload size={15} />{busy ? "Đang tải…" : "Thêm ảnh"}
+                </button>
+                <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: "none" }}
+                  onChange={(e) => { if (e.target.files?.length) void uploadPhotos(e.target.files); e.target.value = ""; }} />
+              </div>
+            </div>
+
+            {rejects.length > 0 && (
+              <div className="kb-sec">
+                <div className="kb-sec__t">Yêu cầu làm lại</div>
+                {rejects.map((p) => {
+                  const idx = photos.indexOf(p) + 1;
+                  const run = p.status === "regenerating";
+                  return (
+                    <div key={p.id} className="kb-rej" style={run ? { borderColor: "var(--accent-tint)" } : undefined}>
+                      <div className="kb-rej__h">
+                        <Ic d={run ? P.zap : P.x} style={{ color: run ? "var(--accent-0)" : "#f66950" }} />
+                        Ảnh {idx}{p.label ? ` · ${p.label}` : ""}
+                        <small>{p.reject.by} · {fmtTime(p.reject.at)}</small>
+                      </div>
+                      <div className="kb-rej__r">“{[...(p.reject.chips ?? []), p.reject.reason].filter(Boolean).join("; ")}”</div>
+                      {p.reject.analysis && (
+                        <div className="kb-rej__ai"><b style={{ color: "var(--fg-1)" }}>AI phân tích:</b> {p.reject.analysis}</div>
+                      )}
+                      <div className="kb-gen__row" style={{ color: "var(--fg-3)" }}>
+                        <span className={`kb-dot kb-dot--${run ? "run" : p.status === "failed" ? "err" : p.status === "pending" ? "wait" : "ok"}`} />
+                        {run ? (p.request_id ? <b>Đang tạo lại</b> : <b>AI đang phân tích…</b>)
+                          : p.status === "failed" ? <>Lỗi: {p.reject.error}</>
+                          : p.status === "pending" ? <>Đã tạo lại, chờ anh duyệt</>
+                          : p.status === "approved" ? <>Đã duyệt bản mới</> : <>Đã từ chối</>}
+                        {p.status === "failed" && (
+                          <button type="button" className="accounts-btn" style={{ marginLeft: "auto", height: 26 }}
+                            onClick={async () => { await kb.regenerate(p.id); void load(); }}>Thử lại</button>
+                        )}
+                        {run && <span className="kb-gen__pct">lần {p.history.length}</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="kb-sec">
+              <div className="kb-sec__t">Mô tả</div>
+              <textarea
+                className="kb-ta"
+                key={`d${c.id}-${c.updated_at}`}
+                defaultValue={c.description}
+                placeholder="Thêm mô tả…"
+                onBlur={(e) => e.target.value !== c.description && void patch({ description: e.target.value })}
+              />
+            </div>
+
+            <div className="kb-sec">
+              <div className="kb-sec__t">Checklist <span className="kb-sec__r">{doneCheck}/{c.checklist.length}</span></div>
+              {c.checklist.length > 0 && <div className="kb-bar"><i style={{ width: `${(doneCheck / c.checklist.length) * 100}%` }} /></div>}
+              {c.checklist.map((x, i) => (
+                <div key={i} className={`kb-check${x.done ? " kb-check--done" : ""}`}>
+                  <button type="button" className={`kb-box${x.done ? " kb-box--on" : ""}`}
+                    onClick={() => void patch({ checklist: c.checklist.map((y, j) => (j === i ? { ...y, done: !y.done } : y)) })}>
+                    {x.done && <Ic d={P.tick} style={{ color: "#fff" }} />}
+                  </button>
+                  <span>{x.text}</span>
+                  <button type="button" className="kb-mini" title="Xoá" onClick={() => void patch({ checklist: c.checklist.filter((_, j) => j !== i) })}>
+                    <IconTrash size={12} />
+                  </button>
+                </div>
+              ))}
+              <input className="kb-input" placeholder="Thêm việc, Enter để lưu…" value={newCheck} onChange={(e) => setNewCheck(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newCheck.trim()) { void patch({ checklist: [...c.checklist, { text: newCheck.trim(), done: false }] }); setNewCheck(""); }
+                }} />
+            </div>
+
+            <div className="kb-sec">
+              <div className="kb-sec__t">Bình luận</div>
+              {(c.comments ?? []).map((m) => (
+                <div key={m.id} className={`kb-cmt${m.is_agent ? " kb-cmt--bot" : ""}`}>
+                  <Avatar name={m.author} agent={m.is_agent} />
+                  <div className="kb-cmt__b">
+                    <div className="kb-cmt__n">{m.author}<small>{fmtTime(m.created_at)}</small></div>
+                    <div className="kb-cmt__t">{m.text}</div>
+                  </div>
+                </div>
+              ))}
+              <input className="kb-input" placeholder="Viết bình luận, Enter để gửi…" value={comment} onChange={(e) => setComment(e.target.value)}
+                onKeyDown={async (e) => {
+                  if (e.key === "Enter" && comment.trim()) { await kb.comment(cardId, comment.trim()); setComment(""); void load(); onChanged(); }
+                }} />
+            </div>
+          </div>
+
+          <div className="kb-side">
+            {(c.gen || pc.total > 0) && (
+              <div className="kb-flow">
+                <div className="kb-flow__t"><Ic d={P.zap} style={{ color: "var(--accent-0)" }} />Luồng tạo ảnh</div>
+                {c.gen && (
+                  <div className="kb-flow__l">
+                    Node <b style={{ color: "var(--fg-1)" }}>#{c.gen.node_short_id ?? c.gen.node_id}</b>
+                    {c.gen.type ? ` (${c.gen.type})` : ""}
+                  </div>
+                )}
+                {g && <GenBox v={g} />}
+                {c.gen?.request_id && (
+                  <div className="kb-gen__row" style={{ color: "var(--fg-4)" }}>
+                    Request #{c.gen.request_id}{c.gen.started_at ? ` · bắt đầu ${fmtTime(c.gen.started_at)}` : ""}
+                  </div>
+                )}
+                {board.lists.filter((l) => l.auto_status).map((l) => (
+                  <div key={l.id} className="kb-flow__rule" style={l.auto_status === "failed" ? { color: "#f66950" } : undefined}>
+                    <Ic d={P.zap} />{AUTO_LABEL[l.auto_status!]} → {l.name}
+                  </div>
+                ))}
+                <div className="kb-flow__rule" style={{ color: "#f66950" }}><Ic d={P.zap} />Từ chối ảnh → AI phân tích + tạo lại</div>
+                {c.gen?.flow_board_id && (
+                  <button type="button" className="accounts-btn" style={{ gap: 6 }} onClick={() => void openNode()}>
+                    <IconExternal size={12} /> Mở Flow trên canvas
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="kb-field">
+              <span className="kb-field__l">Cột</span>
+              <select className="kb-field__v kb-select" value={c.list_id}
+                onChange={async (e) => { await kb.moveCard(c.id, Number(e.target.value), 9999); void load(); onChanged(); }}>
+                {board.lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </div>
+
+            <div className="kb-field">
+              <span className="kb-field__l">Người phụ trách</span>
+              <div className="kb-field__v" style={{ padding: "6px 8px" }}>
+                {c.assignees.map((a) => (
+                  <span key={a} className="kb-person">
+                    <Avatar name={a} />{a}
+                    <button type="button" className="kb-mini" onClick={() => void patch({ assignees: c.assignees.filter((x) => x !== a) })}><Ic d={P.x} size={10} /></button>
+                  </span>
+                ))}
+                <input className="kb-inline" placeholder="+ Thêm" value={newPerson} onChange={(e) => setNewPerson(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newPerson.trim()) { void patch({ assignees: [...c.assignees, newPerson.trim()] }); setNewPerson(""); }
+                  }} />
+              </div>
+            </div>
+
+            <div className="kb-field">
+              <span className="kb-field__l">Hạn</span>
+              <div className={`kb-field__v ${due.cls}`}>
+                <Ic d={P.cal} />
+                <input type="date" className="kb-inline" value={c.due ?? ""} onChange={(e) => void patch({ due: e.target.value || "" })} />
+              </div>
+            </div>
+
+            <div className="kb-field">
+              <span className="kb-field__l">Nhãn</span>
+              <div className="kb-field__v" style={{ padding: "6px 8px" }}>
+                {c.labels.map((l, i) => (
+                  <button key={i} type="button" className="kb-label" style={{ color: labelColor(l), background: `${labelColor(l)}22`, cursor: "pointer" }}
+                    title="Bấm để xoá nhãn" onClick={() => void patch({ labels: c.labels.filter((_, j) => j !== i) })}>
+                    {l.text}
+                  </button>
+                ))}
+                <input className="kb-inline" placeholder="+ Nhãn" value={newLabel} onChange={(e) => setNewLabel(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newLabel.trim()) { void patch({ labels: [...c.labels, { text: newLabel.trim(), color: "" }] }); setNewLabel(""); }
+                  }} />
+              </div>
+            </div>
+
+            <div className="kb-field">
+              <span className="kb-field__l">Gắn node tạo ảnh (id)</span>
+              <input className="kb-input" key={`n${c.id}-${c.node_id}`} defaultValue={c.node_id ?? ""} placeholder="Ví dụ 1234"
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  const n = v ? Number(v) : 0;
+                  if ((n || null) !== c.node_id && !Number.isNaN(n)) void patch({ node_id: n }).catch((er) => window.alert(String(er)));
+                }} />
+            </div>
+
+            <div className="kb-field">
+              <span className="kb-field__l">API / MCP cho agent</span>
+              <div className="kb-api">{`PATCH /api/kanban/cards/${c.code || c.id}\nMCP: kanban_upsert_card`}</div>
+            </div>
+
+            <button type="button" className="accounts-btn" style={{ color: "#f66950" }}
+              onClick={async () => { if (window.confirm("Xoá thẻ này?")) { await kb.deleteCard(c.id); onChanged(); onClose(); } }}>
+              Xoá thẻ
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {lb !== null && photos[lb] && (
+        <PhotoViewer photos={photos} index={lb} code={c.code} onIndex={setLb} onClose={() => setLb(null)}
+          onChanged={() => { void load(); onChanged(); }} />
+      )}
+    </div>
+  );
+}
+
+function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged }: {
+  photos: KbPhoto[]; index: number; code: string | null; onIndex(i: number): void; onClose(): void; onChanged(): void;
+}) {
+  const p = photos[index];
+  const [chips, setChips] = useState<string[]>([]);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setChips([]); setReason(""); }, [p.id]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "TEXTAREA") return;
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft") onIndex((index - 1 + photos.length) % photos.length);
+      if (e.key === "ArrowRight") onIndex((index + 1) % photos.length);
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [index, photos.length, onClose, onIndex]);
+
+  async function reject() {
+    if (!chips.length && !reason.trim()) return;
+    setBusy(true);
+    try {
+      await kb.reject(p.id, reason.trim(), chips);
+      onChanged();
+      onIndex((index + 1) % photos.length);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function approve() {
+    setBusy(true);
+    try {
+      await kb.approve(p.id);
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canReview = !p.is_reference && p.status !== "regenerating";
+  return (
+    <div className="kb-lb" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="kb-lb__stage">
+        {p.media_id && <img src={mediaUrl(p.media_id)} alt="" />}
+        <button type="button" className="kb-lb__nav" style={{ left: 16 }} onClick={() => onIndex((index - 1 + photos.length) % photos.length)} aria-label="Ảnh trước">
+          <Ic d={P.left} size={16} />
+        </button>
+        <button type="button" className="kb-lb__nav" style={{ right: 16 }} onClick={() => onIndex((index + 1) % photos.length)} aria-label="Ảnh sau">
+          <Ic d={P.right} size={16} />
+        </button>
+        <div className="kb-lb__strip">
+          {photos.map((x, j) => (
+            x.media_id ? <img key={x.id} src={mediaUrl(x.media_id)} alt=""
+              className={`${j === index ? "on" : ""}${(x.status === "rejected" || x.status === "failed") && j !== index ? " bad" : ""}`}
+              onClick={() => onIndex(j)} /> : null
+          ))}
+        </div>
+      </div>
+      <div className="kb-lb__side">
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <h3>Ảnh {index + 1}/{photos.length}{p.label ? ` · ${p.label}` : ""}</h3>
+          <button type="button" className="kb-x" onClick={onClose} aria-label="Đóng"><IconClose size={14} /></button>
+        </div>
+        <div className="kb-detail__sub" style={{ margin: 0 }}>
+          {code ? `${code} · ` : ""}{p.is_reference ? "Ảnh chuẩn (AI so với ảnh này khi tạo lại)" : PH_TAG[p.status][0]}
+        </div>
+
+        {canReview && (
+          <>
+            <div className="kb-sec__t">Từ chối và yêu cầu làm lại</div>
+            <div className="kb-chips">
+              {REJECT_CHIPS.map((ch) => (
+                <button key={ch} type="button" className={`kb-chip${chips.includes(ch) ? " kb-chip--on" : ""}`}
+                  onClick={() => setChips((v) => (v.includes(ch) ? v.filter((x) => x !== ch) : [...v, ch]))}>{ch}</button>
+              ))}
+            </div>
+            <textarea className="kb-ta" placeholder="Ghi lý do (vd: ngón cái bị ngược design)…" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <div className="kb-rej" style={{ borderColor: "var(--accent-tint)" }}>
+              <div className="kb-rej__h"><Ic d={P.bot} style={{ color: "var(--accent-0)" }} />AI phân tích lý do<small>sau khi gửi</small></div>
+              <div className="kb-rej__ai">So ảnh này với ảnh chuẩn + lý do của anh → tìm nguyên nhân → viết prompt sửa → tạo lại đúng 1 ảnh này, các ảnh khác giữ nguyên. Kết quả hiện ngay trên thẻ để duyệt lại.</div>
+            </div>
+            <div className="kb-btnrow">
+              <button type="button" className="accounts-btn" disabled={busy || p.status === "approved"} onClick={() => void approve()}>
+                {p.status === "approved" ? "Đã duyệt" : "Duyệt ảnh này"}
+              </button>
+              <button type="button" className="accounts-btn kb-btn-bad" disabled={busy || (!chips.length && !reason.trim())} onClick={() => void reject()}>
+                <Ic d={P.x} /> Từ chối · tạo lại
+              </button>
+            </div>
+          </>
+        )}
+        {p.status === "regenerating" && (
+          <div className="kb-rej" style={{ borderColor: "var(--accent-tint)" }}>
+            <div className="kb-rej__h"><Ic d={P.zap} style={{ color: "var(--accent-0)" }} />{p.request_id ? "Đang tạo lại" : "AI đang phân tích…"}</div>
+            {p.reject.analysis && <div className="kb-rej__ai">{p.reject.analysis}</div>}
+          </div>
+        )}
+        {!p.is_reference && (
+          <button type="button" className="accounts-btn" onClick={async () => { await kb.updatePhoto(p.id, { is_reference: true }); onChanged(); }}>
+            Đặt làm ảnh chuẩn
+          </button>
+        )}
+
+        {p.history.length > 0 && (
+          <>
+            <div className="kb-sec__t" style={{ marginTop: 6 }}>Lịch sử ảnh này</div>
+            {p.history.slice().reverse().map((h, j) => (
+              <div key={j} className="kb-gen__row" style={{ color: "var(--fg-3)", gap: 8 }}>
+                <img src={mediaUrl(h.media_id)} alt="" className="kb-hist" />
+                <span className={`kb-dot kb-dot--${j === 0 ? "ok" : "wait"}`} />
+                {h.note} · {fmtTime(h.at)}
+              </div>
+            ))}
+          </>
+        )}
+        <button type="button" className="accounts-btn" style={{ color: "#f66950", marginTop: "auto" }}
+          onClick={async () => { if (window.confirm("Xoá ảnh này khỏi thẻ?")) { await kb.deletePhoto(p.id); onChanged(); onClose(); } }}>
+          Xoá ảnh khỏi thẻ
+        </button>
+      </div>
+    </div>
+  );
+}
