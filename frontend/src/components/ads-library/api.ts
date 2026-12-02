@@ -16,6 +16,8 @@ export interface AlCard {
   season: string | null;
   first_date: string | null;
   last_date: string | null;
+  w?: number | null;
+  h?: number | null;
 }
 
 export interface AlTest {
@@ -133,6 +135,7 @@ export interface AlFacets {
   season: { key: string; n: number }[];
   kind: { key: string; n: number }[];
   bm: { key: string; n: number }[];
+  status?: { key: string; n: number }[];
 }
 
 export interface AlQuery {
@@ -144,6 +147,9 @@ export interface AlQuery {
   bm?: string;
   q?: string;
   sort?: string;
+  status?: string;
+  d0?: string;
+  d1?: string;
 }
 
 export interface AlInsight {
@@ -161,6 +167,17 @@ function qs(o: Record<string, string | number | undefined | null>): string {
   return s ? `?${s}` : "";
 }
 
+export interface AlDay { d: string; spend: number; value: number; pur: number; ctr: number | null; freq: number | null }
+export interface AlLife {
+  adset_id: string; adset?: string | null; days: number; d0: string | null; d1: string | null;
+  peak_start: number | null; peak_roas: number | null; fatigue_day: number | null; fatigue_date: string | null;
+  post_spend: number | null; post_excess: number | null; label: string | null; [k: string]: unknown;
+}
+export interface AlTemplate extends AlCard {
+  peak_roas: number | null; late_off: number; fatigue_day: number | null;
+  scale_to: { season_name: string; holiday_next: string | null; window_open: string | null }[];
+}
+
 export const alMedia = (p: string | null | undefined) => (p ? `/api/al/media/${p}` : "");
 
 export const alApi = {
@@ -170,5 +187,7 @@ export const alApi = {
   creative: (key: string) => api<AlDetail>(`/api/al/creatives/${encodeURIComponent(key)}`),
   concepts: () => api<{ items: AlConcept[] }>("/api/al/concepts"),
   seasons: () => api<{ today: string; items: AlSeason[] }>("/api/al/seasons"),
+  daily: (key: string) => api<{ days: AlDay[]; lifecycle: AlLife[] }>(`/api/al/daily${qs({ key })}`),
+  templates: () => api<{ items: AlTemplate[]; win_roas: number }>("/api/al/templates"),
   insight: () => api<AlInsight>("/api/al/insight"),
 };

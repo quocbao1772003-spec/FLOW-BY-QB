@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconSearch, IconClose } from "../../canvas/icons";
-import { alApi, alMedia, type AlCard, type AlDetail, type AlFacets, type AlInsight, type AlMeta, type AlQuery, type AlSeason, type AlConcept } from "./api";
+import { alApi, alMedia, type AlCard, type AlDetail, type AlFacets, type AlInsight, type AlMeta, type AlQuery, type AlSeason, type AlConcept, type AlDay, type AlLife, type AlTemplate } from "./api";
 import { LABEL_VI, LABEL_TONE, BM_VI, KIND_VI, SEG_VI, money, roasFmt, reason, season, cond } from "./labels";
+import { LifeChart } from "./LifeChart";
+import { Lightbox } from "./Lightbox";
 import "../design-library/design-library.css";
 import "./ads-library.css";
 
@@ -9,16 +11,16 @@ import "./ads-library.css";
 // Chỉ đọc /api/al/*. Trạng thái trên hash #al?... để chia sẻ link.
 
 interface St extends AlQuery {
-  view: "lib" | "ins";
+  view: "lib" | "ins" | "tpl";
   key: string | null;
 }
 
-const FIELDS: (keyof AlQuery)[] = ["concept", "label", "clabel", "season", "kind", "bm", "q", "sort"];
+const FIELDS: (keyof AlQuery)[] = ["concept", "label", "clabel", "season", "kind", "bm", "q", "sort", "status", "d0", "d1"];
 
 function readHash(): St {
   const h = window.location.hash.startsWith("#al?") ? window.location.hash.slice(4) : "";
   const p = new URLSearchParams(h);
-  const s: St = { view: p.get("v") === "ins" ? "ins" : "lib", key: p.get("k") };
+  const s: St = { view: p.get("v") === "ins" ? "ins" : p.get("v") === "tpl" ? "tpl" : "lib", key: p.get("k") };
   for (const f of FIELDS) {
     const v = p.get(f);
     if (v) s[f] = v;
@@ -28,7 +30,7 @@ function readHash(): St {
 
 function writeHash(s: St, push: boolean) {
   const p = new URLSearchParams();
-  if (s.view === "ins") p.set("v", "ins");
+  if (s.view !== "lib") p.set("v", s.view);
   for (const f of FIELDS) if (s[f]) p.set(f, String(s[f]));
   if (s.key) p.set("k", s.key);
   const url = `#al?${p.toString()}`;
@@ -54,6 +56,44 @@ function Thumb({ c, cls }: { c: { thumb: string | null; kind?: string }; cls?: s
   return c.thumb ? <img className={cls} src={alMedia(c.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">{c.kind ? KIND_VI[c.kind] || c.kind : "—"}</span>;
 }
 
+function addDays(d: string, n: number): string {
+  return new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+}
+
+function TemplatesView({ meta, onOpen }: { meta: AlMeta | null; onOpen(k: string): void }) {
+  const [t, setT] = useState<{ items: AlTemplate[]; win_roas: number } | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    alApi.templates().then(setT).catch(() => setErr(true));
+  }, []);
+  if (err) return <div className="al-ins"><p className="page__empty">Không tải được template win.</p></div>;
+  if (!t) return <div className="al-ins"><p className="page__empty">Đang tải…</p></div>;
+  return (
+    <div className="al-ins">
+      <p className="al-s">{t.items.length} template thắng · ROAS ≥ {t.win_roas}{meta ? ` · hoà vốn ${meta.breakeven}` : ""} · xếp theo ROAS × log(chi). Bấm để xem chi tiết.</p>
+      <div className="al-tpl">
+        {t.items.map((c) => (
+          <button key={c.key} type="button" className="al-tc" onClick={() => onOpen(c.key)}>
+            <span className="al-tc__img">
+              <Thumb c={c} />
+              <span className="al-r al-r--good">{roasFmt(c.roas)}</span>
+            </span>
+            <span className="al-tc__b">
+              <b>{c.concept_name || "Chưa gắn concept"}</b>
+              <span>Chi {money(c.spend)} · {c.purchases} đơn</span>
+              <span>ROAS tuần đỉnh {roasFmt(c.peak_roas)}{c.fatigue_day != null ? ` · mỏi ~ngày ${c.fatigue_day}` : ""}</span>
+              {c.scale_to.length > 0 && (
+                <span className="al-tc__s">Đề xuất scale: {c.scale_to[0].season_name} (mở {c.scale_to[0].window_open || "—"})</span>
+              )}
+            </span>
+          </button>
+        ))}
+        {t.items.length === 0 && <p className="page__empty">Chưa có template thắng.</p>}
+      </div>
+    </div>
+  );
+}
+
 export function AdsLibraryPage() {
   const [st, setSt] = useState<St>(readHash);
   const [meta, setMeta] = useState<AlMeta | null>(null);
@@ -64,6 +104,8 @@ export function AdsLibraryPage() {
   const [error, setError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [mtab, setMtab] = useState<"ad" | "con">("ad");
+  const [daily, setDaily] = useState<{ days: AlDay[]; lifecycle: AlLife[] } | null>(null);
+  const [zoom, setZoom] = useState(false);
   const [qDraft, setQDraft] = useState(st.q || "");
   const col2 = useRef<HTMLElement>(null);
 
@@ -91,13 +133,13 @@ export function AdsLibraryPage() {
   }, []);
 
   const query = useMemo<AlQuery>(
-    () => ({ concept: st.concept, label: st.label, clabel: st.clabel, season: st.season, kind: st.kind, bm: st.bm, q: st.q, sort: st.sort || "spend" }),
-    [st.concept, st.label, st.clabel, st.season, st.kind, st.bm, st.q, st.sort],
+    () => ({ concept: st.concept, label: st.label, clabel: st.clabel, season: st.season, kind: st.kind, bm: st.bm, q: st.q, sort: st.sort || "spend", status: st.status, d0: st.d0, d1: st.d1 }),
+    [st.concept, st.label, st.clabel, st.season, st.kind, st.bm, st.q, st.sort, st.status, st.d0, st.d1],
   );
 
   useEffect(() => {
     let off = false;
-    Promise.all([alApi.facets(query), alApi.creatives(query, 1, 60)])
+    Promise.all([alApi.facets(query), alApi.creatives(query, 1, 150)])
       .then(([f, l]) => {
         if (off) return;
         setFacets(f);
@@ -111,19 +153,18 @@ export function AdsLibraryPage() {
   }, [query]);
 
   useEffect(() => {
-    if (!st.key && list?.items.length) update({ key: list.items[0].key }, false);
-  }, [list, st.key, update]);
-
-  useEffect(() => {
     if (!st.key) {
       setDet(null);
+      setDaily(null);
       return;
     }
     let off = false;
+    setDaily(null);
     alApi
       .creative(st.key)
       .then((d) => !off && setDet(d))
       .catch((e) => !off && setError(String(e?.message || e)));
+    alApi.daily(st.key).then((r) => !off && setDaily(r)).catch(() => !off && setDaily({ days: [], lifecycle: [] }));
     return () => {
       off = true;
     };
@@ -135,19 +176,21 @@ export function AdsLibraryPage() {
     setMtab("ad");
     col2.current?.scrollTo({ top: 0 });
   };
-  const active = (["label", "clabel", "concept", "season", "kind", "bm"] as const).filter((f) => st[f]);
+  const active = (["label", "clabel", "concept", "season", "kind", "bm", "status"] as const).filter((f) => st[f]);
+  const hasDate = !!(st.d0 || st.d1);
+  const nActive = active.length + (hasDate ? 1 : 0);
   const conceptName = (id: string) => concepts?.find((c) => c.concept_id === id)?.name || facets?.concept.find((c) => c.key === id)?.name || id;
   const chipText = (f: string, v: string) =>
-    f === "label" || f === "clabel" ? lab(v) : f === "concept" ? conceptName(v) : f === "season" ? season(v) : f === "kind" ? KIND_VI[v] || v : BM_VI[v] || v;
+    f === "status" ? (v === "live" ? "Đang chạy" : "Đã tắt") : f === "label" || f === "clabel" ? lab(v) : f === "concept" ? conceptName(v) : f === "season" ? season(v) : f === "kind" ? KIND_VI[v] || v : BM_VI[v] || v;
 
   return (
     <div className="page dl-page al-page" data-v={st.view}>
       <header className="dl-top">
-        <button type="button" className="dl-btn dl-btn--filters al-hide-ins" onClick={() => setDrawer(true)}>
+        <button type="button" className="dl-btn dl-btn--filters al-hide-ins" data-hide={st.view !== "lib" ? "1" : undefined} onClick={() => setDrawer(true)}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M3 6h18M7 12h10M10 18h4" />
           </svg>
-          Bộ lọc {active.length > 0 && <b>{active.length}</b>}
+          Bộ lọc {nActive > 0 && <b>{nActive}</b>}
         </button>
         <div className="dl-top__text">
           <h1 className="page__title dl-top__title">Thư viện Ads</h1>
@@ -158,20 +201,23 @@ export function AdsLibraryPage() {
           </p>
         </div>
         <div className="al-vt" role="tablist">
-          <button type="button" className={st.view === "lib" ? "on" : ""} onClick={() => update({ view: "lib" })}>Thư viện</button>
+          <button type="button" className={st.view === "lib" ? "on" : ""} onClick={() => update({ view: "lib", key: null })}>Thư viện</button>
+          <button type="button" className={st.view === "tpl" ? "on" : ""} onClick={() => update({ view: "tpl", key: null })}>Template win</button>
           <button type="button" className={st.view === "ins" ? "on" : ""} onClick={() => update({ view: "ins" })}>Insight</button>
         </div>
       </header>
 
       {error && <p className="page__empty dl-error">✗ {error === "503 Service Unavailable" ? "Chưa có dữ liệu Thư viện Ads trên server." : error}</p>}
 
-      {st.view === "ins" ? (
+      {st.view === "tpl" ? (
+        <TemplatesView meta={meta} onOpen={(k) => update({ view: "lib", key: k })} />
+      ) : st.view === "ins" ? (
         <InsightView meta={meta} onConcept={(id) => update({ view: "lib", concept: id, key: null })} onCreative={(k) => { update({ view: "lib", key: k }); }} />
       ) : (
         <>
           <div className="dl-mtabs">
             <button type="button" className={mtab === "ad" ? "on" : ""} onClick={() => setMtab("ad")}>Creative</button>
-            <button type="button" className={mtab === "con" ? "on" : ""} onClick={() => setMtab("con")}>Cùng concept</button>
+            <button type="button" className={mtab === "con" ? "on" : ""} onClick={() => setMtab("con")}>{st.key ? "Cùng concept" : "Concept"}</button>
           </div>
           {drawer && <div className="dl-scrim" onClick={() => setDrawer(false)} />}
           <div className={`dl-grid al-grid al-grid--${mtab}`}>
@@ -191,7 +237,7 @@ export function AdsLibraryPage() {
                   </button>
                 )}
               </form>
-              {active.length > 0 && (
+              {nActive > 0 && (
                 <div className="dl-active">
                   {active.map((f) => (
                     <span key={f} className="dl-chip">
@@ -201,7 +247,13 @@ export function AdsLibraryPage() {
                       </button>
                     </span>
                   ))}
-                  <button type="button" className="dl-clear" onClick={() => update({ label: undefined, clabel: undefined, concept: undefined, season: undefined, kind: undefined, bm: undefined, key: null })}>
+                  {hasDate && (
+                    <span className="dl-chip">
+                      {st.d0 || "…"} → {st.d1 || "…"}
+                      <button type="button" aria-label="Bỏ lọc ngày" onClick={() => update({ d0: undefined, d1: undefined, key: null })}><IconClose size={10} /></button>
+                    </span>
+                  )}
+                  <button type="button" className="dl-clear" onClick={() => update({ label: undefined, clabel: undefined, concept: undefined, season: undefined, kind: undefined, bm: undefined, status: undefined, d0: undefined, d1: undefined, key: null })}>
                     Xoá hết
                   </button>
                 </div>
@@ -216,6 +268,36 @@ export function AdsLibraryPage() {
                       <b>{x.n}</b>
                     </button>
                   ))}
+                </div>
+              </div>
+              <div className="dl-fg">
+                <div className="dl-fg__h"><span>Trạng thái</span></div>
+                <div className="al-seg3">
+                  {[{ k: undefined, lb: "Tất cả", n: facets?.status?.reduce((a, x) => a + x.n, 0) }, { k: "live", lb: "Đang chạy", n: facets?.status?.find((x) => x.key === "live")?.n }, { k: "off", lb: "Đã tắt", n: facets?.status?.find((x) => x.key === "off")?.n }].map((o) => (
+                    <button key={o.lb} type="button" className={`al-lbb${st.status === o.k ? " on" : ""}`} onClick={() => update({ status: o.k, key: null })}>
+                      <span>{o.lb}</span>{o.n != null && <b>{o.n}</b>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="dl-fg">
+                <div className="dl-fg__h"><span>Thời gian chạy</span></div>
+                <div className="al-seg3">
+                  {[{ lb: "30 ngày", n: 30 }, { lb: "90 ngày", n: 90 }, { lb: "Tất cả", n: 0 }].map((o) => {
+                    const end = meta?.d1 || "";
+                    const d0 = o.n && end ? addDays(end, -o.n) : undefined;
+                    const on = o.n ? st.d0 === d0 && (st.d1 === end || !st.d1) && !!d0 : !hasDate;
+                    return (
+                      <button key={o.lb} type="button" className={`al-lbb${on ? " on" : ""}`} onClick={() => update({ d0, d1: o.n ? end || undefined : undefined, key: null })}>
+                        <span>{o.lb}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="al-dates">
+                  <input type="date" value={st.d0 || ""} min={meta?.d0 || undefined} max={meta?.d1 || undefined} aria-label="Từ ngày" onChange={(e) => update({ d0: e.target.value || undefined, key: null })} />
+                  <span>→</span>
+                  <input type="date" value={st.d1 || ""} min={meta?.d0 || undefined} max={meta?.d1 || undefined} aria-label="Đến ngày" onChange={(e) => update({ d1: e.target.value || undefined, key: null })} />
                 </div>
               </div>
               <FacetGroup title="Nhãn concept" items={facets?.clabel.map((x) => ({ key: x.key, n: x.n, lb: lab(x.key) }))} on={st.clabel} onPick={(k) => toggle("clabel", k)} />
@@ -236,23 +318,35 @@ export function AdsLibraryPage() {
                   <option value="new">Mới chạy</option>
                 </select>
               </div>
-              <div className="dl-strip al-strip">
-                {list?.items.map((c) => (
-                  <button key={c.key} type="button" className={`dl-strip__it${st.key === c.key ? " on" : ""}`} onClick={() => open(c.key)} title={c.concept_name || c.key}>
-                    <span className="dl-strip__img al-strip__img">
-                      <Thumb c={c} />
-                      <span className={`al-r al-r--${tone(c.label)}`}>{roasFmt(c.roas)}</span>
-                    </span>
-                    <span className="dl-strip__t">{money(c.spend)}</span>
-                  </button>
-                ))}
-                {list && list.items.length === 0 && <p className="page__empty">Không có creative khớp — bỏ bớt bộ lọc.</p>}
-              </div>
-              {det && <CreativeCard d={det} meta={meta} onFilter={toggle} />}
+              {!st.key && (
+                <div className="al-mason">
+                  {list?.items.map((c) => (
+                    <button key={c.key} type="button" className="al-gi" onClick={() => open(c.key)} title={c.concept_name || c.key}>
+                      <span className="al-gi__img">
+                        <Thumb c={c} />
+                        <span className={`al-r al-r--${tone(c.label)}`}>{roasFmt(c.roas)}</span>
+                      </span>
+                      <span className="al-gi__m">
+                        <Badge l={c.label} />
+                        <span>{money(c.spend)}</span>
+                      </span>
+                      {c.last_date && meta?.d1 && c.last_date >= addDays(meta.d1, -2) && <span className="al-live">Đang chạy</span>}
+                    </button>
+                  ))}
+                  {list && list.items.length === 0 && <p className="page__empty">Không có creative khớp — bỏ bớt bộ lọc.</p>}
+                </div>
+              )}
+              {st.key && (
+                <>
+                  <button type="button" className="dl-btn al-back" onClick={() => update({ key: null })}>← Về lưới</button>
+                  {det ? <CreativeCard d={det} meta={meta} onFilter={toggle} onZoom={() => setZoom(true)} daily={daily} /> : <p className="page__empty">Đang tải…</p>}
+                </>
+              )}
             </section>
 
+            {zoom && det && <Lightbox d={det} onClose={() => setZoom(false)} />}
             <section className="dl-col al-col--3" aria-label="Concept">
-              <ConceptColumn d={det} concepts={concepts} onOpen={open} onConcept={(id) => update({ concept: id, key: null })} />
+              <ConceptColumn d={st.key ? det : null} hasKey={!!st.key} concepts={concepts} onOpen={open} onConcept={(id) => update({ concept: id, key: null })} />
             </section>
           </div>
         </>
@@ -287,7 +381,7 @@ function FacetGroup({ title, em, items, on, onPick }: { title: string; em?: stri
   );
 }
 
-function CreativeCard({ d, meta, onFilter }: { d: AlDetail; meta: AlMeta | null; onFilter(f: keyof AlQuery, v: string): void }) {
+function CreativeCard({ d, meta, onFilter, onZoom, daily }: { d: AlDetail; meta: AlMeta | null; onFilter(f: keyof AlQuery, v: string): void; onZoom(): void; daily: { days: AlDay[]; lifecycle: AlLife[] } | null }) {
   const segs = d.segments || {};
   const tot = Math.max(Object.values(segs).reduce((a, s) => a + (s.spend || 0), 0), 1);
   const warm = (segs.engaged?.spend || 0) + (segs.existing?.spend || 0);
@@ -297,16 +391,11 @@ function CreativeCard({ d, meta, onFilter }: { d: AlDetail; meta: AlMeta | null;
   return (
     <article className="dl-card">
       <div className="al-ac">
-        <div className="al-ac__img">
-          {d.kind === "video" && d.file ? (
-            <video src={alMedia(d.file)} poster={d.thumb ? alMedia(d.thumb) : undefined} controls preload="none" />
-          ) : d.file && d.kind !== "video" ? (
-            <img src={alMedia(d.file)} alt="" />
-          ) : (
-            <Thumb c={d} />
-          )}
+        <button type="button" className="al-ac__img" onClick={onZoom} aria-label="Xem to">
+          <Thumb c={d} />
           <span className="al-kind">{KIND_VI[d.kind] || d.kind}</span>
-        </div>
+          <span className="al-zoomh">{d.kind === "video" ? "▶ Phát" : "Xem to"}</span>
+        </button>
         <div className="al-ac__info">
           <div className="dl-cd__meta">
             <Badge l={d.label} />
@@ -351,6 +440,10 @@ function CreativeCard({ d, meta, onFilter }: { d: AlDetail; meta: AlMeta | null;
           </div>
         </div>
       )}
+      <div className="dl-blk">
+        <div className="dl-blk__h">Hiệu quả theo vòng đời <em>lần test chi nhiều nhất</em></div>
+        {daily ? <LifeChart days={daily.days} life={daily.lifecycle} meta={meta} /> : <p className="page__empty">Đang tải biểu đồ…</p>}
+      </div>
       <div className="dl-blk">
         <div className="dl-blk__h">Lịch sử các lần test <em>{d.tests.length} ad set</em></div>
         <div className="al-tblw">
@@ -408,7 +501,7 @@ function CreativeCard({ d, meta, onFilter }: { d: AlDetail; meta: AlMeta | null;
   );
 }
 
-function ConceptColumn({ d, concepts, onOpen, onConcept }: { d: AlDetail | null; concepts: AlConcept[] | null; onOpen(k: string): void; onConcept(id: string): void }) {
+function ConceptColumn({ d, hasKey, concepts, onOpen, onConcept }: { d: AlDetail | null; hasKey: boolean; concepts: AlConcept[] | null; onOpen(k: string): void; onConcept(id: string): void }) {
   const c = d?.concept;
   const cc = d?.concept_conditions;
   const mx = Math.max(...(concepts || []).map((x) => x.roas || 0), 1);
@@ -461,7 +554,7 @@ function ConceptColumn({ d, concepts, onOpen, onConcept }: { d: AlDetail | null;
           )}
         </>
       ) : (
-        <p className="page__empty">{d ? "Creative này chưa gắn concept." : "Chọn 1 creative."}</p>
+        hasKey ? <p className="page__empty">{d ? "Creative này chưa gắn concept." : "Đang tải…"}</p> : null
       )}
       {d && d.next_seasons.length > 0 && (
         <>

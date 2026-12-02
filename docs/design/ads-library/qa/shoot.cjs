@@ -5,7 +5,7 @@ const path = require('path'), fs = require('fs');
 const BASE = process.env.BASE || 'http://127.0.0.1:8203';
 const OUT = path.join(__dirname, process.env.OUTDIR || 'shots'); fs.mkdirSync(OUT, { recursive: true });
 const SIZES = [[1366, 768], [768, 1024], [390, 844]];
-const STEPS = { lib: '#al', con: '#al?label=win', ins: '#al?v=ins' };
+const STEPS = { lib: '#al', con: '#al?label=win&status=live', det: '#al?k='+encodeURIComponent('i:88721b18fc52043625b152ffeb9128f8'), tpl: '#al?v=tpl', ins: '#al?v=ins' };
 const TOKEN = process.env.FB_TOKEN;
 async function setup(ctx) {
   if (!TOKEN) return;
@@ -71,6 +71,9 @@ async function setup(ctx) {
     await setup(ctx);
     const p = await ctx.newPage();
     await p.goto(BASE + '/#al', { waitUntil: 'networkidle' }); await p.waitForTimeout(1000);
+    await p.goto(BASE + '/' + STEPS.det, { waitUntil: 'networkidle' }); await p.waitForTimeout(1000);
+    await p.click('.al-ac__img'); await p.waitForTimeout(600);
+    await p.screenshot({ path: path.join(OUT, 'lightbox.png') }); await p.keyboard.press('Escape');
     const card = await p.$('.dl-card');
     if (card) await card.screenshot({ path: path.join(OUT, 'card-full.png') });
     await ctx.close();
