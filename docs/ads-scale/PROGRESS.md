@@ -1,1 +1,2 @@
 - [2026-12-03] backend /api/as xong (routes/ads_scale.py, 8 test pass)
+- [2026-12-03] UI: frontend/src/components/ads-scale/* (wizard 6 bước, feed đối thủ, jobs, ScaleButton) + tích hợp AdsLibraryPage; tsc/vite OK
