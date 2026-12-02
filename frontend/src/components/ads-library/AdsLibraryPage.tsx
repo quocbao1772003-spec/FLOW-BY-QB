@@ -1,0 +1,590 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { IconSearch, IconClose } from "../../canvas/icons";
+import { alApi, alMedia, type AlCard, type AlDetail, type AlFacets, type AlInsight, type AlMeta, type AlQuery, type AlSeason, type AlConcept } from "./api";
+import { LABEL_VI, LABEL_TONE, BM_VI, KIND_VI, SEG_VI, money, roasFmt, reason, season, cond } from "./labels";
+import "../design-library/design-library.css";
+import "./ads-library.css";
+
+// Thư viện Ads — 3 cột: Bộ lọc | Creative | Concept (theo mockup v2 Owner duyệt 02/12).
+// Chỉ đọc /api/al/*. Trạng thái trên hash #al?... để chia sẻ link.
+
+interface St extends AlQuery {
+  view: "lib" | "ins";
+  key: string | null;
+}
+
+const FIELDS: (keyof AlQuery)[] = ["concept", "label", "clabel", "season", "kind", "bm", "q", "sort"];
+
+function readHash(): St {
+  const h = window.location.hash.startsWith("#al?") ? window.location.hash.slice(4) : "";
+  const p = new URLSearchParams(h);
+  const s: St = { view: p.get("v") === "ins" ? "ins" : "lib", key: p.get("k") };
+  for (const f of FIELDS) {
+    const v = p.get(f);
+    if (v) s[f] = v;
+  }
+  return s;
+}
+
+function writeHash(s: St, push: boolean) {
+  const p = new URLSearchParams();
+  if (s.view === "ins") p.set("v", "ins");
+  for (const f of FIELDS) if (s[f]) p.set(f, String(s[f]));
+  if (s.key) p.set("k", s.key);
+  const url = `#al?${p.toString()}`;
+  if (url === window.location.hash) return;
+  if (push) window.history.pushState(null, "", url);
+  else window.history.replaceState(null, "", url);
+}
+
+const lab = (l: string | null | undefined) => (l ? LABEL_VI[l] || l : "—");
+const tone = (l: string | null | undefined) => (l ? LABEL_TONE[l] || "mute" : "mute");
+
+function Badge({ l }: { l: string | null | undefined }) {
+  return (
+    <span className={`al-badge al-b-${tone(l)}`}>
+      <span className="al-dot" />
+      {lab(l)}
+    </span>
+  );
+}
+
+function Thumb({ c, cls }: { c: { thumb: string | null; kind?: string }; cls?: string }) {
+  return c.thumb ? <img className={cls} src={alMedia(c.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">{c.kind ? KIND_VI[c.kind] || c.kind : "—"}</span>;
+}
+
+export function AdsLibraryPage() {
+  const [st, setSt] = useState<St>(readHash);
+  const [meta, setMeta] = useState<AlMeta | null>(null);
+  const [facets, setFacets] = useState<AlFacets | null>(null);
+  const [list, setList] = useState<{ total: number; items: AlCard[] } | null>(null);
+  const [det, setDet] = useState<AlDetail | null>(null);
+  const [concepts, setConcepts] = useState<AlConcept[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [mtab, setMtab] = useState<"ad" | "con">("ad");
+  const [qDraft, setQDraft] = useState(st.q || "");
+  const col2 = useRef<HTMLElement>(null);
+
+  const update = useCallback((patch: Partial<St>, push = true) => {
+    setSt((prev) => {
+      const next = { ...prev, ...patch };
+      writeHash(next, push);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => {
+      const s = readHash();
+      setSt(s);
+      setQDraft(s.q || "");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    alApi.meta().then(setMeta).catch((e) => setError(String(e?.message || e)));
+    alApi.concepts().then((r) => setConcepts(r.items)).catch(() => setConcepts([]));
+  }, []);
+
+  const query = useMemo<AlQuery>(
+    () => ({ concept: st.concept, label: st.label, clabel: st.clabel, season: st.season, kind: st.kind, bm: st.bm, q: st.q, sort: st.sort || "spend" }),
+    [st.concept, st.label, st.clabel, st.season, st.kind, st.bm, st.q, st.sort],
+  );
+
+  useEffect(() => {
+    let off = false;
+    Promise.all([alApi.facets(query), alApi.creatives(query, 1, 60)])
+      .then(([f, l]) => {
+        if (off) return;
+        setFacets(f);
+        setList(l);
+        setError(null);
+      })
+      .catch((e) => !off && setError(String(e?.message || e)));
+    return () => {
+      off = true;
+    };
+  }, [query]);
+
+  useEffect(() => {
+    if (!st.key && list?.items.length) update({ key: list.items[0].key }, false);
+  }, [list, st.key, update]);
+
+  useEffect(() => {
+    if (!st.key) {
+      setDet(null);
+      return;
+    }
+    let off = false;
+    alApi
+      .creative(st.key)
+      .then((d) => !off && setDet(d))
+      .catch((e) => !off && setError(String(e?.message || e)));
+    return () => {
+      off = true;
+    };
+  }, [st.key]);
+
+  const toggle = (f: keyof AlQuery, v: string) => update({ [f]: st[f] === v ? undefined : v, key: null } as Partial<St>);
+  const open = (key: string) => {
+    update({ key });
+    setMtab("ad");
+    col2.current?.scrollTo({ top: 0 });
+  };
+  const active = (["label", "clabel", "concept", "season", "kind", "bm"] as const).filter((f) => st[f]);
+  const conceptName = (id: string) => concepts?.find((c) => c.concept_id === id)?.name || facets?.concept.find((c) => c.key === id)?.name || id;
+  const chipText = (f: string, v: string) =>
+    f === "label" || f === "clabel" ? lab(v) : f === "concept" ? conceptName(v) : f === "season" ? season(v) : f === "kind" ? KIND_VI[v] || v : BM_VI[v] || v;
+
+  return (
+    <div className="page dl-page al-page" data-v={st.view}>
+      <header className="dl-top">
+        <button type="button" className="dl-btn dl-btn--filters al-hide-ins" onClick={() => setDrawer(true)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M3 6h18M7 12h10M10 18h4" />
+          </svg>
+          Bộ lọc {active.length > 0 && <b>{active.length}</b>}
+        </button>
+        <div className="dl-top__text">
+          <h1 className="page__title dl-top__title">Thư viện Ads</h1>
+          <p className="page__subtitle dl-top__sub">
+            {meta
+              ? `${meta.creatives.toLocaleString("vi")} creative · ${meta.ads.toLocaleString("vi")} ad · chi ${money(meta.spend)} · ROAS ${roasFmt(meta.roas)} · ${meta.d0 || "?"} → ${meta.d1 || "?"}`
+              : "Đang tải…"}
+          </p>
+        </div>
+        <div className="al-vt" role="tablist">
+          <button type="button" className={st.view === "lib" ? "on" : ""} onClick={() => update({ view: "lib" })}>Thư viện</button>
+          <button type="button" className={st.view === "ins" ? "on" : ""} onClick={() => update({ view: "ins" })}>Insight</button>
+        </div>
+      </header>
+
+      {error && <p className="page__empty dl-error">✗ {error === "503 Service Unavailable" ? "Chưa có dữ liệu Thư viện Ads trên server." : error}</p>}
+
+      {st.view === "ins" ? (
+        <InsightView meta={meta} onConcept={(id) => update({ view: "lib", concept: id, key: null })} onCreative={(k) => { update({ view: "lib", key: k }); }} />
+      ) : (
+        <>
+          <div className="dl-mtabs">
+            <button type="button" className={mtab === "ad" ? "on" : ""} onClick={() => setMtab("ad")}>Creative</button>
+            <button type="button" className={mtab === "con" ? "on" : ""} onClick={() => setMtab("con")}>Cùng concept</button>
+          </div>
+          {drawer && <div className="dl-scrim" onClick={() => setDrawer(false)} />}
+          <div className={`dl-grid al-grid al-grid--${mtab}`}>
+            <section className={`dl-col dl-col--f${drawer ? " open" : ""}`} aria-label="Bộ lọc">
+              <form
+                className="dl-search"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  update({ q: qDraft || undefined, key: null });
+                }}
+              >
+                <IconSearch size={14} />
+                <input value={qDraft} onChange={(e) => setQDraft(e.target.value)} placeholder="Tên ad, câu copy…" aria-label="Tìm creative" />
+                {qDraft && (
+                  <button type="button" aria-label="Xoá" onClick={() => { setQDraft(""); update({ q: undefined, key: null }); }}>
+                    <IconClose size={12} />
+                  </button>
+                )}
+              </form>
+              {active.length > 0 && (
+                <div className="dl-active">
+                  {active.map((f) => (
+                    <span key={f} className="dl-chip">
+                      {chipText(f, String(st[f]))}
+                      <button type="button" aria-label="Bỏ lọc" onClick={() => update({ [f]: undefined, key: null } as Partial<St>)}>
+                        <IconClose size={10} />
+                      </button>
+                    </span>
+                  ))}
+                  <button type="button" className="dl-clear" onClick={() => update({ label: undefined, clabel: undefined, concept: undefined, season: undefined, kind: undefined, bm: undefined, key: null })}>
+                    Xoá hết
+                  </button>
+                </div>
+              )}
+              <div className="dl-fg">
+                <div className="dl-fg__h"><span>Nhãn creative</span></div>
+                <div className="al-lbs">
+                  {facets?.label.map((x) => (
+                    <button key={x.key} type="button" className={`al-lbb${st.label === x.key ? " on" : ""}`} onClick={() => toggle("label", x.key)}>
+                      <span className={`al-dot al-d-${tone(x.key)}`} />
+                      {lab(x.key)}
+                      <b>{x.n}</b>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <FacetGroup title="Nhãn concept" items={facets?.clabel.map((x) => ({ key: x.key, n: x.n, lb: lab(x.key) }))} on={st.clabel} onPick={(k) => toggle("clabel", k)} />
+              <FacetGroup title="Concept" em={facets ? `${facets.concept.length} concept` : ""} items={facets?.concept.map((x) => ({ key: x.key, n: x.n, lb: x.name }))} on={st.concept} onPick={(k) => toggle("concept", k)} />
+              <FacetGroup title="Mùa" items={facets?.season.map((x) => ({ key: x.key, n: x.n, lb: season(x.key) }))} on={st.season} onPick={(k) => toggle("season", k)} />
+              <FacetGroup title="Định dạng" items={facets?.kind.map((x) => ({ key: x.key, n: x.n, lb: KIND_VI[x.key] || x.key }))} on={st.kind} onPick={(k) => toggle("kind", k)} />
+              <FacetGroup title="Kiểu camp" items={facets?.bm.map((x) => ({ key: x.key, n: x.n, lb: BM_VI[x.key] || x.key }))} on={st.bm} onPick={(k) => toggle("bm", k)} />
+              <button type="button" className="dl-btn al-f-done" onClick={() => setDrawer(false)}>Xem {list?.total ?? 0} creative</button>
+            </section>
+
+            <section className="dl-col al-col--2" ref={col2} aria-label="Creative">
+              <div className="dl-sec-h">
+                <h3>{list ? `${list.total.toLocaleString("vi")} creative` : "…"}</h3>
+                <span className="dl-sp" />
+                <select className="dl-sort" value={st.sort || "spend"} onChange={(e) => update({ sort: e.target.value === "spend" ? undefined : e.target.value, key: null })} aria-label="Sắp xếp">
+                  <option value="spend">Chi nhiều nhất</option>
+                  <option value="roas">ROAS ↓</option>
+                  <option value="new">Mới chạy</option>
+                </select>
+              </div>
+              <div className="dl-strip al-strip">
+                {list?.items.map((c) => (
+                  <button key={c.key} type="button" className={`dl-strip__it${st.key === c.key ? " on" : ""}`} onClick={() => open(c.key)} title={c.concept_name || c.key}>
+                    <span className="dl-strip__img al-strip__img">
+                      <Thumb c={c} />
+                      <span className={`al-r al-r--${tone(c.label)}`}>{roasFmt(c.roas)}</span>
+                    </span>
+                    <span className="dl-strip__t">{money(c.spend)}</span>
+                  </button>
+                ))}
+                {list && list.items.length === 0 && <p className="page__empty">Không có creative khớp — bỏ bớt bộ lọc.</p>}
+              </div>
+              {det && <CreativeCard d={det} meta={meta} onFilter={toggle} />}
+            </section>
+
+            <section className="dl-col al-col--3" aria-label="Concept">
+              <ConceptColumn d={det} concepts={concepts} onOpen={open} onConcept={(id) => update({ concept: id, key: null })} />
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function FacetGroup({ title, em, items, on, onPick }: { title: string; em?: string; items?: { key: string; n: number; lb: string }[]; on?: string; onPick(k: string): void }) {
+  const [more, setMore] = useState(false);
+  if (!items?.length) return null;
+  const shown = more ? items : items.slice(0, 8);
+  return (
+    <div className="dl-fg">
+      <div className="dl-fg__h">
+        <span>{title}</span>
+        {em && <em>{em}</em>}
+      </div>
+      {shown.map((x) => (
+        <button key={x.key} type="button" className={`dl-opt${on === x.key ? " on" : ""}`} onClick={() => onPick(x.key)}>
+          <span className="dl-opt__box" />
+          <span className="dl-opt__lb">{x.lb}</span>
+          <span className="dl-opt__n">{x.n}</span>
+        </button>
+      ))}
+      {items.length > 8 && (
+        <button type="button" className="dl-more" onClick={() => setMore(!more)}>
+          {more ? "Thu gọn" : `+ ${items.length - 8} nữa`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function CreativeCard({ d, meta, onFilter }: { d: AlDetail; meta: AlMeta | null; onFilter(f: keyof AlQuery, v: string): void }) {
+  const segs = d.segments || {};
+  const tot = Math.max(Object.values(segs).reduce((a, s) => a + (s.spend || 0), 0), 1);
+  const warm = (segs.engaged?.spend || 0) + (segs.existing?.spend || 0);
+  const cpa = d.purchases ? d.spend / d.purchases : null;
+  const segColor: Record<string, string> = { prospecting: "var(--accent-1)", engaged: "var(--accent-0)", existing: "var(--warn)" };
+  const tagRows = Object.entries(d.tags || {}).filter(([, v]) => v != null && v !== "");
+  return (
+    <article className="dl-card">
+      <div className="al-ac">
+        <div className="al-ac__img">
+          {d.kind === "video" && d.file ? (
+            <video src={alMedia(d.file)} poster={d.thumb ? alMedia(d.thumb) : undefined} controls preload="none" />
+          ) : d.file && d.kind !== "video" ? (
+            <img src={alMedia(d.file)} alt="" />
+          ) : (
+            <Thumb c={d} />
+          )}
+          <span className="al-kind">{KIND_VI[d.kind] || d.kind}</span>
+        </div>
+        <div className="al-ac__info">
+          <div className="dl-cd__meta">
+            <Badge l={d.label} />
+            <span className="dl-sku">{d.key.length > 18 ? d.key.slice(0, 18) + "…" : d.key}</span>
+            <span className="dl-pill">{d.live ? "Đang chạy" : "Đã dừng"}</span>
+          </div>
+          <h2 className="al-ac__name">{d.concept_name || d.copy?.name || "Chưa gắn concept"}</h2>
+          <div className="al-ac__sub">
+            {season(d.season)} · {d.first_date || "—"} → {d.last_date || "—"} · {d.n_tests} ad set
+          </div>
+          {d.copy?.link && (
+            <a className="dl-shop" href={d.copy.link} target="_blank" rel="noreferrer">
+              Trang đích ↗
+            </a>
+          )}
+        </div>
+      </div>
+      <div className="al-kpiw">
+        <div className="al-kpis6">
+          <div className="dl-kpi"><span className="dl-kpi__l">Chi</span><span className="dl-kpi__v">{money(d.spend)}</span><span className="dl-kpi__s">{d.n_tests} ad set</span></div>
+          <div className="dl-kpi"><span className="dl-kpi__l">ROAS Meta</span><span className={`dl-kpi__v${d.roas != null && meta ? (d.roas >= meta.win_roas ? " al-g" : d.roas < meta.breakeven ? " al-rd" : "") : ""}`}>{roasFmt(d.roas)}</span><span className="dl-kpi__s">hoà vốn {meta?.breakeven ?? "—"}</span></div>
+          <div className="dl-kpi"><span className="dl-kpi__l">CPA</span><span className="dl-kpi__v">{cpa ? "$" + cpa.toFixed(0) : "—"}</span><span className="dl-kpi__s">{d.purchases} đơn · ngưỡng {meta ? "$" + Math.round(meta.cpa_be) : "—"}</span></div>
+          <div className="dl-kpi"><span className="dl-kpi__l">Kích thước</span><span className="dl-kpi__v al-sm">{d.width && d.height ? `${d.width}×${d.height}` : "—"}</span><span className="dl-kpi__s">{KIND_VI[d.kind] || d.kind}</span></div>
+        </div>
+      </div>
+      {warm > tot * 0.4 && (
+        <div className="al-warn">Hơn 40% chi tiêu rơi vào khách đã tương tác / khách cũ. Nếu win thì là <b>win retarget</b>, không tính win scale.</div>
+      )}
+      {Object.keys(segs).length > 0 && (
+        <div className="dl-blk">
+          <div className="dl-blk__h">Chi tiêu theo nhóm khách <em>ROAS từng nhóm</em></div>
+          <div className="al-segbar">
+            {["prospecting", "engaged", "existing"].map((k) => (segs[k] ? <i key={k} style={{ width: `${(segs[k].spend / tot) * 100}%`, background: segColor[k] }} /> : null))}
+          </div>
+          <div className="al-segl">
+            {["prospecting", "engaged", "existing"].map((k) => (
+              <div key={k}>
+                <span className="al-dot" style={{ background: segColor[k] }} /> {SEG_VI[k]}
+                <b>{segs[k] ? `${money(segs[k].spend)} · ${roasFmt(segs[k].roas)}` : "—"}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="dl-blk">
+        <div className="dl-blk__h">Lịch sử các lần test <em>{d.tests.length} ad set</em></div>
+        <div className="al-tblw">
+          <table className="al-tbl">
+            <thead>
+              <tr><th>Ad set</th><th>Chi</th><th>Đơn</th><th>ROAS</th><th>CTR</th><th>Kết quả</th></tr>
+            </thead>
+            <tbody>
+              {d.tests.map((t) => (
+                <tr key={t.adset_id} title={[t.pair_note, t.timing, t.funnel_break].filter(Boolean).join(" · ")}>
+                  <td className="al-nm">
+                    {t.adset || t.adset_id}
+                    <small>{t.camp || ""} · {t.bm ? BM_VI[t.bm] || t.bm : ""} · {t.start_date || ""}</small>
+                    {t.reason_codes && t.reason_codes.length > 0 && <small className="al-rs">{t.reason_codes.map(reason).join(" · ")}</small>}
+                  </td>
+                  <td>{money(t.spend)}</td>
+                  <td>{t.purchases}</td>
+                  <td>{roasFmt(t.roas)}</td>
+                  <td>{t.link_ctr != null ? t.link_ctr.toFixed(2) + "%" : "—"}</td>
+                  <td><Badge l={t.result} /></td>
+                </tr>
+              ))}
+              {d.tests.length === 0 && (
+                <tr><td colSpan={6}>Chưa có</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {d.copy && (d.copy.headline || d.copy.body) && (
+        <div className="dl-blk">
+          <div className="dl-blk__h">Copy</div>
+          <div className="al-copy">
+            {d.copy.headline && <b>{d.copy.headline}</b>}
+            {d.copy.body}
+            {d.copy.link && <a href={d.copy.link} target="_blank" rel="noreferrer">{d.copy.link}</a>}
+          </div>
+        </div>
+      )}
+      <div className="dl-blk">
+        <div className="dl-blk__h">Tag <em>bấm để lọc</em></div>
+        <div className="dl-tg">
+          {d.concept_id && (
+            <div className="dl-tg__row"><span className="dl-tg__l">Concept</span><span className="dl-tg__v"><button type="button" className="dl-lk hot" onClick={() => onFilter("concept", d.concept_id!)}>{d.concept_name}</button></span></div>
+          )}
+          {d.season && (
+            <div className="dl-tg__row"><span className="dl-tg__l">Mùa</span><span className="dl-tg__v"><button type="button" className="dl-lk" onClick={() => onFilter("season", d.season!)}>{season(d.season)}</button></span></div>
+          )}
+          {tagRows.map(([k, v]) => (
+            <div key={k} className="dl-tg__row"><span className="dl-tg__l">{k}</span><span className="dl-tg__v"><span className="dl-pill">{String(v)}</span></span></div>
+          ))}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function ConceptColumn({ d, concepts, onOpen, onConcept }: { d: AlDetail | null; concepts: AlConcept[] | null; onOpen(k: string): void; onConcept(id: string): void }) {
+  const c = d?.concept;
+  const cc = d?.concept_conditions;
+  const mx = Math.max(...(concepts || []).map((x) => x.roas || 0), 1);
+  return (
+    <>
+      {c ? (
+        <>
+          <h3 className="dl-c3h">{c.name}</h3>
+          <p className="dl-c3s">
+            {c.description ? c.description + ". " : ""}
+            {c.n_tests_enough} lần test đủ data, {c.n_wins} win{c.seasons?.length ? ` · mùa đã chạy: ${c.seasons.map(season).join(", ")}` : ""}
+          </p>
+          <div className="al-weights">
+            <Badge l={c.label} />
+            <span>ROAS gộp {roasFmt(c.roas)}</span>
+            <span>Chi {money(c.spend)}</span>
+          </div>
+          {cc && (cc.fix_hint || cc.top_loss_codes?.length || cc.conditions) && (
+            <div className="al-cond">
+              {cc.conditions &&
+                Object.entries(cc.conditions)
+                  .filter(([, v]) => typeof v === "object" && v)
+                  .map(([k, v]) => (
+                    <div key={k}>
+                      <span>{cond(k)}</span>
+                      <b>{Object.entries(v as Record<string, string>).map(([a, b]) => `${cond(a)}: ${b}`).join(" · ")}</b>
+                    </div>
+                  ))}
+              {cc.top_loss_codes && cc.top_loss_codes.length > 0 && (
+                <div><span>Hay thua vì</span><b>{cc.top_loss_codes.map(([r, n]) => `${reason(r)} (${n})`).join(" · ")}</b></div>
+              )}
+              {cc.fix_hint && <p>{cc.fix_hint}</p>}
+            </div>
+          )}
+          {d && d.same_concept.length > 0 && (
+            <div className="dl-grid-tiles al-tiles">
+              {d.same_concept.slice(0, 8).map((x) => (
+                <button key={x.key} type="button" className="dl-tile" onClick={() => onOpen(x.key)}>
+                  <span className="dl-tile__img al-tile__img">
+                    <Thumb c={x} />
+                    <span className={`dl-score${tone(x.label) === "good" ? " hi" : ""}`}>ROAS {roasFmt(x.roas)}</span>
+                  </span>
+                  <span className="dl-tile__b">
+                    <span className="dl-tile__t">{lab(x.label)} · {season(x.season)}</span>
+                    <span className="dl-tile__m">{money(x.spend)} · {x.purchases} đơn</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="page__empty">{d ? "Creative này chưa gắn concept." : "Chọn 1 creative."}</p>
+      )}
+      {d && d.next_seasons.length > 0 && (
+        <>
+          <div className="dl-sec-h al-mt"><h3>Mùa sắp tới</h3></div>
+          {d.next_seasons.map((s) => (
+            <div key={s.season_key + s.kind} className="al-ns">
+              <Badge l={s.kind} />
+              <span><b>{s.season_name}</b> · mở {s.window_open || "—"} · {s.n_wins}/{s.n_tests} win</span>
+            </div>
+          ))}
+        </>
+      )}
+      {concepts && concepts.length > 0 && (
+        <>
+          <div className="dl-sec-h al-mt"><h3>Xếp hạng concept</h3><span className="dl-muted">· ROAS gộp</span></div>
+          <div className="al-rank">
+            {[...concepts].sort((a, b) => (b.roas || 0) - (a.roas || 0)).map((x, i) => (
+              <button key={x.concept_id} type="button" className={`al-rk${x.concept_id === c?.concept_id ? " on" : ""}`} onClick={() => onConcept(x.concept_id)}>
+                <span className="al-rk__n">{i + 1}</span>
+                <span className="al-rk__t"><b>{x.name}</b><span><span className={`al-dot al-d-${tone(x.label)}`} /> {lab(x.label)} · {x.n_wins}/{x.n_tests_enough} win · {x.n_creatives} creative</span></span>
+                <span className="al-bar"><i style={{ width: `${((x.roas || 0) / mx) * 100}%` }} /></span>
+                <span className="al-rk__r">{roasFmt(x.roas)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function InsightView({ meta, onConcept, onCreative }: { meta: AlMeta | null; onConcept(id: string): void; onCreative(k: string): void }) {
+  const [ins, setIns] = useState<AlInsight | null>(null);
+  const [seasons, setSeasons] = useState<AlSeason[] | null>(null);
+  useEffect(() => {
+    alApi.insight().then(setIns).catch(() => setIns(null));
+    alApi.seasons().then((r) => setSeasons(r.items)).catch(() => setSeasons([]));
+  }, []);
+  if (!ins) return <div className="al-ins"><p className="page__empty">Đang tải…</p></div>;
+  const cs = [...ins.concepts].sort((a, b) => (b.roas || 0) - (a.roas || 0));
+  const mx = Math.max(...cs.map((x) => x.roas || 0), 1);
+  const wins = ins.reasons.win, loss = ins.reasons.loss;
+  const mxr = Math.max(...wins.map((x) => x.n), ...loss.map((x) => x.n), 1);
+  const m = meta || ins.meta;
+  return (
+    <div className="al-ins">
+      <div className="al-ik">
+        <div className="dl-kpi"><span className="dl-kpi__l">Chi toàn tài khoản</span><span className="dl-kpi__v">{money(m.spend)}</span><span className="dl-kpi__s">{m.creatives.toLocaleString("vi")} creative · {m.ads.toLocaleString("vi")} ad</span></div>
+        <div className="dl-kpi"><span className="dl-kpi__l">ROAS Meta gộp</span><span className="dl-kpi__v">{roasFmt(m.roas)}</span><span className="dl-kpi__s">≈ {m.roas ? (m.roas / (m.k_meta || 0.75)).toFixed(2) : "—"} theo Shopify (K {m.k_meta || 0.75})</span></div>
+        <div className="dl-kpi"><span className="dl-kpi__l">Concept win</span><span className="dl-kpi__v al-g">{ins.concepts.filter((c) => tone(c.label) === "good").length}</span><span className="dl-kpi__s">trên {ins.concepts.length} concept</span></div>
+        <div className="dl-kpi"><span className="dl-kpi__l">Ngừng / cấm test lại</span><span className="dl-kpi__v al-rd">{ins.concepts.filter((c) => tone(c.label) === "bad").length}</span><span className="dl-kpi__s">hoà vốn ROAS {m.breakeven}</span></div>
+      </div>
+      <div className="al-ig">
+        <div className="al-ib al-ib--8">
+          <h4>Xếp hạng concept</h4>
+          <p className="al-s">ROAS gộp · số lần win / số lần test đủ data · bấm để xem creative</p>
+          <div className="al-rank">
+            {cs.map((x, i) => (
+              <button key={x.concept_id} type="button" className="al-rk" onClick={() => onConcept(x.concept_id)}>
+                <span className="al-rk__n">{i + 1}</span>
+                <span className="al-rk__t"><b>{x.name}</b><span>{lab(x.label)} · {x.n_wins}/{x.n_tests_enough} win · chi {money(x.spend)}</span></span>
+                <span className="al-bar"><i style={{ width: `${((x.roas || 0) / mx) * 100}%` }} /></span>
+                <span className="al-rk__r">{roasFmt(x.roas)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="al-ib al-ib--4">
+          <h4>Lý do thắng / thua</h4>
+          <p className="al-s">Số lần test gắn mã lý do</p>
+          {wins.map((r) => (
+            <div key={"w" + r.code} className="al-fac"><span>{reason(r.code)}</span><span className="al-bar al-bar--g"><i style={{ width: `${(r.n / mxr) * 100}%` }} /></span><b>{r.n}</b></div>
+          ))}
+          {loss.map((r) => (
+            <div key={"l" + r.code} className="al-fac"><span>{reason(r.code)}</span><span className="al-bar al-bar--r"><i style={{ width: `${(r.n / mxr) * 100}%` }} /></span><b>{r.n}</b></div>
+          ))}
+        </div>
+        <div className="al-ib al-ib--8">
+          <h4>Mùa sắp tới — concept nên dùng / tránh</h4>
+          <p className="al-s">Theo lịch sử các mùa đã chạy</p>
+          {seasons?.filter((s) => s.upcoming).slice(0, 4).map((s) => (
+            <div key={s.season_key} className="al-sea">
+              <div className="al-sea__h"><b>{s.season_name}</b><span>lễ {s.holiday_next || "—"} · mở camp {s.window_open || "—"}{s.best_lead ? ` · chạy trước ${s.best_lead}` : ""}</span></div>
+              <div className="al-sea__r">
+                {s.win.slice(0, 4).map((r) => (
+                  <button key={"w" + r.creative_key} type="button" className="al-sea__it" onClick={() => onCreative(r.creative_key)} title={(r.conditions || []).join(" · ")}>
+                    {r.thumb ? <img src={alMedia(r.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">—</span>}
+                    <span><Badge l="win" /> {r.concept_name || r.concept_id} · ROAS {roasFmt(r.roas)}</span>
+                  </button>
+                ))}
+                {s.loss.slice(0, 2).map((r) => (
+                  <button key={"l" + r.creative_key} type="button" className="al-sea__it" onClick={() => onCreative(r.creative_key)} title={r.fix_hint || ""}>
+                    {r.thumb ? <img src={alMedia(r.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">—</span>}
+                    <span><Badge l="loss" /> {r.concept_name || r.concept_id}{r.loss_codes?.length ? ` · ${r.loss_codes.map(([c]) => reason(c)).join(", ")}` : ""}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {seasons && seasons.filter((s) => s.upcoming).length === 0 && <p className="page__empty">Chưa có dữ liệu mùa.</p>}
+        </div>
+        <div className="al-ib al-ib--4">
+          <h4>Nhãn creative</h4>
+          <table className="al-tbl">
+            <thead><tr><th>Nhãn</th><th>Số CR</th><th>Chi</th><th>ROAS</th></tr></thead>
+            <tbody>
+              {ins.labels.map((l) => (
+                <tr key={l.label}><td>{lab(l.label)}</td><td>{l.n}</td><td>{money(l.sp)}</td><td>{roasFmt(l.roas)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="al-ib al-ib--12">
+          <h4>Cấu trúc camp</h4>
+          <table className="al-tbl">
+            <thead><tr><th>Kiểu</th><th>Camp</th><th>Chi</th><th>ROAS</th></tr></thead>
+            <tbody>
+              {ins.budget_modes.map((b) => (
+                <tr key={b.bm}><td>{BM_VI[b.bm] || b.bm}</td><td>{b.n}</td><td>{money(b.sp)}</td><td>{roasFmt(b.roas)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -12,18 +12,24 @@ import { create } from "zustand";
 //   team     — admin: Flowboard user accounts
 //   designlib — Thư viện thiết kế nails (tra cứu DNA mẫu móng, element)
 //   kanban   — bảng Kanban kiểu Trello, thẻ gắn luồng tạo ảnh
-export type AppView = "canvas" | "flows" | "imagegen" | "music" | "video" | "library" | "accounts" | "templates" | "team" | "designlib" | "kanban";
+//   adslib   — Thư viện Ads (creative Meta thắng/thua, concept, insight)
+export type AppView = "canvas" | "flows" | "imagegen" | "music" | "video" | "library" | "accounts" | "templates" | "team" | "designlib" | "kanban" | "adslib";
 
 interface ViewState {
   view: AppView;
   setView(v: AppView): void;
 }
 
+function initialView(): AppView {
+  if (typeof window === "undefined") return "canvas";
+  const h = window.location.hash;
+  if (h.startsWith("#dl")) return "designlib";
+  if (h.startsWith("#kanban")) return "kanban";
+  if (h.startsWith("#al")) return "adslib";
+  return "canvas";
+}
+
 export const useViewStore = create<ViewState>((set) => ({
-  view: typeof window !== "undefined" && window.location.hash.startsWith("#dl")
-    ? "designlib"
-    : typeof window !== "undefined" && window.location.hash.startsWith("#kanban")
-      ? "kanban"
-      : "canvas",
+  view: initialView(),
   setView: (v) => set({ view: v }),
 }));

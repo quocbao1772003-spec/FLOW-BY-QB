@@ -10,6 +10,7 @@ import {
   IconImage,
   IconKanban,
   IconLayers,
+  IconList,
   IconMusic,
   IconSearch,
   IconSidebar,
@@ -30,6 +31,7 @@ const ITEMS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
   { view: "kanban", label: "Kanban", icon: <IconKanban size={15} /> },
   { view: "templates", label: "Thư viện mẫu", icon: <IconLayers size={15} /> },
   { view: "designlib", label: "Thư viện thiết kế", icon: <IconSearch size={15} /> },
+  { view: "adslib", label: "Thư viện Ads", icon: <IconList size={15} /> },
   { view: "library", label: "Library", icon: <IconGridLayout size={15} /> },
   { view: "accounts", label: "Tài khoản", icon: <IconUser size={15} /> },
 ];
