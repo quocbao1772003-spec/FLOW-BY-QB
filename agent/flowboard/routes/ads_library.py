@@ -263,6 +263,63 @@ def templates(limit: int = Query(default=60, ge=1, le=200)) -> dict:
     return {"items": out, "win_roas": win}
 
 
+@router.get("/structure")
+def structure() -> dict:
+    """Cấu trúc camp: xếp hạng theo từng chiều cài đặt + top/bottom ad set có cài đặt chi tiết + đề xuất setup."""
+    db = _db()
+    out: dict = {"rank": {}, "top": [], "bottom": [], "reco": []}
+    if _has(db, "setup_rank"):
+        for r in db.execute("select * from setup_rank order by dim, spend desc"):
+            out["rank"].setdefault(r["dim"], []).append(dict(r))
+    if _has(db, "camp_setup"):
+        cols = ("id, name, budget_mode, objective, optimization_goal, bid_strategy, budget, attribution, audience_type, age_min, age_max, "
+                "genders, geo, placements, n_ads_active_avg, spend, roas, purchases, cpa, days, win_rate, status")
+        out["top"] = [dict(r) for r in db.execute(
+            f"select {cols} from camp_setup where level = 'adset' and spend >= 1000 order by roas desc limit 8")]
+        out["bottom"] = [dict(r) for r in db.execute(
+            f"select {cols} from camp_setup where level = 'adset' and spend >= 1000 order by roas asc limit 5")]
+    if _has(db, "setup_reco"):
+        out["reco"] = [dict(r) for r in db.execute("select * from setup_reco order by section, rank")]
+    return out
+
+
+@router.get("/audience")
+def audience() -> dict:
+    """Chân dung khách hàng: aud_rank (section → danh sách) + tóm tắt nếu có."""
+    db = _db()
+    out: dict = {"sections": {}}
+    if _has(db, "aud_rank"):
+        for r in db.execute("select * from aud_rank order by section, rowid"):
+            d = _row(r)
+            if isinstance(d.get("extra"), str):
+                try:
+                    d["extra"] = json.loads(d["extra"])
+                except Exception:
+                    pass
+            out["sections"].setdefault(r["section"], []).append(d)
+    return out
+
+
+@router.get("/elements")
+def elements() -> dict:
+    """Xếp hạng yếu tố creative (đa nhãn) + concept có độ tin cậy + tổ hợp."""
+    db = _db()
+    out: dict = {"elements": [], "concepts": [], "pairs": []}
+    names = {r[0]: r[1] for r in db.execute("select * from element_names")} if _has(db, "element_names") else {}
+    if _has(db, "element_rank"):
+        out["elements"] = [{**dict(r), "name": names.get(r["element"], r["element"])} for r in db.execute(
+            "select * from element_rank order by (rank is null), rank, roas_shrunk desc")]
+    if _has(db, "concept_rank"):
+        cn = {r[0]: r[1] for r in db.execute("select concept_id, name from concept_names")}
+        out["concepts"] = [{**dict(r), "name": cn.get(r["concept_id"], r["concept_id"])} for r in db.execute(
+            "select * from concept_rank order by (rank is null), rank, roas_shrunk desc")]
+    if _has(db, "combo_rank"):
+        out["pairs"] = [{**dict(r), "name_a": names.get(r["element_a"], r["element_a"]), "name_b": names.get(r["element_b"], r["element_b"])}
+                        for r in db.execute("select * from combo_rank order by roas_shrunk desc limit 30")]
+    out["names"] = names
+    return out
+
+
 @router.get("/creatives/{key:path}")
 def creative(key: str) -> dict:
     db = _db()
