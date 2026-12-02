@@ -93,8 +93,21 @@ left join concept_names cn on cn.concept_id = c.concept_id
 _SEL = "select c.*, g.sp, g.val, g.pur, g.n_tests, g.rk, coalesce(cn.name, cc.name) cname, cc.label clabel " + _BASE
 
 
-def _where(concept, label, clabel, season, kind, bm, q):
+_LIVE = "select creative_key from ads where effective_status = 'ACTIVE' and creative_key is not null"
+
+
+def _where(concept, label, clabel, season, kind, bm, q, status=None, d0=None, d1=None):
     cl, p = ["coalesce(g.sp, c.spend, 0) > 0"], []
+    if status == "live":
+        cl.append(f"c.creative_key in ({_LIVE})")
+    elif status == "off":
+        cl.append(f"c.creative_key not in ({_LIVE})")
+    if d0:
+        cl.append("coalesce(c.last_date, '9999') >= ?")
+        p.append(d0)
+    if d1:
+        cl.append("coalesce(c.first_date, '0000') <= ?")
+        p.append(d1)
     if concept:
         cl.append("c.concept_id = ?")
         p.append(concept)
@@ -129,6 +142,7 @@ def _card(r: sqlite3.Row) -> dict:
         "purchases": r["pur"] or 0, "label": _LABEL_OF.get(r["rk"] or 1, "nodata"), "n_tests": r["n_tests"] or 0,
         "concept_id": r["concept_id"], "concept_name": r["cname"] or r["concept_id"], "concept_label": r["clabel"],
         "season": r["season"], "first_date": r["first_date"], "last_date": r["last_date"],
+        "w": r["width"], "h": r["height"],
     }
 
 
@@ -150,13 +164,15 @@ def meta() -> dict:
 
 @router.get("/facets")
 def facets(concept: Optional[str] = None, label: Optional[str] = None, clabel: Optional[str] = None, season: Optional[str] = None,
-           kind: Optional[str] = None, bm: Optional[str] = None, q: Optional[str] = None) -> dict:
+           kind: Optional[str] = None, bm: Optional[str] = None, q: Optional[str] = None,
+           status: Optional[str] = None, d0: Optional[str] = None, d1: Optional[str] = None) -> dict:
     db = _db()
     cur = {"concept": concept, "label": label, "clabel": clabel, "season": season, "kind": kind, "bm": bm}
+    ex = dict(status=status, d0=d0, d1=d1)
 
     def count(col: str, skip: str):
         a = {**cur, skip: None}
-        w, p = _where(a["concept"], a["label"], a["clabel"], a["season"], a["kind"], a["bm"], q)
+        w, p = _where(a["concept"], a["label"], a["clabel"], a["season"], a["kind"], a["bm"], q, **ex)
         return db.execute(f"select {col} k, count(*) n {_BASE} {w} and {col} is not null group by 1 order by n desc", p).fetchall()
 
     names = {r["concept_id"]: r["name"] for r in db.execute("select concept_id,name from concept_names")}
@@ -167,11 +183,16 @@ def facets(concept: Optional[str] = None, label: Optional[str] = None, clabel: O
         "season": [{"key": r["k"], "n": r["n"]} for r in count("c.season", "season")],
         "kind": [{"key": r["k"], "n": r["n"]} for r in count("c.kind", "kind")],
     }
-    w, p = _where(concept, label, clabel, season, kind, None, q)
+    w, p = _where(concept, label, clabel, season, kind, None, q, **ex)
     out["bm"] = [{"key": r["bm"], "n": r["n"]} for r in db.execute(
         f"select ca.budget_mode bm, count(distinct c.creative_key) n {_BASE} join tests t on t.creative_key = c.creative_key "
         f"join campaigns ca on ca.campaign_id = t.campaign_id {w} group by 1 order by n desc", p)]
-    w, p = _where(concept, label, clabel, season, kind, bm, q)
+    w, p = _where(concept, label, clabel, season, kind, bm, q, None, d0, d1)
+    out["status"] = [
+        {"key": "live", "n": db.execute(f"select count(*) {_BASE} {w} and c.creative_key in ({_LIVE})", p).fetchone()[0]},
+        {"key": "off", "n": db.execute(f"select count(*) {_BASE} {w} and c.creative_key not in ({_LIVE})", p).fetchone()[0]},
+    ]
+    w, p = _where(concept, label, clabel, season, kind, bm, q, **ex)
     out["total"] = db.execute(f"select count(*) {_BASE} {w}", p).fetchone()[0]
     return out
 
@@ -179,16 +200,67 @@ def facets(concept: Optional[str] = None, label: Optional[str] = None, clabel: O
 @router.get("/creatives")
 def creatives(concept: Optional[str] = None, label: Optional[str] = None, clabel: Optional[str] = None, season: Optional[str] = None,
               kind: Optional[str] = None, bm: Optional[str] = None, q: Optional[str] = None,
+              status: Optional[str] = None, d0: Optional[str] = None, d1: Optional[str] = None,
               sort: str = Query(default="spend", pattern="^(spend|roas|new)$"),
               page: int = Query(default=1, ge=1), per: int = Query(default=48, ge=1, le=200)) -> dict:
     db = _db()
-    w, p = _where(concept, label, clabel, season, kind, bm, q)
+    w, p = _where(concept, label, clabel, season, kind, bm, q, status, d0, d1)
     total = db.execute(f"select count(*) {_BASE} {w}", p).fetchone()[0]
     order = {"spend": "coalesce(g.sp, c.spend, 0) desc",
              "roas": "(case when coalesce(g.sp,0) >= 50 then g.val / g.sp else -1 end) desc",
              "new": "c.last_date desc, c.spend desc"}[sort]
     rows = db.execute(f"{_SEL} {w} order by {order} limit ? offset ?", [*p, per, (page - 1) * per]).fetchall()
     return {"total": total, "items": [_card(r) for r in rows]}
+
+
+def _has(db, table: str) -> bool:
+    return db.execute("select 1 from sqlite_master where name = ?", (table,)).fetchone() is not None
+
+
+@router.get("/daily")
+def daily(key: str) -> dict:
+    """Chuỗi ngày của 1 creative (gộp mọi ad set) + vòng đời từng lần test → biểu đồ."""
+    db = _db()
+    rows = db.execute(
+        "select m.date d, sum(m.spend) sp, sum(m.value) v, sum(m.purchases) p, sum(m.link_clicks) lc, sum(m.impressions) imp, "
+        "sum(m.frequency * m.impressions) / nullif(sum(m.impressions), 0) fr from metrics_daily m join ads a on a.ad_id = m.ad_id "
+        "where a.creative_key = ? group by 1 order by 1", (key,)).fetchall()
+    days = [{"d": r["d"], "spend": round(r["sp"] or 0, 2), "value": round(r["v"] or 0, 2), "pur": r["p"] or 0,
+             "ctr": round(100 * (r["lc"] or 0) / r["imp"], 2) if r["imp"] else None, "freq": round(r["fr"], 2) if r["fr"] else None}
+            for r in rows]
+    life = []
+    if _has(db, "test_lifecycle"):
+        life = [_row(x) for x in db.execute(
+            "select l.*, s.name adset from test_lifecycle l left join adsets s on s.adset_id = l.adset_id "
+            "where l.creative_key = ? order by l.spend desc", (key,))]
+    return {"days": days, "lifecycle": life}
+
+
+@router.get("/templates")
+def templates(limit: int = Query(default=60, ge=1, le=200)) -> dict:
+    """Template win: creative thắng (ROAS ≥ ngưỡng thắng, đủ data) xếp theo điểm = ROAS × log(chi); kèm gợi ý scale."""
+    db = _db()
+    ref = {r["key"]: r["value"] for r in db.execute("select key,value from shopify_ref")}
+    win = float(ref.get("win_roas_meta") or 1.3)
+    life = "left join (select creative_key, max(peak_roas) peak, sum(label='win_late_off') late, avg(fatigue_day) fd " \
+           "from test_lifecycle group by 1) l on l.creative_key = c.creative_key" if _has(db, "test_lifecycle") else \
+           "left join (select null creative_key, null peak, null late, null fd) l on 0"
+    rows = db.execute(
+        f"select c.*, g.sp, g.val, g.pur, g.n_tests, g.rk, coalesce(cn.name, cc.name) cname, cc.label clabel, l.peak, l.late, l.fd {_BASE} {life} "
+        "where g.sp >= 150 and g.val / g.sp >= ? and g.pur >= 5 "
+        "order by (g.val / g.sp) * (1 + ln(g.sp)) desc limit ?", (win, limit)).fetchall()
+    out = []
+    for r in rows:
+        d = _card(r)
+        d["peak_roas"] = round(r["peak"], 2) if r["peak"] else None
+        d["late_off"] = r["late"] or 0
+        d["fatigue_day"] = round(r["fd"] + 1) if r["fd"] is not None else None
+        nxt = db.execute("select season_name, holiday_next, window_open from season_playbook where concept_id = ? and kind = 'win' "
+                         "and holiday_next >= ? order by holiday_next limit 2", (r["concept_id"], date.today().isoformat())).fetchall() \
+            if r["concept_id"] and _has(db, "season_playbook") else []
+        d["scale_to"] = [dict(x) for x in nxt]
+        out.append(d)
+    return {"items": out, "win_roas": win}
 
 
 @router.get("/creatives/{key:path}")
