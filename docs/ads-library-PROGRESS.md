@@ -16,6 +16,11 @@ Spec: `C:/Users/ADMIN/orca/workspaces/Tối ưu SEO/Meta-ads/ads-library/SPEC.md
 - Phát hiện gửi Phòng Meta Ads: campaigns.budget_mode không có ASC (Camp ASC/ASC+ ghi CBO).
 - Gửi lại Owner bản v2, nút id `ads-library-mockup-v2`.
 
+## 02/12 tối — Phòng Meta Ads đã sửa DB
+- budget_mode: ABO 27 | CBO 32 | ASC 45 (+ cột advantage_state, asc_by_name).
+- creatives.thumb_path đủ mọi kind; file_path: ảnh full-res 2354 + mp4 130 video (chi ≥30), đường dẫn tương đối từ ads-library/ (media/img|vid|oth) → bước 2 đọc thẳng 2 cột này, bỏ dò hash.
+- tags/tests/concepts đang làm. Chưa làm gì thêm, chờ Owner duyệt v2.
+
 ## Bước 2 (chưa làm)
 - `agent/flowboard/routes/ads_library.py` chỉ đọc (khuôn `design_library.py`), DB đẩy nóng kiểu `ddb_ui_publish.py`.
 - `frontend/src/components/ads-library/*` tái dùng FilterColumn/RelatedColumn/CSS design-library.
