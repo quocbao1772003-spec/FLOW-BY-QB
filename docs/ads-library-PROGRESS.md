@@ -25,3 +25,7 @@ Spec: `C:/Users/ADMIN/orca/workspaces/Tối ưu SEO/Meta-ads/ads-library/SPEC.md
 - `agent/flowboard/routes/ads_library.py` chỉ đọc (khuôn `design_library.py`), DB đẩy nóng kiểu `ddb_ui_publish.py`.
 - `frontend/src/components/ads-library/*` tái dùng FilterColumn/RelatedColumn/CSS design-library.
 - Nút "Tạo biến thể mùa này": tạo board + upload ảnh gốc làm ref node.
+
+## 02/12 tối — Bước 2.1: backend
+- `agent/flowboard/routes/ads_library.py` (/api/al/*: meta, facets, creatives, creatives/{key}, concepts, seasons, insight, media) + include trong main.py. DB ở STORAGE_DIR/ads_library/.
+- `agent/tests/test_ads_library.py` 6/6 pass (chạy bằng venv của fb-dlib: PYTHONPATH=E:/fb-ads/agent).
