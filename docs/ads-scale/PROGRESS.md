@@ -1,0 +1,1 @@
+- [2026-12-03] backend /api/as xong (routes/ads_scale.py, 8 test pass)
