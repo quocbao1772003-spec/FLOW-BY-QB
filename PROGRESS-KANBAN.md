@@ -6,7 +6,7 @@ Worktree: E:/fb-kanban, nhánh feat/kanban (từ origin/main 3b7f28c)
 - [x] B1b Owner góp ý v1 (15:49): xem hết ảnh SP, từ chối từng ảnh + lý do → AI phân tích + tạo lại ảnh đó. Mockup v2 gửi Tele msg 1260 tag dlib-kanban-v2. CHỜ duyệt.
 - [x] B1c Owner DUYỆT v2 (Tele 1260, 16:21 02/12). Bắt đầu code.
 - [x] B2 Backend: models Kanban*, services/kanban.py, routes/kanban.py, tests/test_kanban.py 6 pass
-- [ ] B3 MCP tools kanban_*
+- [x] B3 MCP: kanban_list_boards/get_board/create_board/upsert_card/get_card/move_card/comment/add_photo/review_photo (test roundtrip pass)
 - [ ] B4 Frontend KanbanPage
 - [ ] B5 Test + deploy nail-sg + QA public + gửi Owner
 

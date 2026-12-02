@@ -156,3 +156,35 @@ def test_permissions_per_user(client):
     assert client.get(f"/api/kanban/boards/{b['id']}").status_code == 200
     assert len(client.get("/api/kanban/boards?all=true").json()) == 1
     del a, u1, u2
+
+
+def test_mcp_kanban_tools_roundtrip(client, monkeypatch):
+    srv = pytest.importorskip("flowboard_mcp.server")
+
+    class FakeFb:
+        async def request(self, method, path, json=None, params=None):
+            r = client.request(method, path, json=json, params={k: v for k, v in (params or {}).items() if v is not None})
+            assert r.status_code < 400, r.text
+            return r.json()
+
+        async def get(self, path, **kw):
+            return await self.request("GET", path, **kw)
+
+        async def post(self, path, **kw):
+            return await self.request("POST", path, **kw)
+
+    monkeypatch.setattr(srv, "fb", FakeFb())
+    b = asyncio.run(srv.kanban_create_board("LNY27"))
+    c = asyncio.run(srv.kanban_upsert_card(b["id"], code="QB_LNY27_11", title="Jade Koi", labels=["Tết 2027"],
+                                            photos=[{"label": "Nền trắng", "media_id": "aa11", "is_reference": True}]))
+    assert c["code"] == "QB_LNY27_11" and c["photos"][0]["is_reference"]
+    asyncio.run(srv.kanban_move_card("QB_LNY27_11", "Đã duyệt"))
+    asyncio.run(srv.kanban_comment("QB_LNY27_11", "xong base", author="Phòng Ý tưởng"))
+    p = asyncio.run(srv.kanban_add_photo("QB_LNY27_11", "Hộp", media_id="bb22"))
+    asyncio.run(srv.kanban_review_photo(p["id"], "approve"))
+    got = asyncio.run(srv.kanban_get_card("QB_LNY27_11"))
+    assert got["comments"][0]["author"] == "Phòng Ý tưởng" and got["photo_counts"]["approved"] == 1
+    board = asyncio.run(srv.kanban_get_board(b["id"]))
+    lst = {l["id"]: l["name"] for l in board["lists"]}
+    assert lst[board["cards"][0]["list_id"]] == "Hoàn thành"  # every photo approved
+    assert asyncio.run(srv.kanban_list_boards())["boards"][0]["card_count"] == 1

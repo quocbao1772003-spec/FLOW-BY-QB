@@ -1345,6 +1345,127 @@ async def place_reference(board_id: int, ref_id: int, x: Optional[float] = None,
     return _summarize_node(node)
 
 
+# ── Kanban (Owner 02/12/2026) ────────────────────────────────────────────
+# Cards are addressed by code (e.g. QB_LNY27_14) or id. Lists by name or id.
+
+
+def _kcard(c: dict) -> dict:
+    keep = ("id", "board_id", "list_id", "code", "title", "description", "labels", "assignees", "due",
+            "checklist", "node_id", "cover_media_id", "gen", "photo_counts", "comment_count", "photos", "comments")
+    return {k: c[k] for k in keep if k in c}
+
+
+@mcp.tool(annotations=READ)
+async def kanban_list_boards() -> dict:
+    """List Kanban boards (Trello-style) the current user can see, with card counts."""
+    return {"boards": await fb.get("/api/kanban/boards")}
+
+
+@mcp.tool(annotations=READ)
+async def kanban_get_board(board_id: int) -> dict:
+    """Get a Kanban board: lists (name, auto_status) and every card with live
+    image-generation progress (gen.status running/done/failed), cover image and
+    photo review counts."""
+    b = await fb.get(f"/api/kanban/boards/{board_id}")
+    return {"id": b["id"], "name": b["name"], "lists": b["lists"], "cards": [_kcard(c) for c in b["cards"]]}
+
+
+@mcp.tool(annotations=WRITE)
+async def kanban_create_board(name: str, lists: Optional[list[str]] = None) -> dict:
+    """Create a Kanban board. Without ``lists`` it gets the default columns
+    (Ý tưởng, Đang tạo ảnh [auto: running], Chờ duyệt [auto: done], Đã duyệt,
+    Ảnh sản phẩm, Hoàn thành [auto: all photos approved])."""
+    body: dict[str, Any] = {"name": name}
+    if lists:
+        body["lists"] = [{"name": n} for n in lists]
+    b = await fb.post("/api/kanban/boards", json=body)
+    return {"id": b["id"], "name": b["name"], "lists": b["lists"]}
+
+
+@mcp.tool(annotations=WRITE)
+async def kanban_upsert_card(
+    board_id: int,
+    code: Optional[str] = None,
+    title: Optional[str] = None,
+    list: Optional[str] = None,
+    description: Optional[str] = None,
+    labels: Optional[list[str]] = None,
+    assignees: Optional[list[str]] = None,
+    due: Optional[str] = None,
+    checklist: Optional[list[str]] = None,
+    node_id: Optional[int] = None,
+    photos: Optional[list[dict]] = None,
+) -> dict:
+    """Create a card, or update the card with the same ``code`` on that board
+    (safe to call repeatedly). ``list`` = column name or id. ``node_id`` ties the
+    card to a Flowboard image node: its progress and newest image show on the
+    card and the card moves columns automatically. ``photos`` replaces the
+    product-photo list: [{label, media_id | node_id, is_reference}] — mark the
+    approved white-background image is_reference=true (AI compares against it
+    when a photo is rejected). ``due`` = YYYY-MM-DD."""
+    body: dict[str, Any] = {"board_id": board_id}
+    for k, v in (("code", code), ("title", title), ("list", list), ("description", description),
+                 ("labels", labels), ("assignees", assignees), ("due", due), ("checklist", checklist),
+                 ("node_id", node_id), ("photos", photos)):
+        if v is not None:
+            body[k] = v
+    return _kcard(await fb.post("/api/kanban/cards", json=body))
+
+
+@mcp.tool(annotations=READ)
+async def kanban_get_card(card: str, board_id: Optional[int] = None) -> dict:
+    """Get one card (by code like QB_LNY27_14, or id) with photos (status,
+    reject reason, AI analysis, history) and comments."""
+    return _kcard(await fb.get(f"/api/kanban/cards/{card}", params={"board_id": board_id} if board_id else None))
+
+
+@mcp.tool(annotations=WRITE)
+async def kanban_move_card(card: str, list: str, index: Optional[int] = None, board_id: Optional[int] = None) -> dict:
+    """Move a card (code or id) to a column (name or id). index = position in
+    the column (0 = top); default = bottom."""
+    body: dict[str, Any] = {"list": list}
+    if index is not None:
+        body["index"] = index
+    if board_id is not None:
+        body["board_id"] = board_id
+    return _kcard(await fb.post(f"/api/kanban/cards/{card}/move", json=body))
+
+
+@mcp.tool(annotations=WRITE)
+async def kanban_comment(card: str, text: str, author: str = "Agent", board_id: Optional[int] = None) -> dict:
+    """Add a comment to a card as an agent (author = your team name, e.g. "Phòng Ý tưởng")."""
+    body: dict[str, Any] = {"text": text, "author": author, "is_agent": True}
+    if board_id is not None:
+        body["board_id"] = board_id
+    return await fb.post(f"/api/kanban/cards/{card}/comments", json=body)
+
+
+@mcp.tool(annotations=WRITE)
+async def kanban_add_photo(card: str, label: str, media_id: Optional[str] = None, node_id: Optional[int] = None,
+                           is_reference: bool = False, board_id: Optional[int] = None) -> dict:
+    """Add one product photo to a card (media_id, or node_id to take that node's
+    newest image). The Owner then approves or rejects it on the board."""
+    body: dict[str, Any] = {"label": label, "is_reference": is_reference}
+    if media_id:
+        body["media_id"] = media_id
+    if node_id:
+        body["node_id"] = node_id
+    if board_id is not None:
+        body["board_id"] = board_id
+    return await fb.post(f"/api/kanban/cards/{card}/photos", json=body)
+
+
+@mcp.tool(annotations=SPEND)
+async def kanban_review_photo(photo_id: int, action: Literal["approve", "reject"], reason: str = "",
+                              regenerate: bool = True) -> dict:
+    """Approve or reject a card photo. reject needs a reason; with
+    regenerate=true the AI analyses the reason against the reference photo and
+    regenerates just that photo (spends Flow credits)."""
+    if action == "approve":
+        return await fb.post(f"/api/kanban/photos/{photo_id}/approve")
+    return await fb.post(f"/api/kanban/photos/{photo_id}/reject", json={"reason": reason, "regenerate": regenerate})
+
+
 # ── everything else ──────────────────────────────────────────────────────
 
 
