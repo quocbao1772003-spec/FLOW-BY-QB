@@ -1,0 +1,158 @@
+"""Kanban: boards/lists/cards CRUD, upsert by code, auto-move from requests,
+photo approve/reject → AI regenerate, permissions."""
+import asyncio
+
+import pytest
+
+from flowboard.db import get_session
+from flowboard.db.models import Request
+from flowboard.services import kanban as kb
+from flowboard.services import users as svc
+
+
+@pytest.fixture(autouse=True)
+def _reset_auth():
+    svc._invalidate_cache()
+    yield
+    svc._invalidate_cache()
+
+
+def _board(client, **kw):
+    return client.post("/api/kanban/boards", json={"name": "LNY27", **kw}).json()
+
+
+def test_board_default_lists_and_upsert_by_code(client):
+    b = _board(client)
+    names = [l["name"] for l in b["lists"]]
+    assert names[0] == "Ý tưởng" and "Đang tạo ảnh" in names
+    c = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "QB_LNY27_14", "title": "Jade Fan",
+                                               "labels": ["Tết 2027"], "checklist": ["Chọn base", "QA"],
+                                               "assignees": ["Ý tưởng"], "due": "2026-12-04"}).json()
+    assert c["created"] and c["list_id"] == b["lists"][0]["id"]
+    assert c["labels"][0]["text"] == "Tết 2027" and c["checklist"][1] == {"text": "QA", "done": False}
+    # same code again → update, not duplicate
+    c2 = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "QB_LNY27_14", "title": "Jade Fan v2"}).json()
+    assert not c2["created"] and c2["id"] == c["id"] and c2["title"] == "Jade Fan v2"
+    full = client.get(f"/api/kanban/boards/{b['id']}").json()
+    assert len(full["cards"]) == 1
+    # address by code
+    got = client.get("/api/kanban/cards/QB_LNY27_14").json()
+    assert got["id"] == c["id"]
+
+
+def test_move_by_list_name_and_index(client):
+    b = _board(client)
+    for code in ("A", "B", "C"):
+        client.post("/api/kanban/cards", json={"board_id": b["id"], "code": code, "list": "Chờ duyệt"})
+    client.post("/api/kanban/cards/C/move", json={"list": "Chờ duyệt", "index": 0})
+    cards = client.get(f"/api/kanban/boards/{b['id']}").json()["cards"]
+    order = [c["code"] for c in sorted(cards, key=lambda c: c["pos"])]
+    assert order == ["C", "A", "B"]
+    r = client.post("/api/kanban/cards/A/move", json={"list": "Đã duyệt"}).json()
+    assert r["list_id"] == next(l["id"] for l in b["lists"] if l["name"] == "Đã duyệt")
+    assert client.post("/api/kanban/cards/A/move", json={"list": "Không có"}).status_code == 404
+
+
+def test_auto_move_follows_request_state(client):
+    b = _board(client)
+    fb = client.post("/api/boards", json={"name": "Flow"}).json()
+    node = client.post("/api/nodes", json={"board_id": fb["id"], "type": "image", "data": {"title": "x"}}).json()
+    c = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "N1", "node_id": node["id"]}).json()
+    with get_session() as s:
+        req = Request(node_id=node["id"], type="gen_image", params={}, status="running")
+        s.add(req)
+        s.commit()
+        rid = req.id
+    lists = {l["auto_status"]: l["id"] for l in b["lists"] if l["auto_status"]}
+    card = client.get("/api/kanban/cards/N1").json()
+    assert card["gen"]["status"] == "running" and card["list_id"] == lists["running"]
+    # user drags it elsewhere while still running → stays where dragged
+    client.post("/api/kanban/cards/N1/move", json={"list": "Ý tưởng"})
+    assert client.get("/api/kanban/cards/N1").json()["list_id"] == b["lists"][0]["id"]
+    with get_session() as s:
+        r = s.get(Request, rid)
+        r.status = "done"
+        s.add(r)
+        s.commit()
+    client.patch(f"/api/nodes/{node['id']}", json={"data": {"mediaId": "abc123"}, "status": "done"})
+    card = client.get("/api/kanban/cards/N1").json()
+    assert card["list_id"] == lists["done"] and card["cover_media_id"] == "abc123"
+
+
+def test_photo_reject_regenerates_and_completes(client, monkeypatch):
+    b = _board(client)
+    c = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "P1", "photos": [
+        {"label": "Nền trắng", "media_id": "aaa1", "is_reference": True},
+        {"label": "Hộp", "media_id": "bbb2"},
+        {"label": "Tay", "media_id": "ccc3"},
+    ]}).json()
+    ph = {p["label"]: p for p in c["photos"]}
+    assert ph["Nền trắng"]["status"] == "approved" and ph["Hộp"]["status"] == "pending"
+    assert c["photo_counts"]["total"] == 2
+
+    async def fake_analyse(rej, ref, reason, chips):
+        assert rej == "bbb2" and ref == "aaa1" and "tràn" in reason
+        return {"analysis": "Móng to quá", "prompt": "keep nails inside the tray"}
+    monkeypatch.setattr(kb, "_analyse", fake_analyse)
+    enq = []
+    monkeypatch.setattr("flowboard.worker.processor.get_worker", lambda: type("W", (), {"enqueue": lambda self, r: enq.append(r)})())
+    started = []
+    monkeypatch.setattr(kb, "start_regenerate", lambda pid: started.append(pid))
+
+    assert client.post(f"/api/kanban/photos/{ph['Hộp']['id']}/reject", json={}).status_code == 422
+    r = client.post(f"/api/kanban/photos/{ph['Hộp']['id']}/reject",
+                    json={"reason": "Móng tràn khay", "chips": ["Móng tràn khay"]}).json()
+    assert r["status"] == "regenerating" and started == [ph["Hộp"]["id"]]
+    asyncio.run(kb.regenerate_photo(ph["Hộp"]["id"], None))
+    with get_session() as s:
+        req = s.get(Request, enq[0])
+        assert req.type == "edit_image" and req.params["source_media_id"] == "bbb2"
+        assert req.params["ref_media_ids"] == ["aaa1"] and req.params["prompt"] == "keep nails inside the tray"
+        req.status = "done"
+        req.result = {"media_ids": ["ddd4"]}
+        s.add(req)
+        s.commit()
+    card = client.get("/api/kanban/cards/P1").json()
+    p = next(x for x in card["photos"] if x["label"] == "Hộp")
+    assert p["status"] == "pending" and p["media_id"] == "ddd4" and p["reject"]["analysis"] == "Móng to quá"
+    assert len(p["history"]) == 2
+    assert any(cm["is_agent"] for cm in card["comments"])
+
+    for x in card["photos"]:
+        if not x["is_reference"]:
+            client.post(f"/api/kanban/photos/{x['id']}/approve")
+    card = client.get("/api/kanban/cards/P1").json()
+    done_list = next(l["id"] for l in b["lists"] if l["auto_status"] == "complete")
+    assert card["photo_counts"]["approved"] == 2 and card["list_id"] == done_list
+
+
+def test_comments_and_delete(client):
+    b = _board(client)
+    client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "X"})
+    cm = client.post("/api/kanban/cards/X/comments", json={"text": "hello", "author": "Phòng Ý tưởng", "is_agent": True}).json()
+    assert cm["author"] == "Phòng Ý tưởng" and cm["is_agent"]
+    assert client.delete("/api/kanban/cards/X").json()["ok"]
+    assert client.get("/api/kanban/cards/X").status_code == 404
+    assert client.delete(f"/api/kanban/boards/{b['id']}").json()["ok"]
+
+
+def test_permissions_per_user(client):
+    a = svc.create_user("admin", "pw-admin-1", "admin")
+    u1 = svc.create_user("u1", "pw-user-1", "staff")
+    u2 = svc.create_user("u2", "pw-user-2", "staff")
+
+    def login(name, pw):
+        client.cookies.clear()
+        assert client.post("/api/session/login", json={"username": name, "password": pw}).status_code == 200
+
+    login("u1", "pw-user-1")
+    b = _board(client)
+    client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "S1"})
+    login("u2", "pw-user-2")
+    assert client.get(f"/api/kanban/boards/{b['id']}").status_code == 403
+    assert client.get("/api/kanban/cards/S1").status_code == 404
+    assert client.get("/api/kanban/boards").json() == []
+    login("admin", "pw-admin-1")
+    assert client.get(f"/api/kanban/boards/{b['id']}").status_code == 200
+    assert len(client.get("/api/kanban/boards?all=true").json()) == 1
+    del a, u1, u2

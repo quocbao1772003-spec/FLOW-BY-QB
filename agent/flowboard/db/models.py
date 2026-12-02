@@ -281,3 +281,73 @@ class OpenAiKey(SQLModel, table=True):
     last_used_at: Optional[datetime] = None
     last_test_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=_utcnow)
+
+
+# ── Kanban (Owner 02/12/2026) ─────────────────────────────────────────────
+# Trello-style boards. A card can be tied to Flowboard image nodes: progress
+# and the newest image come from the node/request; each product photo is a
+# KanbanPhoto that can be approved, or rejected with a reason (AI analyses
+# the reason and regenerates just that photo).
+
+
+class KanbanBoard(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str
+    owner_user_id: Optional[int] = Field(default=None, index=True)
+    # Flow board where regenerated photos without a node of their own go.
+    flow_board_id: Optional[int] = None
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class KanbanList(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    board_id: int = Field(foreign_key="kanbanboard.id", index=True)
+    name: str
+    pos: float = 0.0
+    # running | done | failed | complete — cards whose image job reaches this
+    # state move here on their own.
+    auto_status: Optional[str] = None
+
+
+class KanbanCard(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    board_id: int = Field(foreign_key="kanbanboard.id", index=True)
+    list_id: int = Field(foreign_key="kanbanlist.id", index=True)
+    pos: float = 0.0
+    code: Optional[str] = Field(default=None, index=True)
+    title: str = ""
+    description: str = ""
+    labels: list = Field(default_factory=list, sa_column=Column(JSON))      # [{text,color}]
+    assignees: list = Field(default_factory=list, sa_column=Column(JSON))   # [str]
+    due: Optional[str] = None                                               # ISO date
+    checklist: list = Field(default_factory=list, sa_column=Column(JSON))   # [{text,done}]
+    node_id: Optional[int] = None          # main Flowboard node (progress + cover)
+    auto_key: Optional[str] = None         # last auto status that moved the card
+    created_by: str = ""
+    created_at: datetime = Field(default_factory=_utcnow)
+    updated_at: datetime = Field(default_factory=_utcnow)
+
+
+class KanbanPhoto(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    card_id: int = Field(foreign_key="kanbancard.id", index=True)
+    pos: float = 0.0
+    label: str = ""
+    media_id: Optional[str] = None
+    node_id: Optional[int] = None
+    # pending | approved | rejected | regenerating | failed
+    status: str = "pending"
+    is_reference: bool = False             # the approved base (white background) image
+    request_id: Optional[int] = None
+    reject: dict = Field(default_factory=dict, sa_column=Column(JSON))      # {reason,chips,by,at,analysis,prompt,error}
+    history: list = Field(default_factory=list, sa_column=Column(JSON))     # [{media_id,at,note}]
+    updated_at: datetime = Field(default_factory=_utcnow)
+
+
+class KanbanComment(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    card_id: int = Field(foreign_key="kanbancard.id", index=True)
+    author: str = ""
+    is_agent: bool = False
+    text: str = ""
+    created_at: datetime = Field(default_factory=_utcnow)

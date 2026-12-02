@@ -1,0 +1,573 @@
+"""Kanban REST API (Owner 02/12/2026). See services/kanban.py.
+
+Cards can be addressed by numeric id or by code (``QB_LNY27_14``) so agents
+can upsert/move cards without remembering ids.
+"""
+from __future__ import annotations
+
+from typing import Any, List, Optional
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from sqlmodel import select
+
+from flowboard.db import get_session
+from flowboard.db.models import (
+    KanbanBoard, KanbanCard, KanbanComment, KanbanList, KanbanPhoto, Node,
+)
+from flowboard.services import access
+from flowboard.services import kanban as kb
+
+router = APIRouter(prefix="/api/kanban", tags=["kanban"])
+
+
+def _uid():
+    u = kb.me()
+    return u.id if u else None
+
+
+def _list_in_board(s, board_id: int, ref: Any) -> KanbanList:
+    """List by id, or by name (case-insensitive) — agents pass names."""
+    lists = s.exec(select(KanbanList).where(KanbanList.board_id == board_id)).all()
+    if isinstance(ref, int) or (isinstance(ref, str) and ref.isdigit()):
+        for l in lists:
+            if l.id == int(ref):
+                return l
+    if isinstance(ref, str):
+        for l in lists:
+            if l.name.strip().lower() == ref.strip().lower():
+                return l
+    raise HTTPException(404, f"list {ref!r} not found in board {board_id}")
+
+
+def _check_node(node_id: Optional[int]) -> None:
+    if node_id:
+        access.require_node(node_id)
+
+
+# ── boards ────────────────────────────────────────────────────────────────
+
+class BoardCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    lists: Optional[list[dict]] = None  # [{name, auto_status}]
+    flow_board_id: Optional[int] = None
+
+
+class BoardUpdate(BaseModel):
+    name: Optional[str] = None
+    flow_board_id: Optional[int] = None
+
+
+@router.get("/boards")
+def list_boards(all: bool = False):
+    out = []
+    with get_session() as s:
+        for b in kb.visible_boards(all):
+            n = len(s.exec(select(KanbanCard.id).where(KanbanCard.board_id == b.id)).all())
+            out.append({"id": b.id, "name": b.name, "owner_user_id": b.owner_user_id,
+                        "card_count": n, "created_at": kb.iso(b.created_at)})
+    return out
+
+
+@router.post("/boards")
+def create_board(body: BoardCreate):
+    if body.flow_board_id:
+        access.require_board(body.flow_board_id)
+    with get_session() as s:
+        b = KanbanBoard(name=body.name.strip(), owner_user_id=_uid(), flow_board_id=body.flow_board_id)
+        s.add(b)
+        s.commit()
+        s.refresh(b)
+        spec = body.lists if body.lists is not None else [{"name": n, "auto_status": a} for n, a in kb.DEFAULT_LISTS]
+        for i, l in enumerate(spec):
+            auto = l.get("auto_status") if l.get("auto_status") in kb.AUTO_STATUSES else None
+            s.add(KanbanList(board_id=b.id, name=str(l.get("name") or f"Cột {i + 1}"), pos=float(i + 1), auto_status=auto))
+        s.commit()
+        bid = b.id
+    return kb.board_out(bid)
+
+
+@router.get("/boards/{board_id}")
+def get_board(board_id: int):
+    kb.require_board(board_id)
+    return kb.board_out(board_id)
+
+
+@router.patch("/boards/{board_id}")
+def update_board(board_id: int, body: BoardUpdate):
+    kb.require_board(board_id)
+    if body.flow_board_id:
+        access.require_board(body.flow_board_id)
+    with get_session() as s:
+        b = s.get(KanbanBoard, board_id)
+        if body.name is not None and body.name.strip():
+            b.name = body.name.strip()
+        if body.flow_board_id is not None:
+            b.flow_board_id = body.flow_board_id or None
+        s.add(b)
+        s.commit()
+    return kb.board_out(board_id)
+
+
+@router.delete("/boards/{board_id}")
+def delete_board(board_id: int):
+    kb.require_board(board_id)
+    with get_session() as s:
+        cards = s.exec(select(KanbanCard).where(KanbanCard.board_id == board_id)).all()
+        for c in cards:
+            for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id)).all():
+                s.delete(p)
+            for x in s.exec(select(KanbanComment).where(KanbanComment.card_id == c.id)).all():
+                s.delete(x)
+        s.flush()
+        for c in cards:
+            s.delete(c)
+        s.flush()
+        for l in s.exec(select(KanbanList).where(KanbanList.board_id == board_id)).all():
+            s.delete(l)
+        s.flush()
+        s.delete(s.get(KanbanBoard, board_id))
+        s.commit()
+    return {"ok": True}
+
+
+# ── lists ─────────────────────────────────────────────────────────────────
+
+class ListCreate(BaseModel):
+    board_id: int
+    name: str = Field(min_length=1, max_length=80)
+    auto_status: Optional[str] = None
+
+
+class ListUpdate(BaseModel):
+    name: Optional[str] = None
+    pos: Optional[float] = None
+    auto_status: Optional[str] = None  # "" clears
+
+
+@router.post("/lists")
+def create_list(body: ListCreate):
+    kb.require_board(body.board_id)
+    with get_session() as s:
+        rows = s.exec(select(KanbanList.pos).where(KanbanList.board_id == body.board_id)).all()
+        l = KanbanList(board_id=body.board_id, name=body.name.strip(), pos=(max(rows) + 1.0) if rows else 1.0,
+                       auto_status=body.auto_status if body.auto_status in kb.AUTO_STATUSES else None)
+        s.add(l)
+        s.commit()
+        s.refresh(l)
+        return {"id": l.id, "name": l.name, "pos": l.pos, "auto_status": l.auto_status}
+
+
+@router.patch("/lists/{list_id}")
+def update_list(list_id: int, body: ListUpdate):
+    with get_session() as s:
+        l = s.get(KanbanList, list_id)
+        if l is None:
+            raise HTTPException(404, "list not found")
+        kb.require_board(l.board_id)
+        if body.name is not None and body.name.strip():
+            l.name = body.name.strip()
+        if body.pos is not None:
+            l.pos = body.pos
+        if body.auto_status is not None:
+            new = body.auto_status if body.auto_status in kb.AUTO_STATUSES else None
+            if new:  # one list per auto state
+                for o in s.exec(select(KanbanList).where(KanbanList.board_id == l.board_id,
+                                                         KanbanList.auto_status == new)).all():
+                    if o.id != l.id:
+                        o.auto_status = None
+                        s.add(o)
+            l.auto_status = new
+        s.add(l)
+        s.commit()
+        return {"id": l.id, "name": l.name, "pos": l.pos, "auto_status": l.auto_status}
+
+
+@router.delete("/lists/{list_id}")
+def delete_list(list_id: int):
+    with get_session() as s:
+        l = s.get(KanbanList, list_id)
+        if l is None:
+            raise HTTPException(404, "list not found")
+        kb.require_board(l.board_id)
+        if s.exec(select(KanbanCard.id).where(KanbanCard.list_id == list_id)).first():
+            raise HTTPException(409, "Cột còn thẻ, chuyển thẻ đi trước khi xoá")
+        s.delete(l)
+        s.commit()
+    return {"ok": True}
+
+
+# ── cards ─────────────────────────────────────────────────────────────────
+
+class PhotoIn(BaseModel):
+    label: str = ""
+    media_id: Optional[str] = None
+    node_id: Optional[int] = None
+    status: Optional[str] = None
+    is_reference: bool = False
+
+
+class CardUpsert(BaseModel):
+    model_config = {"populate_by_name": True}
+    board_id: Optional[int] = None
+    list_ref: Optional[Any] = Field(default=None, alias="list")  # list id or list name
+    code: Optional[str] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    labels: Optional[list] = None     # [{text,color}] or ["text"]
+    assignees: Optional[list[str]] = None
+    due: Optional[str] = None
+    checklist: Optional[list] = None  # [{text,done}] or ["text"]
+    node_id: Optional[int] = None
+    photos: Optional[list[PhotoIn]] = None  # replaces the photo list when given
+    pos: Optional[float] = None
+
+
+def _norm_labels(v: list) -> list:
+    out = []
+    for x in v:
+        if isinstance(x, str) and x.strip():
+            out.append({"text": x.strip(), "color": ""})
+        elif isinstance(x, dict) and str(x.get("text") or "").strip():
+            out.append({"text": str(x["text"]).strip(), "color": str(x.get("color") or "")})
+    return out
+
+
+def _norm_check(v: list) -> list:
+    out = []
+    for x in v:
+        if isinstance(x, str) and x.strip():
+            out.append({"text": x.strip(), "done": False})
+        elif isinstance(x, dict) and str(x.get("text") or "").strip():
+            out.append({"text": str(x["text"]).strip(), "done": bool(x.get("done"))})
+    return out
+
+
+def _apply(s, c: KanbanCard, body: CardUpsert) -> None:
+    for f in ("title", "description", "due"):
+        v = getattr(body, f)
+        if v is not None:
+            setattr(c, f, v or ("" if f != "due" else None))
+    if body.code is not None:
+        c.code = body.code.strip() or None
+    if body.labels is not None:
+        c.labels = _norm_labels(body.labels)
+    if body.assignees is not None:
+        c.assignees = [a.strip() for a in body.assignees if isinstance(a, str) and a.strip()]
+    if body.checklist is not None:
+        c.checklist = _norm_check(body.checklist)
+    if body.node_id is not None:
+        _check_node(body.node_id or None)
+        c.node_id = body.node_id or None
+        c.auto_key = None
+    if body.list_ref is not None:
+        l = _list_in_board(s, c.board_id, body.list_ref)
+        if l.id != c.list_id:
+            c.list_id = l.id
+            c.pos = kb._end_pos(s, l.id)
+    if body.pos is not None:
+        c.pos = body.pos
+    c.updated_at = kb.now()
+
+
+def _set_photos(s, card_id: int, photos: list[PhotoIn]) -> None:
+    for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id)).all():
+        s.delete(p)
+    s.flush()
+    for i, p in enumerate(photos):
+        _add_photo(s, card_id, p, float(i + 1))
+
+
+def _add_photo(s, card_id: int, p: PhotoIn, pos: float) -> KanbanPhoto:
+    media = p.media_id
+    if p.node_id:
+        _check_node(p.node_id)
+        if not media:
+            media = next(iter(kb._node_media(s.get(Node, p.node_id))), None)
+    status = p.status if p.status in ("pending", "approved", "rejected", "regenerating", "failed") else (
+        "approved" if p.is_reference else "pending")
+    row = KanbanPhoto(card_id=card_id, pos=pos, label=p.label, media_id=media, node_id=p.node_id,
+                      status=status, is_reference=p.is_reference,
+                      history=[{"media_id": media, "at": kb.iso(kb.now()), "note": "Ảnh gốc"}] if media else [])
+    s.add(row)
+    return row
+
+
+@router.post("/cards")
+def upsert_card(body: CardUpsert):
+    """Create a card, or update the existing card with the same ``code`` on
+    that board (idempotent for agents)."""
+    if body.board_id is None:
+        raise HTTPException(422, "board_id required")
+    kb.require_board(body.board_id)
+    with get_session() as s:
+        c = None
+        if body.code:
+            c = s.exec(select(KanbanCard).where(KanbanCard.board_id == body.board_id,
+                                                KanbanCard.code == body.code.strip())).first()
+        created = c is None
+        if created:
+            if body.list_ref is not None:
+                l = _list_in_board(s, body.board_id, body.list_ref)
+            else:
+                l = s.exec(select(KanbanList).where(KanbanList.board_id == body.board_id)
+                           .order_by(KanbanList.pos, KanbanList.id)).first()
+                if l is None:
+                    raise HTTPException(409, "board has no list")
+            c = KanbanCard(board_id=body.board_id, list_id=l.id, pos=kb._end_pos(s, l.id),
+                           created_by=kb.actor_name())
+            body = body.model_copy(update={"list_ref": None})
+        _apply(s, c, body)
+        if not c.title:
+            c.title = c.code or "Thẻ mới"
+        s.add(c)
+        s.commit()
+        s.refresh(c)
+        if body.photos is not None:
+            _set_photos(s, c.id, body.photos)
+            s.commit()
+        cid = c.id
+    kb.sync_board(body.board_id)
+    with get_session() as s:
+        out = kb.card_out(s, s.get(KanbanCard, cid), full=True)
+    out["created"] = created
+    return out
+
+
+@router.get("/cards/{ref}")
+def get_card(ref: str, board_id: Optional[int] = None):
+    c = kb.find_card(ref, board_id)
+    kb.sync_board(c.board_id)
+    with get_session() as s:
+        return kb.card_out(s, s.get(KanbanCard, c.id), full=True)
+
+
+@router.patch("/cards/{ref}")
+def update_card(ref: str, body: CardUpsert):
+    c0 = kb.find_card(ref, body.board_id)
+    with get_session() as s:
+        c = s.get(KanbanCard, c0.id)
+        _apply(s, c, body)
+        s.add(c)
+        if body.photos is not None:
+            _set_photos(s, c.id, body.photos)
+        s.commit()
+    kb.sync_board(c0.board_id)
+    with get_session() as s:
+        return kb.card_out(s, s.get(KanbanCard, c0.id), full=True)
+
+
+class MoveBody(BaseModel):
+    model_config = {"populate_by_name": True}
+    list_ref: Any = Field(alias="list")
+    index: Optional[int] = None  # position inside the target list (0 = top)
+    board_id: Optional[int] = None
+
+
+@router.post("/cards/{ref}/move")
+def move_card(ref: str, body: MoveBody):
+    c0 = kb.find_card(ref, body.board_id)
+    with get_session() as s:
+        c = s.get(KanbanCard, c0.id)
+        l = _list_in_board(s, c.board_id, body.list_ref)
+        others = [x for x in s.exec(select(KanbanCard).where(KanbanCard.list_id == l.id)
+                                    .order_by(KanbanCard.pos, KanbanCard.id)).all() if x.id != c.id]
+        idx = len(others) if body.index is None else max(0, min(body.index, len(others)))
+        others.insert(idx, c)
+        for i, x in enumerate(others):
+            x.pos = float(i + 1)
+            s.add(x)
+        c.list_id = l.id
+        c.updated_at = kb.now()
+        s.add(c)
+        s.commit()
+    with get_session() as s:
+        return kb.card_out(s, s.get(KanbanCard, c0.id))
+
+
+@router.delete("/cards/{ref}")
+def delete_card(ref: str, board_id: Optional[int] = None):
+    c0 = kb.find_card(ref, board_id)
+    with get_session() as s:
+        for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c0.id)).all():
+            s.delete(p)
+        for x in s.exec(select(KanbanComment).where(KanbanComment.card_id == c0.id)).all():
+            s.delete(x)
+        s.flush()
+        s.delete(s.get(KanbanCard, c0.id))
+        s.commit()
+    return {"ok": True}
+
+
+# ── comments ──────────────────────────────────────────────────────────────
+
+class CommentIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    author: Optional[str] = None   # agents name themselves ("Phòng Ý tưởng")
+    is_agent: bool = False
+    board_id: Optional[int] = None
+
+
+@router.post("/cards/{ref}/comments")
+def add_comment(ref: str, body: CommentIn):
+    c0 = kb.find_card(ref, body.board_id)
+    with get_session() as s:
+        x = KanbanComment(card_id=c0.id, author=(body.author or kb.actor_name())[:80],
+                          is_agent=body.is_agent, text=body.text.strip())
+        s.add(x)
+        c = s.get(KanbanCard, c0.id)
+        c.updated_at = kb.now()
+        s.add(c)
+        s.commit()
+        s.refresh(x)
+        return {"id": x.id, "author": x.author, "is_agent": x.is_agent, "text": x.text,
+                "created_at": kb.iso(x.created_at)}
+
+
+@router.delete("/comments/{comment_id}")
+def delete_comment(comment_id: int):
+    with get_session() as s:
+        x = s.get(KanbanComment, comment_id)
+        if x is None:
+            raise HTTPException(404, "comment not found")
+        kb.require_card(x.card_id)
+        s.delete(x)
+        s.commit()
+    return {"ok": True}
+
+
+# ── photos ────────────────────────────────────────────────────────────────
+
+class PhotoAdd(PhotoIn):
+    board_id: Optional[int] = None
+
+
+@router.post("/cards/{ref}/photos")
+def add_photo(ref: str, body: PhotoAdd):
+    c0 = kb.find_card(ref, body.board_id)
+    if not body.media_id and not body.node_id:
+        raise HTTPException(422, "media_id or node_id required")
+    with get_session() as s:
+        rows = s.exec(select(KanbanPhoto.pos).where(KanbanPhoto.card_id == c0.id)).all()
+        p = _add_photo(s, c0.id, body, (max(rows) + 1.0) if rows else 1.0)
+        s.commit()
+        s.refresh(p)
+        return kb.photo_out(p)
+
+
+class PhotoUpdate(BaseModel):
+    label: Optional[str] = None
+    media_id: Optional[str] = None
+    is_reference: Optional[bool] = None
+    pos: Optional[float] = None
+
+
+def _photo(photo_id: int) -> KanbanPhoto:
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+    if p is None:
+        raise HTTPException(404, "photo not found")
+    kb.require_card(p.card_id)
+    return p
+
+
+@router.patch("/photos/{photo_id}")
+def update_photo(photo_id: int, body: PhotoUpdate):
+    _photo(photo_id)
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+        if body.label is not None:
+            p.label = body.label
+        if body.pos is not None:
+            p.pos = body.pos
+        if body.media_id:
+            hist = list(p.history or [])
+            hist.append({"media_id": body.media_id, "at": kb.iso(kb.now()), "note": "Thay ảnh"})
+            p.history = hist
+            p.media_id = body.media_id
+            p.status = "pending"
+        if body.is_reference is not None:
+            if body.is_reference:
+                for o in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == p.card_id)).all():
+                    if o.id != p.id and o.is_reference:
+                        o.is_reference = False
+                        s.add(o)
+            p.is_reference = body.is_reference
+        p.updated_at = kb.now()
+        s.add(p)
+        s.commit()
+        s.refresh(p)
+        return kb.photo_out(p)
+
+
+@router.delete("/photos/{photo_id}")
+def delete_photo(photo_id: int):
+    _photo(photo_id)
+    with get_session() as s:
+        s.delete(s.get(KanbanPhoto, photo_id))
+        s.commit()
+    return {"ok": True}
+
+
+@router.post("/photos/{photo_id}/approve")
+def approve_photo(photo_id: int):
+    _photo(photo_id)
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+        p.status = "approved"
+        p.updated_at = kb.now()
+        s.add(p)
+        s.commit()
+        s.refresh(p)
+        card = s.get(KanbanCard, p.card_id)
+        out = kb.photo_out(p)
+    kb.sync_board(card.board_id)
+    return out
+
+
+class RejectBody(BaseModel):
+    reason: str = ""
+    chips: list[str] = Field(default_factory=list)
+    regenerate: bool = True
+
+
+@router.post("/photos/{photo_id}/reject")
+async def reject_photo(photo_id: int, body: RejectBody):
+    p0 = _photo(photo_id)
+    if not body.reason.strip() and not body.chips:
+        raise HTTPException(422, "Cần ghi lý do từ chối")
+    if not p0.media_id:
+        raise HTTPException(409, "Ảnh chưa có file để tạo lại")
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+        p.reject = {"reason": body.reason.strip(), "chips": body.chips, "by": kb.actor_name(),
+                    "at": kb.iso(kb.now())}
+        p.status = "regenerating" if body.regenerate else "rejected"
+        p.request_id = None
+        p.updated_at = kb.now()
+        s.add(p)
+        s.add(KanbanComment(card_id=p.card_id, author=kb.actor_name(),
+                            text=f"Từ chối ảnh {p.label or p.id}: " + "; ".join([*body.chips, body.reason.strip()]).strip("; ")))
+        s.commit()
+        s.refresh(p)
+        out = kb.photo_out(p)
+    if body.regenerate:
+        kb.start_regenerate(photo_id)
+    return out
+
+
+@router.post("/photos/{photo_id}/regenerate")
+async def regenerate_photo(photo_id: int):
+    p0 = _photo(photo_id)
+    if not (p0.reject or {}).get("reason") and not (p0.reject or {}).get("chips"):
+        raise HTTPException(409, "Chưa có lý do từ chối")
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+        p.status = "regenerating"
+        p.request_id = None
+        s.add(p)
+        s.commit()
+        s.refresh(p)
+        out = kb.photo_out(p)
+    kb.start_regenerate(photo_id)
+    return out

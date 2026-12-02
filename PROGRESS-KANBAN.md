@@ -4,7 +4,8 @@ Worktree: E:/fb-kanban, nhánh feat/kanban (từ origin/main 3b7f28c)
 - [x] B0 Đọc code: tab = view trong store/view + AppSidebar ITEMS; quyền board = services/access.py (owner_user_id); Request.node_id → Node.data.mediaId
 - [x] B1 Mockup docs/design/kanban (index.html, shots/, build/shoot.cjs lint OK) → gửi Owner Tele msg 1250 tag dlib-kanban-v1 (02/12). Quyết định đọc ở Team-ý-tưởng-2/research/design_decisions.jsonl. CHỜ duyệt.
 - [x] B1b Owner góp ý v1 (15:49): xem hết ảnh SP, từ chối từng ảnh + lý do → AI phân tích + tạo lại ảnh đó. Mockup v2 gửi Tele msg 1260 tag dlib-kanban-v2. CHỜ duyệt.
-- [ ] B2 Backend: model KanbanBoard/List/Card/Comment, routes /api/kanban/*, đồng bộ trạng thái từ Request
+- [x] B1c Owner DUYỆT v2 (Tele 1260, 16:21 02/12). Bắt đầu code.
+- [x] B2 Backend: models Kanban*, services/kanban.py, routes/kanban.py, tests/test_kanban.py 6 pass
 - [ ] B3 MCP tools kanban_*
 - [ ] B4 Frontend KanbanPage
 - [ ] B5 Test + deploy nail-sg + QA public + gửi Owner
