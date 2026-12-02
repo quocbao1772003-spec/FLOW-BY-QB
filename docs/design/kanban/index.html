@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kanban · Flowboard (mockup v1)</title>
+<title>Kanban · Flowboard (mockup v2)</title>
 <!-- CSS lấy nguyên từ bản live https://flowboard.flowytb.app (assets/index-*.css): token, sidebar, page, accounts-btn, page__cta, tpl-dialog, dl-pill -->
 <link rel="stylesheet" href="flowboard-live.css">
 <style>
@@ -56,6 +56,48 @@ svg.s{width:12px;height:12px}
 .kb-dot--run{background:var(--accent-0);box-shadow:0 0 0 3px rgba(242,85,143,.18)}
 .kb-dot--ok{background:#60dbb0}.kb-dot--err{background:#f66950}.kb-dot--wait{background:#edbd44}
 .kb-gen--err{border-color:rgba(246,105,80,.35)}
+.kb-ph{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kb-ph__it{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--border-alpha-1);background:#f7f2f3;cursor:zoom-in}
+.kb-ph__it img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.kb-ph__tag{position:absolute;left:6px;top:6px;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:rgba(16,16,16,.78);color:var(--fg-1)}
+.kb-ph__tag--ok{color:#60dbb0}.kb-ph__tag--bad{color:#f66950}.kb-ph__tag--run{color:var(--accent-0)}
+.kb-ph__type{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 6px;font-size:11px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.kb-ph__acts{position:absolute;right:6px;bottom:6px;z-index:1;display:flex;gap:4px}
+.kb-ph__acts button{width:26px;height:26px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;background:rgba(16,16,16,.78);color:var(--fg-1);border:none}
+.kb-ph__it--bad{border-color:rgba(246,105,80,.6)}
+.kb-ph__it--run img{opacity:.45}
+.kb-ph__it--run .kb-bar{position:absolute;left:8px;right:8px;bottom:26px}
+.kb-rej{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--surface-1);border:1px solid rgba(246,105,80,.3)}
+.kb-rej__h{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg-1);font-weight:600}
+.kb-rej__h small{margin-left:auto;font-weight:400;color:var(--fg-4)}
+.kb-rej__r{font-size:12.5px;color:var(--fg-2)}
+.kb-rej__ai{font-size:12px;color:var(--fg-3);line-height:1.5;padding-left:10px;border-left:2px solid var(--accent-0)}
+.kb-lb{position:fixed;inset:0;z-index:250;display:grid;grid-template-columns:minmax(0,1fr) 360px;background:rgba(6,6,8,.94)}
+.kb-lb__stage{position:relative;display:flex;align-items:center;justify-content:center;padding:40px 70px 120px;min-height:0}
+.kb-lb__stage>img{max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.kb-lb__nav{position:absolute;top:50%;width:40px;height:40px;margin-top:-60px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);color:var(--fg-1);border:none}
+.kb-lb__strip{position:absolute;left:0;right:0;bottom:20px;display:flex;justify-content:center;gap:8px}
+.kb-lb__strip img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid transparent;opacity:.6;background:#f7f2f3}
+.kb-lb__strip img.on{border-color:var(--accent-0);opacity:1}
+.kb-lb__strip img.bad{border-color:#f66950;opacity:1}
+.kb-lb__side{display:flex;flex-direction:column;gap:14px;padding:22px;background:var(--surface-modal);border-left:1px solid var(--border-alpha-1);overflow-y:auto}
+.kb-lb__side h3{margin:0;font-size:15px;color:var(--fg-0)}
+.kb-chips{display:flex;flex-wrap:wrap;gap:6px}
+.kb-chip{height:26px;padding:0 10px;border-radius:999px;font-size:12px;border:1px solid var(--border-alpha-1);background:var(--surface-2);color:var(--fg-2)}
+.kb-chip--on{border-color:#f66950;color:#f66950;background:rgba(246,105,80,.1)}
+.kb-ta{width:100%;box-sizing:border-box;min-height:84px;padding:10px 12px;border-radius:9px;border:1px solid var(--border-alpha-1);background:var(--surface-1);color:var(--fg-1);font:inherit;font-size:12.5px;line-height:1.5;resize:vertical}
+.kb-btnrow{display:flex;gap:8px}
+.kb-btnrow>*{flex:1;justify-content:center}
+@media (max-width:760px){
+  .kb-ph{grid-template-columns:repeat(2,1fr)}
+  .kb-lb{display:block;overflow-y:auto}
+  .kb-lb__stage{padding:16px 16px 84px}
+  .kb-lb__stage>img{max-height:50vh}
+  .kb-lb__nav{display:none}
+  .kb-lb__strip{bottom:12px;overflow-x:auto;justify-content:flex-start;padding:0 16px}
+  .kb-lb__strip img{width:52px;height:52px;flex:none}
+  .kb-lb__side{border-left:none;border-top:1px solid var(--border-alpha-1);padding:16px}
+}
 /* Mobile tabs cột */
 .kb-tabs .footer-tab{flex:none;max-width:none}
 .kb-tabs{display:none;gap:4px;overflow-x:auto;margin:0 -16px 12px;padding:0 16px}
@@ -68,7 +110,7 @@ svg.s{width:12px;height:12px}
 .kb-detail__grid{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:22px;padding:18px 22px 22px;overflow-y:auto}
 .kb-sec{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
 .kb-sec__t{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--fg-2);text-transform:none}
-.kb-sec__t .kb-sec__r{margin-left:auto;font-weight:400;color:var(--fg-4)}
+.kb-sec__t .kb-sec__r{margin-left:auto;text-align:right;font-weight:400;color:var(--fg-4)}
 .kb-desc{font-size:13px;color:var(--fg-2);line-height:1.55;padding:10px 12px;border-radius:10px;background:var(--surface-1);border:1px solid var(--border-alpha-0)}
 .kb-check{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--fg-1);padding:3px 0}
 .kb-box{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--border-alpha-2);display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -98,7 +140,7 @@ svg.s{width:12px;height:12px}
 .kb-flow__rule{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--fg-2)}
 .kb-flow .accounts-btn{height:30px;justify-content:center}
 .kb-api{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--fg-3);background:var(--surface-1);border:1px solid var(--border-alpha-0);border-radius:9px;padding:8px 10px;line-height:1.5;white-space:pre-wrap;word-break:break-all}
-.kb-demo{position:fixed;right:14px;bottom:14px;z-index:300;display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--surface-modal);border:1px solid var(--border-alpha-1)}
+.kb-demo{position:fixed;right:14px;bottom:14px;z-index:150;display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--surface-modal);border:1px solid var(--border-alpha-1)}
 
 @media (max-width:760px){
   .app-sidebar{display:none}
@@ -113,7 +155,6 @@ svg.s{width:12px;height:12px}
   .tpl-dialog__backdrop{padding:0;align-items:flex-end}
   .tpl-dialog.kb-detail{max-height:94vh;border-radius:20px 20px 0 0}
   .kb-detail__grid{grid-template-columns:1fr;padding:14px 16px 20px}
-  .kb-side{order:-1}
   .kb-gallery{grid-template-columns:repeat(3,1fr)}
   .kb-demo{display:none}
 }
@@ -189,6 +230,7 @@ svg.s{width:12px;height:12px}
   <button class="footer-tab" data-v="board">Bảng</button>
   <button class="footer-tab" data-v="drag">Kéo thả</button>
   <button class="footer-tab" data-v="detail">Chi tiết thẻ</button>
+  <button class="footer-tab" data-v="reject">Từ chối ảnh</button>
 </div>
 
 <div id="detail"></div>
@@ -231,41 +273,61 @@ function render(mode){
   return `<div class="kb-col${mode==='drag'&&i===2?' kb-col--drop':''}"><div class="kb-col__head"><span class="kb-col__name">${col.n}</span><span class="kb-col__count">${col.cards.length}</span>${col.auto?`<span class="kb-col__auto" title="Thẻ có luồng tạo ảnh tự chuyển vào cột này khi: ${col.auto}"><svg class="i s"><use href="#i-zap"/></svg>${col.auto}</span>`:''}</div><div class="kb-col__body">${cards}</div><div class="kb-col__add"><svg class="i s"><use href="#i-plus"/></svg>Thêm thẻ</div></div>`;
  }).join('')+`<div class="kb-col kb-col--new"><div class="kb-col__add" style="margin:10px 8px"><svg class="i s"><use href="#i-plus"/></svg>Thêm cột</div></div>`;
 }
+const PH=[['Nền trắng','ok'],['Hộp','ok'],['Hộp · Tết','bad'],['Tay · Tết 1','ok'],['Tay · Tết 2','run'],['Tay · Tết 3','wait'],['Tay mẫu 1','ok'],['Tay mẫu 2','wait']];
+const TG={ok:['Đạt','kb-ph__tag--ok','#i-check'],bad:['Từ chối','kb-ph__tag--bad','#i-x'],run:['Đang tạo lại','kb-ph__tag--run','#i-zap'],wait:['Chờ duyệt','','#i-cal']};
+function photos(){return PH.map(([t,st],i)=>`<div class="kb-ph__it${st==='bad'?' kb-ph__it--bad':''}${st==='run'?' kb-ph__it--run':''}" onclick="openLB(${i})"><img src="img/p${i}.jpg" alt=""><span class="kb-ph__tag ${TG[st][1]}"><svg class="i s"><use href="${TG[st][2]}"/></svg>${TG[st][0]}</span>${st==='wait'?`<span class="kb-ph__acts"><button title="Duyệt ảnh này"><svg class="i s" style="color:#60dbb0"><use href="#i-check"/></svg></button><button title="Từ chối, yêu cầu làm lại"><svg class="i s" style="color:#f66950"><use href="#i-x"/></svg></button></span>`:''}${st==='run'?'<div class="kb-bar"><i style="width:40%"></i></div>':''}<span class="kb-ph__type">${i+1}/8 · ${t}</span></div>`).join('')}
 function openDetail(){
  document.getElementById('detail').innerHTML=`<div class="tpl-dialog__backdrop" onmousedown="if(event.target===this)this.remove()"><div class="tpl-dialog kb-detail">
- <div class="kb-detail__head"><div><h2 class="tpl-dialog__title">Jade Fan</h2><div class="kb-detail__sub">QB_LNY27_14 · cột <b style="color:var(--fg-2)">Đang tạo ảnh</b> · tạo bởi Phòng Ý tưởng (agent) 01/12</div></div><button class="kb-x" onclick="this.closest('.tpl-dialog__backdrop').remove()"><svg class="i"><use href="#i-x"/></svg></button></div>
+ <div class="kb-detail__head"><div><h2 class="tpl-dialog__title">Golden Ingot · bộ ảnh sản phẩm</h2><div class="kb-detail__sub">QB_LNY27_11 · cột <b style="color:var(--fg-2)">Ảnh sản phẩm</b> · tạo bởi Phòng Ý tưởng (agent) 01/12</div></div><button class="kb-x" onclick="this.closest('.tpl-dialog__backdrop').remove()"><svg class="i"><use href="#i-x"/></svg></button></div>
  <div class="kb-detail__grid"><div>
-  <div class="kb-sec"><div class="kb-sec__t">Mô tả</div><div class="kb-desc">Base Ersa <b>Amethyst Glow</b>. Quạt ngọc bích trên móng hero, nền milky nude, cat-eye phủ đều. Bản hiện tại R04d — chờ Owner duyệt (Tele 1237–1238).</div></div>
-  <div class="kb-sec"><div class="kb-sec__t">Ảnh <span class="kb-sec__r">Mới nhất lấy từ node #a3f9 · 4 ảnh</span></div>
-   <div class="kb-gallery"><img class="kb-new" src="img/06.jpg"><img src="img/07.jpg"><img src="img/04.jpg"><div class="kb-up"><svg class="i"><use href="#i-upload"/></svg>Thêm ảnh</div></div></div>
-  <div class="kb-sec"><div class="kb-sec__t">Checklist <span class="kb-sec__r">2/4</span></div>
-   <div class="kb-bar"><i style="width:50%"></i></div>
-   <div class="kb-check kb-check--done"><span class="kb-box kb-box--on"><svg class="i s" style="color:#fff"><use href="#i-check"/></svg></span><span>Chọn base Ersa</span></div>
-   <div class="kb-check kb-check--done"><span class="kb-box kb-box--on"><svg class="i s" style="color:#fff"><use href="#i-check"/></svg></span><span>Ảnh nền trắng (edit_image)</span></div>
-   <div class="kb-check"><span class="kb-box"></span><span>QA cat-eye ≤ 200 (cateye_qa.py)</span></div>
-   <div class="kb-check"><span class="kb-box"></span><span>Owner duyệt trên Tele</span></div></div>
+  <div class="kb-sec"><div class="kb-sec__t">Ảnh sản phẩm <span class="kb-sec__r">8 ảnh · 3 đạt · 1 từ chối · 1 đang tạo lại · 2 chờ duyệt</span></div>
+   <div class="kb-ph">${photos()}</div></div>
+  <div class="kb-sec"><div class="kb-sec__t">Yêu cầu làm lại</div>
+   <div class="kb-rej"><div class="kb-rej__h"><svg class="i s" style="color:#f66950"><use href="#i-x"/></svg>Ảnh 3 · Hộp · Tết<small>Quốc Bảo · 15:40</small></div>
+    <div class="kb-rej__r">“Móng trong hộp to quá, tràn viền khay.”</div>
+    <div class="kb-rej__ai"><b style="color:var(--fg-1)">AI phân tích:</b> móng bị phóng ~118% so với ô khay, hở móng–viền chỉ 9% (chuẩn ~24%). Tạo lại: giữ mockup hộp gốc, chỉ đổi móng theo ảnh nền trắng, thêm yêu cầu mỗi móng nằm gọn trong ô khay.</div>
+    <div class="kb-gen__row" style="color:var(--fg-3)"><span class="kb-dot kb-dot--wait"></span>Chờ tạo lại · xếp sau ảnh 5</div></div>
+   <div class="kb-rej" style="border-color:var(--accent-tint)"><div class="kb-rej__h"><svg class="i s" style="color:var(--accent-0)"><use href="#i-zap"/></svg>Ảnh 5 · Tay · Tết 2<small>Quốc Bảo · 15:31</small></div>
+    <div class="kb-rej__r">“Ngón cái bị ngược design.”</div>
+    <div class="kb-rej__ai"><b style="color:var(--fg-1)">AI phân tích:</b> motif thỏi vàng ngón cái nằm ở gốc móng, ảnh nền trắng ở đầu nhọn. Tạo lại với câu riêng cho ngón cái.</div>
+    <div class="kb-gen__row"><span class="kb-dot kb-dot--run"></span><b>Đang tạo lại</b><span class="kb-gen__pct">40% · lần 2</span></div></div></div>
   <div class="kb-sec"><div class="kb-sec__t">Bình luận</div>
-   <div class="kb-cmt">${av('QB')}<div class="kb-cmt__b"><div class="kb-cmt__n">Quốc Bảo<small>10:12</small></div><div class="kb-cmt__t">Quạt to hơn chút, phủ gần kín móng hero.</div></div></div>
-   <div class="kb-cmt kb-cmt--bot">${av('BOT')}<div class="kb-cmt__b"><div class="kb-cmt__n">Phòng Ý tưởng (agent)<small>10:40</small></div><div class="kb-cmt__t">Đã chạy lại edit_image R04d, cat-eye band 168 → PASS.</div></div></div>
+   <div class="kb-cmt kb-cmt--bot">${av('BOT')}<div class="kb-cmt__b"><div class="kb-cmt__n">Phòng Ý tưởng (agent)<small>15:33</small></div><div class="kb-cmt__t">Đã nhận từ chối ảnh 5, đang tạo lại (edit_image, Nano Banana Pro).</div></div></div>
    <input class="kb-input" placeholder="Viết bình luận…"></div>
  </div>
  <div class="kb-side">
   <div class="kb-flow"><div class="kb-flow__t"><svg class="i s" style="color:var(--accent-0)"><use href="#i-zap"/></svg>Luồng tạo ảnh</div>
-   <div class="kb-flow__l">Flow <b style="color:var(--fg-1)">LNY27 Ersa</b> · node <b style="color:var(--fg-1)">#a3f9</b> (edit_image)</div>
-   <div class="kb-gen"><div class="kb-gen__row"><span class="kb-dot kb-dot--run"></span><b>Đang tạo 2/4 ảnh</b><span class="kb-gen__pct">55%</span></div><div class="kb-bar"><i style="width:55%"></i></div><div class="kb-gen__row" style="color:var(--fg-4)">Request #8812 · bắt đầu 14:21 · tài khoản 2</div></div>
-   <div class="kb-flow__rule"><svg class="i s"><use href="#i-zap"/></svg>Đang chạy → Đang tạo ảnh</div>
-   <div class="kb-flow__rule"><svg class="i s"><use href="#i-zap"/></svg>Tạo xong → Chờ duyệt</div>
-   <div class="kb-flow__rule" style="color:#f66950"><svg class="i s"><use href="#i-zap"/></svg>Lỗi → giữ cột, gắn nhãn lỗi</div>
-   <button class="accounts-btn"><svg class="i s" style="margin-right:6px"><use href="#i-link"/></svg>Mở node trên canvas</button></div>
-  <div class="kb-field"><span class="kb-field__l">Người phụ trách</span><div class="kb-field__v">${av('YT')}Ý tưởng · ${av('QB')}Quốc Bảo</div></div>
-  <div class="kb-field"><span class="kb-field__l">Hạn</span><div class="kb-field__v" style="color:#edbd44"><svg class="i s"><use href="#i-cal"/></svg>02/12/2026 · còn 6 giờ</div></div>
-  <div class="kb-field"><span class="kb-field__l">Nhãn</span><div class="kb-field__v" style="padding:6px 8px">${['tet','jade','cat'].map(lab).join('')}<svg class="i s" style="color:var(--fg-4)"><use href="#i-plus"/></svg></div></div>
-  <div class="kb-field"><span class="kb-field__l">API / MCP cho agent</span><div class="kb-api">PATCH /api/kanban/cards/QB_LNY27_14
-MCP: kanban_update_card</div></div>
+   <div class="kb-flow__l">Flow <b style="color:var(--fg-1)">LNY27 ảnh SP</b> · 8 node (1 node / ảnh)</div>
+   <div class="kb-gen"><div class="kb-gen__row"><span class="kb-dot kb-dot--run"></span><b>Đã đạt 3/8 ảnh</b><span class="kb-gen__pct">38%</span></div><div class="kb-bar"><i style="width:38%"></i></div><div class="kb-gen__row" style="color:var(--fg-4)">Request #8840 đang chạy · tài khoản 2</div></div>
+   <div class="kb-flow__rule"><svg class="i s"><use href="#i-zap"/></svg>Đủ 8/8 ảnh đạt → Hoàn thành</div>
+   <div class="kb-flow__rule" style="color:#f66950"><svg class="i s"><use href="#i-zap"/></svg>Từ chối ảnh → AI phân tích + tạo lại</div>
+   <button class="accounts-btn"><svg class="i s" style="margin-right:6px"><use href="#i-link"/></svg>Mở Flow trên canvas</button></div>
+  <div class="kb-field"><span class="kb-field__l">Người phụ trách</span><div class="kb-field__v">${av('NA')}Quản lý SP · ${av('QB')}Quốc Bảo</div></div>
+  <div class="kb-field"><span class="kb-field__l">Hạn</span><div class="kb-field__v"><svg class="i s"><use href="#i-cal"/></svg>04/12/2026</div></div>
+  <div class="kb-field"><span class="kb-field__l">Nhãn</span><div class="kb-field__v" style="padding:6px 8px">${['sp','tet','gold'].map(lab).join('')}<svg class="i s" style="color:var(--fg-4)"><use href="#i-plus"/></svg></div></div>
+  <div class="kb-field"><span class="kb-field__l">Checklist</span><div class="kb-field__v"><svg class="i s"><use href="#i-check"/></svg>1/3 · Đủ 8 ảnh · Alt text · Up Shopify</div></div>
  </div></div></div></div>`;
 }
+function openLB(i){
+ const old=document.getElementById('lb'); if(old) old.remove();
+ const el=document.createElement('div');el.className='kb-lb';el.id='lb';
+ el.innerHTML=`<div class="kb-lb__stage"><img src="img/p${i}.jpg" alt=""><button class="kb-lb__nav" style="left:16px"><svg class="i" style="transform:rotate(90deg)"><use href="#i-chev"/></svg></button><button class="kb-lb__nav" style="right:16px"><svg class="i" style="transform:rotate(-90deg)"><use href="#i-chev"/></svg></button>
+  <div class="kb-lb__strip">${PH.map((p,j)=>`<img src="img/p${j}.jpg" class="${j===i?'on':''}${p[1]==='bad'&&j!==i?' bad':''}" onclick="openLB(${j})">`).join('')}</div></div>
+  <div class="kb-lb__side"><div style="display:flex;align-items:center;gap:8px"><h3>Ảnh ${i+1}/8 · ${PH[i][0]}</h3><button class="kb-x" onclick="document.getElementById('lb').remove()"><svg class="i"><use href="#i-x"/></svg></button></div>
+   <div class="kb-detail__sub" style="margin:0">QB_LNY27_11 · node #b7c2 · edit_image · Nano Banana Pro · tạo 14:58</div>
+   <div class="kb-sec__t">Từ chối và yêu cầu làm lại</div>
+   <div class="kb-chips">${['Sai design móng','Ngược ngón cái','Móng tràn khay','Da / tay giả','Màu lệch','Dấu ✦ / chữ lạ','Bóng đổ'].map((c,j)=>`<button class="kb-chip${j===2?' kb-chip--on':''}">${c}</button>`).join('')}</div>
+   <textarea class="kb-ta">Móng trong hộp to quá, tràn viền khay.</textarea>
+   <div class="kb-rej" style="border-color:var(--accent-tint)"><div class="kb-rej__h"><svg class="i s" style="color:var(--accent-0)"><use href="#i-bot"/></svg>AI phân tích lý do<small>sau khi gửi</small></div>
+    <div class="kb-rej__ai">So ảnh này với ảnh nền trắng đã duyệt + lý do của anh → tìm nguyên nhân → viết prompt sửa → tạo lại đúng 1 ảnh này, các ảnh khác giữ nguyên. Kết quả hiện ngay trên thẻ để anh duyệt lại.</div></div>
+   <div class="kb-btnrow"><button class="accounts-btn">Duyệt ảnh này</button><button class="accounts-btn" style="color:#fff;background:#f66950;border-color:#f66950;gap:6px"><svg class="i s"><use href="#i-x"/></svg>Từ chối · tạo lại</button></div>
+   <div class="kb-sec__t" style="margin-top:6px">Lịch sử ảnh này</div>
+   <div class="kb-gen__row" style="color:var(--fg-3)"><span class="kb-dot kb-dot--ok"></span>Lần 1 · 14:58 · tạo từ mockup hộp</div>
+  </div>`;
+ document.body.appendChild(el);
+}
 const v=new URLSearchParams(location.search).get('v')||'board';
-render(v==='drag'?'drag':'board'); if(v==='detail') openDetail();
+render(v==='drag'?'drag':'board'); if(v==='detail'||v==='reject') openDetail(); if(v==='reject') openLB(2);
 document.querySelectorAll('.kb-demo button').forEach(b=>{b.classList.toggle('footer-tab--active',b.dataset.v===v);b.onclick=()=>location.search='?v='+b.dataset.v});
 </script>
 </body>
