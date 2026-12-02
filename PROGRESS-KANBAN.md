@@ -7,3 +7,10 @@ Worktree: E:/fb-kanban, nhánh feat/kanban (từ origin/main 3b7f28c)
 - [ ] B3 MCP tools kanban_*
 - [ ] B4 Frontend KanbanPage
 - [ ] B5 Test + deploy nail-sg + QA public + gửi Owner
+
+## Kế hoạch kỹ thuật (đã đọc code)
+- Model mới (create_all tự tạo): KanbanBoard(id,name,owner_user_id,created_at), KanbanList(id,board_id,name,pos,auto_status nullable: running|done|failed), KanbanCard(id,board_id,list_id,pos,code unique/board,title,description,labels JSON,assignees JSON,due,checklist JSON,images JSON(media ids),node_id nullable,request_id nullable,created_by,updated_at), KanbanComment(id,card_id,author,text,created_at).
+- Quyền: board kanban theo owner_user_id, copy logic services/access.can_open (admin thấy hết).
+- Tiến độ thật: card.node_id → Request mới nhất của node (status queued/running/done/failed + params variants), node.data.mediaId(s) → ảnh mới nhất. Auto-move: khi GET/sync, map status→list có auto_status; chỉ di chuyển khi status đổi (lưu card.last_sync_status) để không giật lại khi người kéo tay.
+- Routes /api/kanban/boards, /boards/{id}, /lists, /cards (+ by code), /cards/{id}/move, /comments. MCP: kanban_list_boards, kanban_get_board, kanban_create_card (upsert theo code), kanban_update_card, kanban_move_card, kanban_comment — trong flowboard_mcp/server.py dùng fb.request.
+- FE: AppView 'kanban', components/kanban/{KanbanPage.tsx,kanban.css,api.ts}, kéo thả HTML5 DnD native (không thêm lib), poll 5s.
