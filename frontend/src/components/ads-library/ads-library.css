@@ -15,6 +15,8 @@
 
 .al-lbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .al-lbb { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: var(--radius-base); border: 1px solid var(--border-alpha-1); font-size: 12.5px; color: var(--fg-2); min-width: 0; white-space: nowrap; overflow: hidden; }
+.al-lbs .al-lbb { font-size: 12px; padding: 0 8px; gap: 6px; }
+.al-lbb > span:not(.al-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .al-lbb b { margin-left: auto; font-weight: 500; color: var(--fg-4); font-variant-numeric: tabular-nums; }
 .al-lbb.on { border-color: rgba(242, 85, 143, 0.55); background: var(--accent-tint); color: var(--fg-0); }
 
@@ -105,6 +107,7 @@
   .al-f-done { display: inline-flex; width: 100%; justify-content: center; margin-top: 12px; }
 }
 @media (max-width: 1023px) {
+  .al-kpis6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .al-ac { grid-template-columns: 1fr; }
   .al-ac__img { max-width: 220px; }
 }
@@ -116,6 +119,11 @@
   .al-kpis6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .al-ins { padding: 12px 16px 24px; }
   .al-fac { grid-template-columns: 96px 1fr 30px; }
+  .al-rk { grid-template-columns: 22px minmax(0, 1fr) 42px; }
+  .al-rk .al-bar { display: none; }
   .al-segl { grid-template-columns: 1fr; }
   .al-page .dl-top__sub { display: none; }
+  .al-page .dl-top__text { display: none; }
+  .al-page .dl-top { flex-direction: row; justify-content: space-between; }
+  .al-vt button { padding: 5px 10px; }
 }

@@ -37,6 +37,7 @@ function writeHash(s: St, push: boolean) {
   else window.history.replaceState(null, "", url);
 }
 
+const SHORT: Record<string, string> = { nodata: "Thiếu data", not_enough: "Thiếu data", win_retarget: "Win KH cũ", win_conditional: "Win đ.kiện" };
 const lab = (l: string | null | undefined) => (l ? LABEL_VI[l] || l : "—");
 const tone = (l: string | null | undefined) => (l ? LABEL_TONE[l] || "mute" : "mute");
 
@@ -211,7 +212,7 @@ export function AdsLibraryPage() {
                   {facets?.label.map((x) => (
                     <button key={x.key} type="button" className={`al-lbb${st.label === x.key ? " on" : ""}`} onClick={() => toggle("label", x.key)}>
                       <span className={`al-dot al-d-${tone(x.key)}`} />
-                      {lab(x.key)}
+                      <span>{SHORT[x.key] || lab(x.key)}</span>
                       <b>{x.n}</b>
                     </button>
                   ))}
@@ -433,7 +434,7 @@ function ConceptColumn({ d, concepts, onOpen, onConcept }: { d: AlDetail | null;
                   .map(([k, v]) => (
                     <div key={k}>
                       <span>{cond(k)}</span>
-                      <b>{Object.entries(v as Record<string, string>).map(([a, b]) => `${cond(a)}: ${b}`).join(" · ")}</b>
+                      <b>{Object.entries(v as Record<string, string>).map(([a, b]) => `${k === "mua_creative" ? season(a) : cond(a)}: ${b}`).join(" · ")}</b>
                     </div>
                   ))}
               {cc.top_loss_codes && cc.top_loss_codes.length > 0 && (

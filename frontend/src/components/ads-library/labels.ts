@@ -22,7 +22,7 @@ export const REASON_VI: Record<string, string> = {
   LECH_MUA: "Lệch mùa",
   SP_YEU: "SP/giá yếu",
   TRANG_DICH: "Trang đích sai",
-  CAU_TRUC_CAMP: "Ad set quá đông",
+  CAU_TRUC_CAMP: "ASC đông (>25 ad)",
   MOI_CREATIVE: "Creative mỏi",
   UU_DAI_SAI: "Ưu đãi lệch",
   ANH_KHONG_HUT: "Ảnh không hút",
@@ -34,6 +34,8 @@ export const REASON_VI: Record<string, string> = {
   W_TEP_AM: "Nhờ khách cũ",
   W_ANH_HUT: "Ảnh hút",
   W_CPM_RE: "CPM rẻ",
+  GIO_KHONG_MUA: "Có giỏ không mua",
+  BAN_SI: "Ad sỉ trong camp lẻ",
 };
 export const reason = (c: string) => REASON_VI[c] || c;
 
@@ -49,6 +51,8 @@ export const BM_VI: Record<string, string> = { ABO: "ABO", CBO: "CBO", ASC: "ASC
 export const SEG_VI: Record<string, string> = { prospecting: "Khách mới", engaged: "Đã tương tác", existing: "Khách cũ" };
 export const COND_VI: Record<string, string> = {
   thoi_diem: "Thời điểm", trang_dich: "Trang đích", cau_truc: "Cấu trúc camp", mua_creative: "Mùa creative",
+  mua_rong: "Mùa rộng", evergreen: "Quanh năm", khong_gan_mua: "Chưa gắn mùa", qua_som: "Quá sớm", sau_le: "Sau lễ", keo_qua_le: "Kéo quá lễ",
+  trang_chu: "Trang chủ", trang_sp: "Trang SP", khac: "Khác", ABO: "ABO", CBO: "CBO", ASC: "ASC",
   dung_mua: "Đúng mùa", lech: "Lệch mùa", khong_mua: "Không theo mùa", collection: "Collection", pdp: "Trang SP", dpa: "Catalog",
 };
 export const cond = (c: string) => COND_VI[c] || c;
