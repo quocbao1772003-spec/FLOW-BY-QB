@@ -139,7 +139,7 @@
   .kb-search,.kb-avatars,.kb-head .accounts-btn{display:none}
   .kb-tabs{display:flex}
   .kb-board{scroll-snap-type:x mandatory;gap:10px;margin:0 -16px;padding:0 16px 16px}
-  .kb-col{width:calc(100vw - 48px);scroll-snap-align:start}
+  .kb-col{width:100%;flex:0 0 100%;scroll-snap-align:start}
   .tpl-dialog__backdrop{padding:0;align-items:flex-end}
   .tpl-dialog.kb-detail{max-height:94vh;border-radius:20px 20px 0 0}
   .kb-detail__grid{grid-template-columns:1fr;padding:14px 16px 20px}

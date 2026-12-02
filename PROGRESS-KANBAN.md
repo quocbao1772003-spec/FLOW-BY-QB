@@ -7,7 +7,7 @@ Worktree: E:/fb-kanban, nhánh feat/kanban (từ origin/main 3b7f28c)
 - [x] B1c Owner DUYỆT v2 (Tele 1260, 16:21 02/12). Bắt đầu code.
 - [x] B2 Backend: models Kanban*, services/kanban.py, routes/kanban.py, tests/test_kanban.py 6 pass
 - [x] B3 MCP: kanban_list_boards/get_board/create_board/upsert_card/get_card/move_card/comment/add_photo/review_photo (test roundtrip pass)
-- [ ] B4 Frontend KanbanPage
+- [x] B4 Frontend KanbanPage (f1c8899 + fix cột mobile). test_kanban 8 pass, tsc không lỗi file kanban (lỗi cũ file khác, Dockerfile chỉ vite build).
 - [ ] B5 Test + deploy nail-sg + QA public + gửi Owner
 
 ## Kế hoạch kỹ thuật (đã đọc code)
