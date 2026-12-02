@@ -270,3 +270,10 @@
 .al-ib .al-tblw { max-width: 100%; }
 .al-st th:last-child, .al-st td:last-child, .al-rt th:last-child, .al-rt td:last-child { padding-right: 14px; }
 .al-st td, .al-st th { min-width: 44px; }
+
+/* 5 tab: dưới 1280px thanh tab xuống hàng riêng dưới tiêu đề, cuộn ngang, không đè tiêu đề */
+@media (max-width: 1279px) {
+  .al-page .dl-top { flex-wrap: wrap; }
+  .al-page .al-vt { order: 10; flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .al-page .al-vt::-webkit-scrollbar { display: none; }
+}

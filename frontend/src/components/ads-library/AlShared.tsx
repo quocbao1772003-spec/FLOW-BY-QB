@@ -8,8 +8,12 @@ export const r2 = (v: number | null | undefined) => (v == null || !isFinite(v) ?
 export const usd = (v: number | null | undefined) => (v == null || !isFinite(v) ? "—" : "$" + Math.round(v).toLocaleString("en-US"));
 
 export function Conf({ c, short }: { c: string | null | undefined; short?: boolean }) {
-  const t = c === "cao" ? "good" : c === "vừa" ? "warn" : "mute";
-  return <span className={`al-badge al-b-${t}`}>{c ? (short ? c : `Tin cậy ${c}`) : "—"}</span>;
+  // conf từ backend có thể kèm giải thích trong ngoặc ("thấp (từ ghi chú…)") → nhãn chỉ lấy từ đầu, phần giải thích vào tooltip
+  const raw = (c || "").trim();
+  const m = raw.match(/^(cao|vừa|thấp|không đủ)/i);
+  const k = m ? m[1].toLowerCase() : raw;
+  const t = k === "cao" ? "good" : k === "vừa" ? "warn" : "mute";
+  return <span className={`al-badge al-b-${t}`} title={raw || undefined}>{raw ? (short ? k : `Tin cậy ${k}`) : "—"}</span>;
 }
 
 /** ROAS điều chỉnh + khoảng tin cậy, vạch hoà vốn và thắng. */

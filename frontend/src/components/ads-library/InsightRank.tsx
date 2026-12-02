@@ -58,12 +58,19 @@ export function InsightRank() {
   if (err) return <div className="al-ib al-ib--12"><p className="page__empty">Không tải được xếp hạng yếu tố.</p></div>;
   if (!d) return <div className="al-ib al-ib--12"><p className="page__empty">Đang tải xếp hạng…</p></div>;
 
+  // 1 dòng / yếu tố: ưu tiên bản gộp 'any' (ảnh hoặc copy); nếu yếu tố chỉ có 1 nguồn thì lấy nguồn đó.
+  // Các bản theo từng nguồn hiện ở dòng phụ để không lặp tên trong bảng xếp hạng.
+  const byEl = new Map<string, AlElements["elements"]>();
+  d.elements.forEach((e) => byEl.set(e.element, [...(byEl.get(e.element) || []), e]));
+  const main = [...byEl.values()].map((g) => g.find((x) => x.where === "any") || [...g].sort((a, b) => b.n_tests_enough - a.n_tests_enough)[0]);
+  const srcNote = (el: string) => (byEl.get(el) || []).filter((x) => x.where !== "any" && x.rank != null)
+    .map((x) => `${WHERE_VI[x.where] || x.where} ${x.roas_shrunk != null ? x.roas_shrunk.toFixed(2) : "—"} (${x.n_tests_enough} test)`).join(" · ");
   const toRow = (e: AlElements["elements"][number]): RowIn => ({
-    name: e.name, sub: `Xuất hiện ở: ${WHERE_VI[e.where] || e.where}`, n_cr: e.n_creatives, n: e.n_tests_enough, win_rate: e.win_rate,
+    name: e.name, sub: srcNote(e.element) || `Xuất hiện ở: ${WHERE_VI[e.where] || e.where}`, n_cr: e.n_creatives, n: e.n_tests_enough, win_rate: e.win_rate,
     spend: e.spend, rs: e.roas_shrunk, lo: e.ci_low, hi: e.ci_high, lift: e.lift_vs_without, conf: e.conf, rank: e.rank,
   });
-  const ranked = d.elements.filter((e) => e.rank != null).sort((a, b) => (b.roas_shrunk || 0) - (a.roas_shrunk || 0));
-  const low = d.elements.filter((e) => e.rank == null).sort((a, b) => b.spend - a.spend);
+  const ranked = main.filter((e) => e.rank != null).sort((a, b) => (b.roas_shrunk || 0) - (a.roas_shrunk || 0));
+  const low = main.filter((e) => e.rank == null).sort((a, b) => b.spend - a.spend);
   const cRanked = d.concepts.filter((c) => c.rank != null).sort((a, b) => (b.roas_shrunk || 0) - (a.roas_shrunk || 0));
   const cLow = d.concepts.filter((c) => c.rank == null).sort((a, b) => b.spend - a.spend);
   const toC = (c: AlElements["concepts"][number]): RowIn => ({
