@@ -7,6 +7,7 @@ import { Lightbox } from "./Lightbox";
 import { InsightRank } from "./InsightRank";
 import { AudienceView } from "./AudienceView";
 import { StructureView } from "./StructureView";
+import { alApi2, type AlConceptRank } from "./api2";
 import "../design-library/design-library.css";
 import "./ads-library.css";
 
@@ -513,7 +514,6 @@ function CreativeCard({ d, meta, onFilter, onZoom, daily }: { d: AlDetail; meta:
 function ConceptColumn({ d, hasKey, concepts, onOpen, onConcept }: { d: AlDetail | null; hasKey: boolean; concepts: AlConcept[] | null; onOpen(k: string): void; onConcept(id: string): void }) {
   const c = d?.concept;
   const cc = d?.concept_conditions;
-  const mx = Math.max(...(concepts || []).map((x) => x.roas || 0), 1);
   return (
     <>
       {c ? (
@@ -578,17 +578,7 @@ function ConceptColumn({ d, hasKey, concepts, onOpen, onConcept }: { d: AlDetail
       )}
       {concepts && concepts.length > 0 && (
         <>
-          <div className="dl-sec-h al-mt"><h3>Xếp hạng concept</h3><span className="dl-muted">· ROAS gộp</span></div>
-          <div className="al-rank">
-            {[...concepts].sort((a, b) => (b.roas || 0) - (a.roas || 0)).map((x, i) => (
-              <button key={x.concept_id} type="button" className={`al-rk${x.concept_id === c?.concept_id ? " on" : ""}`} onClick={() => onConcept(x.concept_id)}>
-                <span className="al-rk__n">{i + 1}</span>
-                <span className="al-rk__t"><b>{x.name}</b><span><span className={`al-dot al-d-${tone(x.label)}`} /> {lab(x.label)} · {x.n_wins}/{x.n_tests_enough} win · {x.n_creatives} creative</span></span>
-                <span className="al-bar"><i style={{ width: `${((x.roas || 0) / mx) * 100}%` }} /></span>
-                <span className="al-rk__r">{roasFmt(x.roas)}</span>
-              </button>
-            ))}
-          </div>
+          <ConceptRankSide concepts={concepts} current={c?.concept_id} onConcept={onConcept} />
         </>
       )}
     </>
@@ -663,5 +653,38 @@ function InsightView({ meta, onCreative }: { meta: AlMeta | null; onCreative(k: 
         </div>
       </div>
     </div>
+  );
+}
+
+/** Cột phải: xếp hạng concept có độ tin cậy (ROAS điều chỉnh, ≥10 test đủ data) — không xếp theo ROAS thô để mẫu nhỏ (2/2) không đứng đầu. */
+function ConceptRankSide({ concepts, current, onConcept }: { concepts: AlConcept[]; current?: string | null; onConcept(id: string): void }) {
+  const [rk, setRk] = useState<AlConceptRank[] | null>(null);
+  useEffect(() => { alApi2.elements().then((d) => setRk(d.concepts)).catch(() => setRk([])); }, []);
+  const label = new Map(concepts.map((x) => [x.concept_id, x]));
+  const ranked = (rk || []).filter((x) => x.rank != null).sort((a, b) => (b.roas_shrunk || 0) - (a.roas_shrunk || 0));
+  const small = (rk || []).filter((x) => x.rank == null && x.n_tests_enough > 0).sort((a, b) => b.spend - a.spend);
+  const mx = Math.max(...ranked.map((x) => x.roas_shrunk || 0), 1);
+  const row = (x: AlConceptRank, i: number | null) => {
+    const c = label.get(x.concept_id);
+    return (
+      <button key={x.concept_id} type="button" className={`al-rk${x.concept_id === current ? " on" : ""}`} onClick={() => onConcept(x.concept_id)}>
+        <span className="al-rk__n">{i == null ? "–" : i + 1}</span>
+        <span className="al-rk__t"><b>{c?.name || x.concept_id}</b><span><span className={`al-dot al-d-${tone(c?.label)}`} /> {x.n_tests_enough} test · chi {money(x.spend)} · ROAS thô {roasFmt(x.roas)}</span></span>
+        <span className="al-bar"><i style={{ width: `${((x.roas_shrunk || 0) / mx) * 100}%` }} /></span>
+        <span className="al-rk__r">{roasFmt(x.roas_shrunk)}</span>
+      </button>
+    );
+  };
+  return (
+    <>
+      <div className="dl-sec-h al-mt"><h3>Xếp hạng concept</h3><span className="dl-muted">· ROAS điều chỉnh, ≥10 test</span></div>
+      {!rk ? <p className="page__empty">Đang tải…</p> : <div className="al-rank">{ranked.map((x, i) => row(x, i))}</div>}
+      {small.length > 0 && (
+        <details className="al-more-d">
+          <summary>Chưa đủ dữ liệu ({small.length}) — chưa xếp hạng</summary>
+          <div className="al-rank">{small.map((x) => row(x, null))}</div>
+        </details>
+      )}
+    </>
   );
 }

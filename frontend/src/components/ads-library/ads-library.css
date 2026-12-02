@@ -277,3 +277,5 @@
   .al-page .al-vt { order: 10; flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .al-page .al-vt::-webkit-scrollbar { display: none; }
 }
+.al-more-d { margin-top: 10px; font-size: 12px; color: var(--fg-3); }
+.al-more-d summary { cursor: pointer; padding: 6px 0; }
