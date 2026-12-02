@@ -4,6 +4,9 @@ import { alApi, alMedia, type AlCard, type AlDetail, type AlFacets, type AlInsig
 import { LABEL_VI, LABEL_TONE, BM_VI, KIND_VI, SEG_VI, money, roasFmt, reason, season, cond } from "./labels";
 import { LifeChart } from "./LifeChart";
 import { Lightbox } from "./Lightbox";
+import { InsightRank } from "./InsightRank";
+import { AudienceView } from "./AudienceView";
+import { StructureView } from "./StructureView";
 import "../design-library/design-library.css";
 import "./ads-library.css";
 
@@ -11,7 +14,7 @@ import "./ads-library.css";
 // Chỉ đọc /api/al/*. Trạng thái trên hash #al?... để chia sẻ link.
 
 interface St extends AlQuery {
-  view: "lib" | "ins" | "tpl";
+  view: "lib" | "ins" | "tpl" | "aud" | "cs";
   key: string | null;
 }
 
@@ -20,7 +23,7 @@ const FIELDS: (keyof AlQuery)[] = ["concept", "label", "clabel", "season", "kind
 function readHash(): St {
   const h = window.location.hash.startsWith("#al?") ? window.location.hash.slice(4) : "";
   const p = new URLSearchParams(h);
-  const s: St = { view: p.get("v") === "ins" ? "ins" : p.get("v") === "tpl" ? "tpl" : "lib", key: p.get("k") };
+  const s: St = { view: (["ins", "tpl", "aud", "cs"].includes(p.get("v") || "") ? p.get("v") : "lib") as St["view"], key: p.get("k") };
   for (const f of FIELDS) {
     const v = p.get(f);
     if (v) s[f] = v;
@@ -204,6 +207,8 @@ export function AdsLibraryPage() {
           <button type="button" className={st.view === "lib" ? "on" : ""} onClick={() => update({ view: "lib", key: null })}>Thư viện</button>
           <button type="button" className={st.view === "tpl" ? "on" : ""} onClick={() => update({ view: "tpl", key: null })}>Template win</button>
           <button type="button" className={st.view === "ins" ? "on" : ""} onClick={() => update({ view: "ins" })}>Insight</button>
+          <button type="button" className={st.view === "aud" ? "on" : ""} onClick={() => update({ view: "aud", key: null })}>Chân dung khách hàng</button>
+          <button type="button" className={st.view === "cs" ? "on" : ""} onClick={() => update({ view: "cs", key: null })}>Cấu trúc camp</button>
         </div>
       </header>
 
@@ -211,8 +216,12 @@ export function AdsLibraryPage() {
 
       {st.view === "tpl" ? (
         <TemplatesView meta={meta} onOpen={(k) => update({ view: "lib", key: k })} />
+      ) : st.view === "aud" ? (
+        <AudienceView />
+      ) : st.view === "cs" ? (
+        <StructureView />
       ) : st.view === "ins" ? (
-        <InsightView meta={meta} onConcept={(id) => update({ view: "lib", concept: id, key: null })} onCreative={(k) => { update({ view: "lib", key: k }); }} />
+        <InsightView meta={meta} onCreative={(k) => { update({ view: "lib", key: k }); }} />
       ) : (
         <>
           <div className="dl-mtabs">
@@ -586,7 +595,7 @@ function ConceptColumn({ d, hasKey, concepts, onOpen, onConcept }: { d: AlDetail
   );
 }
 
-function InsightView({ meta, onConcept, onCreative }: { meta: AlMeta | null; onConcept(id: string): void; onCreative(k: string): void }) {
+function InsightView({ meta, onCreative }: { meta: AlMeta | null; onCreative(k: string): void }) {
   const [ins, setIns] = useState<AlInsight | null>(null);
   const [seasons, setSeasons] = useState<AlSeason[] | null>(null);
   useEffect(() => {
@@ -594,8 +603,6 @@ function InsightView({ meta, onConcept, onCreative }: { meta: AlMeta | null; onC
     alApi.seasons().then((r) => setSeasons(r.items)).catch(() => setSeasons([]));
   }, []);
   if (!ins) return <div className="al-ins"><p className="page__empty">Đang tải…</p></div>;
-  const cs = [...ins.concepts].sort((a, b) => (b.roas || 0) - (a.roas || 0));
-  const mx = Math.max(...cs.map((x) => x.roas || 0), 1);
   const wins = ins.reasons.win, loss = ins.reasons.loss;
   const mxr = Math.max(...wins.map((x) => x.n), ...loss.map((x) => x.n), 1);
   const m = meta || ins.meta;
@@ -608,20 +615,7 @@ function InsightView({ meta, onConcept, onCreative }: { meta: AlMeta | null; onC
         <div className="dl-kpi"><span className="dl-kpi__l">Ngừng / cấm test lại</span><span className="dl-kpi__v al-rd">{ins.concepts.filter((c) => tone(c.label) === "bad").length}</span><span className="dl-kpi__s">hoà vốn ROAS {m.breakeven}</span></div>
       </div>
       <div className="al-ig">
-        <div className="al-ib al-ib--8">
-          <h4>Xếp hạng concept</h4>
-          <p className="al-s">ROAS gộp · số lần win / số lần test đủ data · bấm để xem creative</p>
-          <div className="al-rank">
-            {cs.map((x, i) => (
-              <button key={x.concept_id} type="button" className="al-rk" onClick={() => onConcept(x.concept_id)}>
-                <span className="al-rk__n">{i + 1}</span>
-                <span className="al-rk__t"><b>{x.name}</b><span>{lab(x.label)} · {x.n_wins}/{x.n_tests_enough} win · chi {money(x.spend)}</span></span>
-                <span className="al-bar"><i style={{ width: `${((x.roas || 0) / mx) * 100}%` }} /></span>
-                <span className="al-rk__r">{roasFmt(x.roas)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <InsightRank />
         <div className="al-ib al-ib--4">
           <h4>Lý do thắng / thua</h4>
           <p className="al-s">Số lần test gắn mã lý do</p>
@@ -663,17 +657,6 @@ function InsightView({ meta, onConcept, onCreative }: { meta: AlMeta | null; onC
             <tbody>
               {ins.labels.map((l) => (
                 <tr key={l.label}><td>{lab(l.label)}</td><td>{l.n}</td><td>{money(l.sp)}</td><td>{roasFmt(l.roas)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="al-ib al-ib--12">
-          <h4>Cấu trúc camp</h4>
-          <table className="al-tbl">
-            <thead><tr><th>Kiểu</th><th>Camp</th><th>Chi</th><th>ROAS</th></tr></thead>
-            <tbody>
-              {ins.budget_modes.map((b) => (
-                <tr key={b.bm}><td>{BM_VI[b.bm] || b.bm}</td><td>{b.n}</td><td>{money(b.sp)}</td><td>{roasFmt(b.roas)}</td></tr>
               ))}
             </tbody>
           </table>

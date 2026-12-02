@@ -5,7 +5,7 @@ const path = require('path'), fs = require('fs');
 const BASE = process.env.BASE || 'http://127.0.0.1:8203';
 const OUT = path.join(__dirname, process.env.OUTDIR || 'shots'); fs.mkdirSync(OUT, { recursive: true });
 const SIZES = [[1366, 768], [768, 1024], [390, 844]];
-const STEPS = { lib: '#al', con: '#al?label=win&status=live', det: '#al?k='+encodeURIComponent('i:88721b18fc52043625b152ffeb9128f8'), tpl: '#al?v=tpl', ins: '#al?v=ins' };
+const STEPS = { lib: '#al', con: '#al?label=win&status=live', det: '#al?k='+encodeURIComponent('i:88721b18fc52043625b152ffeb9128f8'), tpl: '#al?v=tpl', ins: '#al?v=ins', aud: '#al?v=aud', cs: '#al?v=cs' };
 const TOKEN = process.env.FB_TOKEN;
 async function setup(ctx) {
   if (!TOKEN) return;
@@ -31,6 +31,7 @@ async function setup(ctx) {
     await p.waitForTimeout(1200);
     const f = `${w}-${st}.png`;
     await p.screenshot({ path: path.join(OUT, f) });
+    if (['ins','aud','cs'].includes(st) && (w === 1366 || w === 390)) { const hh = await p.evaluate(() => { const e = document.querySelector('.al-ins'); return e ? e.scrollHeight : 0; }); if (hh) { await p.setViewportSize({ width: w, height: Math.min(hh + 140, 16000) }); await p.waitForTimeout(500); await p.screenshot({ path: path.join(OUT, `${w}-${st}-full.png`) }); await p.setViewportSize({ width: w, height: h }); } }
     const bad = await p.evaluate(() => {
       const r = [];
       const vis = (e) => { const s = e.getBoundingClientRect(); return s.width > 0 && s.height > 0 && s.bottom > 0 && s.top < innerHeight && s.right > 0 && s.left < innerWidth; };
