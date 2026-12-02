@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thư viện Ads · Flowboard (mockup v1)</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* Riêng Thư viện Ads — chỉ thêm, không đổi token Flowboard */
+.vt{display:flex;gap:4px;padding:3px;border-radius:999px;background:var(--surface-1);border:1px solid var(--border-alpha-1)}
+.vt button{font-size:12px;padding:5px 12px;border-radius:999px;color:var(--fg-3);white-space:nowrap}
+.vt button.on{background:var(--accent-0);color:#fff}
+.range{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--radius-base);border:1px solid var(--border-alpha-1);font-size:12px;color:var(--fg-2);white-space:nowrap}
+.lbs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.lbb{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:var(--radius-base);border:1px solid var(--border-alpha-1);font-size:12.5px;color:var(--fg-2)}
+.lbb b{margin-left:auto;font-weight:500;color:var(--fg-4);font-variant-numeric:tabular-nums}
+.lbb.on{border-color:var(--accent-line);background:var(--accent-tint);color:var(--fg-0)}
+.dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.d-win{background:var(--success)}.d-loss{background:var(--error)}.d-testing{background:var(--warn)}.d-nodata{background:var(--fg-4)}.d-ban{background:var(--error)}
+.seg2{display:flex;gap:4px;padding:3px;border-radius:var(--radius-base);background:var(--surface-1);border:1px solid var(--border-alpha-0)}
+.seg2 button{flex:1;height:28px;border-radius:var(--radius-md);font-size:12px;color:var(--fg-3);white-space:nowrap}
+.seg2 button.on{background:var(--surface-3);color:var(--fg-0)}
+.badge{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.b-win{background:rgba(96,219,176,.14);color:var(--success)}.b-loss,.b-ban{background:rgba(246,105,80,.14);color:var(--error)}
+.b-testing{background:rgba(237,189,68,.14);color:var(--warn)}.b-nodata{background:var(--surface-2);color:var(--fg-3)}
+.strip__it{flex:0 0 84px}.strip__img{width:84px;height:105px;position:relative}
+.strip__img .r{position:absolute;left:4px;bottom:4px;font-size:10.5px;font-weight:700;color:#fff;background:rgba(16,16,16,.8);padding:1px 6px;border-radius:999px}
+.strip__img .r.w{background:#1f7a5c}
+.ac{display:grid;grid-template-columns:minmax(0,180px) 1fr;gap:16px;padding:16px 18px 6px}
+.kpiw{padding:6px 18px 14px}
+.ac__img{aspect-ratio:4/5;align-self:start;border-radius:12px;overflow:hidden;background:var(--surface-0);border:1px solid var(--border-alpha-1);position:relative}
+.ac__img img{width:100%;height:100%;object-fit:cover;display:block}
+.ac__img .kind{position:absolute;top:8px;left:8px;font-size:11px;color:#fff;background:rgba(16,16,16,.78);padding:2px 8px;border-radius:999px}
+.ac__info{min-width:0;display:flex;flex-direction:column;gap:8px}
+.ac__name{margin:0;font-size:19px;font-weight:700;line-height:1.25}
+.ac__act{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.btn2{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--radius-base);border:1px solid var(--border-alpha-1);font-size:12px;color:var(--fg-1);white-space:nowrap}
+.btn2:hover{background:var(--border-alpha-0)}
+.kpis6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+@media (max-width:1600px){.kpis6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.kpi__v.g{color:var(--success)}.kpi__v.r{color:var(--error)}
+.segbar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:4px 0 8px}
+.segl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;color:var(--fg-3)}
+.segl b{display:block;font-size:14px;color:var(--fg-0);font-variant-numeric:tabular-nums}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.tbl th{font-size:11px;font-weight:500;color:var(--fg-4);text-align:right;padding:6px 8px;border-bottom:1px solid var(--border-alpha-1);white-space:nowrap}
+.tbl td{padding:7px 8px;border-bottom:1px solid var(--border-alpha-0);text-align:right;color:var(--fg-1);white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl td.nm{max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.tbl td.nm small{display:block;color:var(--fg-4);font-size:11px}
+.tblw{overflow-x:auto}
+.copy{background:var(--surface-0);border:1px solid var(--border-alpha-0);border-radius:12px;padding:12px 14px;font-size:12.5px;line-height:1.55;color:var(--fg-2)}
+.copy b{display:block;color:var(--fg-0);font-size:13px;margin-bottom:4px}
+.copy a{display:block;margin-top:6px;color:var(--fg-4);font-family:ui-monospace,monospace;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile__img{aspect-ratio:4/5}
+.tile__img .lb{position:absolute;top:8px;right:8px}
+.rank{display:flex;flex-direction:column;gap:2px}
+.rk{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(30px,70px) 42px;align-items:center;gap:8px;padding:8px 6px;border-radius:var(--radius-md);font-size:12.5px;text-align:left}
+.rk:hover{background:var(--border-alpha-0)}
+.rk.on{background:var(--surface-1)}
+.rk__n{color:var(--fg-4);font-variant-numeric:tabular-nums}
+.rk__t{min-width:0}.rk__t b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk__t span{font-size:11px;color:var(--fg-4);white-space:nowrap}
+.bar{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}.bar i{display:block;height:100%;background:var(--accent-0)}
+.rk__r{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.warnbox{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--radius-base);border:1px solid rgba(237,189,68,.4);background:rgba(237,189,68,.08);font-size:12.5px;color:var(--fg-2);line-height:1.5;margin:0 18px 12px}
+.warnbox svg{color:var(--warn);margin-top:2px}
+/* Insight */
+.ins{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 28px;display:none}
+.main[data-v="ins"] .ins{display:block}.main[data-v="ins"] .dl,.main[data-v="ins"] .mtabs,.main[data-v="ins"] .btn-filters{display:none}
+.ig{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.ib{grid-column:span 6;background:var(--surface-1);border:1px solid var(--border-alpha-1);border-radius:var(--radius-lg);padding:14px 16px;min-width:0;display:flex;flex-direction:column}
+.ib--4{grid-column:span 4}.ibs{grid-column:span 4;display:flex;flex-direction:column;gap:12px;min-width:0}.ibs .ib{flex:0 0 auto}.ib--8{grid-column:span 8}.ib--12{grid-column:span 12}
+.ib h4{margin:0 0 2px;font-size:13px;font-weight:600;color:var(--fg-1)}
+.ib .s{font-size:11.5px;color:var(--fg-4);margin:0 0 12px}
+.ik{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.ik .kpi{background:var(--surface-1);border-color:var(--border-alpha-1)}
+.fac{display:grid;grid-template-columns:130px 1fr 64px 58px;gap:10px;align-items:center;font-size:12.5px;padding:6px 0}
+.fac .bar{height:8px}.fac b{text-align:right;font-variant-numeric:tabular-nums}
+.conf{font-size:11px;text-align:right}
+.hm{display:grid;gap:3px;font-size:11.5px}
+.hm div{height:30px;display:flex;align-items:center;justify-content:center;border-radius:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hm .h{background:none;color:var(--fg-4);justify-content:flex-start;padding-left:2px;overflow:hidden;text-overflow:ellipsis}
+.hm .c{justify-content:center}
+.ban{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-alpha-0)}
+.ban img{width:44px;height:55px;object-fit:cover;border-radius:6px;background:var(--surface-0)}
+.ban div{min-width:0;flex:1}.ban b{display:block;font-size:12.5px}.ban span{font-size:11.5px;color:var(--fg-4)}
+.weights .badge{background:rgba(96,219,176,.14);border:0;padding:0 8px}.weights .badge.b-testing{background:rgba(237,189,68,.14)}.weights .badge.b-ban,.weights .badge.b-loss{background:rgba(246,105,80,.14)}.weights .badge .dot{padding:0;border:0;background:currentColor}
+.tl{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600}
+.demo-note{font-size:11px;color:var(--warn)}
+@media (max-width:1279px){
+  .ac{grid-template-columns:minmax(0,170px) 1fr}
+  .dl{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+  .col--3 .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ib,.ib--4,.ib--8,.ibs{grid-column:span 12}
+  .ik{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:1023px) and (min-width:768px){
+  .ac{grid-template-columns:1fr}.ac__img{max-width:220px}
+  .dl-top__sub{display:none}
+  .ib,.ib--4,.ib--8,.ibs{grid-column:span 12}
+  .ik{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:767px){
+  .dl[data-m="ad"] .col--3{display:none}.dl[data-m="con"] .col--2{display:none}
+  .ac{grid-template-columns:1fr;padding:12px 14px 4px}.ac__img{max-width:260px}
+  .kpis6{grid-template-columns:repeat(2,minmax(0,1fr))}.kpiw{padding:6px 14px 12px}
+  .ins{padding:12px 16px 24px}
+  .fac{grid-template-columns:96px 1fr 50px}.fac .conf{display:none}
+  .vt{order:4}.range{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="app-sidebar" aria-label="Main">
+    <div class="app-sidebar__brand">Flowboard</div>
+    <button class="app-sidebar__item"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span class="t">Flows</span></button>
+    <button class="app-sidebar__item"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg><span class="t">Image Gen</span></button>
+    <button class="app-sidebar__item"><svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="t">Flow Music</span></button>
+    <button class="app-sidebar__item"><svg class="i" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M8 21h8M12 17v4"/></svg><span class="t">Thư viện thiết kế</span></button>
+    <button class="app-sidebar__item app-sidebar__item--active"><svg class="i" viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="t">Thư viện Ads</span><span class="app-sidebar__new">MỚI</span></button>
+    <button class="app-sidebar__item"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="t">Library</span></button>
+    <button class="app-sidebar__item"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="t">Tài khoản</span></button>
+  </aside>
+  <div class="main" id="main" data-v="lib">
+    <header class="dl-top">
+      <button class="btn-filters" id="btnF"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M7 12h10M10 18h4"/></svg>Bộ lọc <b id="fCount">1</b></button>
+      <div class="dl-top__grow">
+        <div class="dl-top__title">Thư viện Ads</div>
+        <div class="dl-top__sub" id="cov"></div>
+      </div>
+      <div class="vt" role="tablist"><button data-v="lib" class="on">Thư viện</button><button data-v="ins">Insight</button></div>
+      <span class="range"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>90 ngày gần nhất</span>
+    </header>
+    <div class="mtabs"><button data-m="ad" class="on">Creative</button><button data-m="con">Cùng concept</button></div>
+    <div class="scrim" id="scrim"></div>
+    <div class="dl" id="dl" data-m="ad">
+      <section class="col col--f" id="colF" aria-label="Bộ lọc"></section>
+      <section class="col col--2" id="col2" aria-label="Creative"></section>
+      <section class="col col--3" id="col3" aria-label="Concept"></section>
+    </div>
+    <section class="ins" id="ins" aria-label="Insight"></section>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+const A = window.ADS, CR = A.cr, CON = A.con;
+const conOf = id => CON.find(c => c.id === id);
+const LB = {win:'Win', loss:'Loss', testing:'Đang test', nodata:'Chưa đủ data', ban:'Cấm test lại'};
+const ic = {
+  x:'<svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  s:'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+  wand:'<svg class="i" viewBox="0 0 24 24"><path d="m15 4 5 5L9 20H4v-5z"/><path d="M13 6l5 5"/></svg>',
+  ext:'<svg class="i" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+  warn:'<svg class="i" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+};
+const q = new URLSearchParams(location.search);
+const S = {lb:['win'], concept: q.get('c') || 'mood', seg:'all', id: null, view: q.get('v') || 'lib'};
+const money = v => '$' + Math.round(v).toLocaleString('en-US');
+const badge = l => `<span class="badge b-${l}"><span class="dot d-${l}"></span>${LB[l]}</span>`;
+function list(){ return CR.filter(c => (!S.lb.length || S.lb.includes(c.lb)) && (!S.concept || c.concept === S.concept)).sort((a,b)=>b.roas-a.roas); }
+const cnt = (k, v) => CR.filter(c => (Array.isArray(c[k]) ? c[k].includes(v) : c[k] === v)).length;
+
+function renderF(){
+  const uniq = k => [...new Set(CR.flatMap(c => Array.isArray(c[k]) ? c[k] : [c[k]]))];
+  const opt = (k, v, on) => `<button class="opt${on?' on':''}"><span class="opt__box"></span><span class="opt__lb">${v}</span><span class="opt__n">${cnt(k,v)}</span></button>`;
+  const grp = (name, body, em='') => `<div class="fg"><div class="fg__h"><span>${name}</span><em>${em}</em></div>${body}</div>`;
+  let h = `<label class="search">${ic.s}<input placeholder="Tên ad, mã CR-, câu copy…"><kbd>/</kbd></label>
+  <div class="active">${S.lb.map(l=>`<span class="active__chip">${LB[l]}<button aria-label="Bỏ lọc">${ic.x}</button></span>`).join('')}
+  ${S.concept?`<span class="active__chip">${conOf(S.concept).name.split(' ·')[0]}<button aria-label="Bỏ lọc">${ic.x}</button></span>`:''}<button class="active__clear">Xoá hết</button></div>`;
+  h += grp('Nhãn', `<div class="lbs">${['win','loss','testing','nodata'].map(l=>`<button class="lbb${S.lb.includes(l)?' on':''}"><span class="dot d-${l}"></span>${l==='nodata'?'Thiếu data':LB[l]}<b>${cnt('lb',l)}</b></button>`).join('')}</div>`);
+  h += grp('Khách', `<div class="seg2"><button class="on">Tất cả</button><button>Khách mới</button><button>Retarget</button></div>`);
+  h += grp('Concept', CON.map(c => `<button class="opt${c.id===S.concept?' on':''}"><span class="opt__box"></span><span class="opt__lb">${c.name}</span><span class="opt__n">${c.n}</span></button>`).join(''), '12 concept');
+  h += grp('Định dạng', ['image','video'].map(v=>opt('kind',v==='image'?'image':'video')).join('').replace(/>image</g,'>Ảnh tĩnh<').replace(/>video</g,'>Video<'));
+  h += grp('Chủ thể', uniq('subject').map(v=>opt('subject',v)).join(''));
+  h += grp('Mùa', uniq('season').map(v=>opt('season',v)).join(''));
+  h += grp('Ưu đãi trên ảnh / copy', uniq('offer').map(v=>opt('offer',v)).join(''));
+  h += grp('Chữ trên ảnh', uniq('ontext').map(v=>opt('ontext',v)).join(''));
+  h += grp('Thời gian chạy', `<div class="seg2"><button>30 ngày</button><button class="on">90 ngày</button><button>Tất cả</button></div>`);
+  document.getElementById('colF').innerHTML = h;
+}
+
+function renderC2(){
+  const L = list(); if (!S.id || !L.find(c=>c.id===S.id)) S.id = L[0].id;
+  const c = CR.find(x=>x.id===S.id), con = conOf(c.concept);
+  const tot = c.sp || 1, pro = Math.max(c.sp - c.eng_sp - c.ex_sp, 0);
+  let h = `<div class="sec-h"><h3>${L.length} creative</h3><span class="n">· xếp theo ROAS</span><span class="sp"></span><button class="sort">ROAS ↓</button></div>
+  <div class="strip">${L.map(x=>`<button class="strip__it${x.id===S.id?' on':''}" data-id="${x.id}"><span class="strip__img"><img src="${x.img}" alt=""><span class="r${x.lb==='win'?' w':''}">${x.roas.toFixed(2)}</span></span><span class="strip__t">${x.id}</span></button>`).join('')}</div>`;
+  h += `<article class="card"><div class="ac"><div class="ac__img"><img src="${c.img}" alt=""><span class="kind">${c.kind==='video'?'Video':'Ảnh'} · 4:5</span></div>
+  <div class="ac__info"><div class="cd__meta">${badge(c.lb)}<span class="sku">${c.id}</span><span class="pill">${c.status==='ACTIVE'?'Đang chạy':'Đã dừng'}</span></div>
+  <h2 class="ac__name">${con.name}</h2>
+  <div style="font-size:12px;color:var(--fg-4)">${c.camp} › ${c.adset} · từ ${c.created||'—'}</div>
+  <div class="ac__act"><button class="shop">${ic.wand}Tạo biến thể mùa này</button><button class="btn2">${ic.ext}Xem trên Meta</button></div></div></div>
+  <div class="kpiw"><div class="kpis6">
+    <div class="kpi"><span class="kpi__l">Chi</span><span class="kpi__v">${money(c.sp)}</span><span class="kpi__s">${c.tests.length} lần test</span></div>
+    <div class="kpi"><span class="kpi__l">ROAS Meta</span><span class="kpi__v ${c.roas>=1.3?'g':c.roas<1?'r':''}">${c.roas.toFixed(2)}</span><span class="kpi__s">hoà vốn 1.07</span></div>
+    <div class="kpi"><span class="kpi__l">CPA</span><span class="kpi__v">${c.cpa?('$'+c.cpa):'—'}</span><span class="kpi__s">${c.pur} đơn</span></div>
+    <div class="kpi"><span class="kpi__l">CTR link</span><span class="kpi__v">${c.ctr}%</span><span class="kpi__s">trung vị TK 2.3%</span></div>
+    <div class="kpi"><span class="kpi__l">CPM</span><span class="kpi__v">$${c.cpm}</span><span class="kpi__s">&nbsp;</span></div>
+    <div class="kpi"><span class="kpi__l">Hook rate</span><span class="kpi__v">${c.hook?c.hook+'%':'—'}</span><span class="kpi__s">${c.kind==='video'?'xem 3 giây':'chỉ video'}</span></div>
+  </div></div>
+  ${c.ex_sp > c.sp*0.4 ? `<div class="warnbox">${ic.warn}<span>Hơn 40% chi tiêu rơi vào khách cũ. Nếu win thì ghi là <b>win retarget</b>, không tính win scale.</span></div>`:''}
+  <div class="blk"><div class="blk__h">Chi tiêu theo nhóm khách <em>ROAS từng nhóm</em></div>
+    <div class="segbar"><i style="width:${pro/tot*100}%;background:var(--accent-1)"></i><i style="width:${c.eng_sp/tot*100}%;background:var(--accent-0)"></i><i style="width:${c.ex_sp/tot*100}%;background:var(--warn)"></i></div>
+    <div class="segl"><div><span class="dot" style="display:inline-block;background:var(--accent-1)"></span> Khách mới<b>${money(pro)}</b></div><div><span class="dot" style="display:inline-block;background:var(--accent-0)"></span> Đã tương tác<b>${money(c.eng_sp)} · ${c.eng.toFixed(2)}</b></div><div><span class="dot" style="display:inline-block;background:var(--warn)"></span> Khách cũ<b>${money(c.ex_sp)} · ${c.ex.toFixed(2)}</b></div></div></div>
+  <div class="blk"><div class="blk__h">Lịch sử các lần test <em>${c.tests.length} ad set</em></div><div class="tblw"><table class="tbl"><thead><tr><th>Ad set</th><th>Chi</th><th>Đơn</th><th>ROAS</th><th>CTR</th><th>Nhãn</th></tr></thead><tbody>
+    ${c.tests.map(t=>`<tr><td class="nm">${t.adset}<small>${t.camp}</small></td><td>${money(t.sp)}</td><td>${t.pur}</td><td>${t.roas.toFixed(2)}</td><td>${t.ctr}%</td><td><span class="tl" style="color:var(--${t.lb==='win'?'success':t.lb==='loss'?'error':t.lb==='testing'?'warn':'fg-4'})"><span class="dot d-${t.lb}"></span>${({win:'Win',loss:'Loss',testing:'Test',nodata:'Thiếu'})[t.lb]}</span></td></tr>`).join('') || '<tr><td colspan=6>Chưa có</td></tr>'}</tbody></table></div></div>
+  <div class="blk"><div class="blk__h">Copy</div><div class="copy"><b>${c.title||'—'}</b>${c.body}<a>${c.link}</a></div></div>
+  <div class="blk"><div class="blk__h">Tag AI <em>bấm tag để lọc</em></div><div class="tg">
+    <span class="tg__l">Concept</span><span class="tg__v"><button class="lk hot">${con.name}</button></span>
+    <span class="tg__l">Chủ thể</span><span class="tg__v"><button class="lk">${c.subject}</button></span>
+    <span class="tg__l">Mùa</span><span class="tg__v"><button class="lk">${c.season}</button></span>
+    <span class="tg__l">Ưu đãi</span><span class="tg__v">${c.offer.map(o=>`<button class="lk">${o}</button>`).join('')}</span>
+    <span class="tg__l">Chữ trên ảnh</span><span class="tg__v"><button class="lk">${c.ontext}</button></span>
+    <span class="tg__l">Sản phẩm</span><span class="tg__v"><span class="todo">chờ tag AI luồng B</span></span></div></div>
+  </article>`;
+  document.getElementById('col2').innerHTML = h;
+  document.querySelectorAll('.strip__it').forEach(b=>b.onclick=()=>{S.id=b.dataset.id;renderC2();renderC3();});
+}
+
+function renderC3(){
+  const c = CR.find(x=>x.id===S.id), con = conOf(c.concept);
+  const same = CR.filter(x=>x.concept===c.concept && x.id!==c.id).sort((a,b)=>b.roas-a.roas);
+  const mx = Math.max(...CON.map(x=>x.roas));
+  let h = `<h3 class="c3h">${con.name}</h3><p class="c3s">${con.desc}. ${con.tests} lần test đủ data, ${con.wins} win · mùa đã chạy: ${con.seasons.join(', ')}</p>
+  <div class="weights">${badge(con.lb)}<span>ROAS gộp ${con.roas.toFixed(2)}</span><span>Chi ${money(con.sp)}</span></div>
+  <div class="grid">${same.slice(0,8).map(x=>`<button class="tile" data-id="${x.id}"><span class="tile__img"><img src="${x.img}" alt=""><span class="score${x.lb==='win'?' hi':''}">ROAS ${x.roas.toFixed(2)}</span><span class="lb" title="${LB[x.lb]}"><span class="dot d-${x.lb}" style="display:block;width:10px;height:10px;box-shadow:0 0 0 2px rgba(16,16,16,.8)"></span></span></span><span class="tile__b"><span class="tile__t">${LB[x.lb]} · ${x.season} · ${x.offer[0]}</span><span class="tile__m">${x.id} · ${money(x.sp)}</span></span></button>`).join('')}</div>
+  <div class="sec-h" style="margin-top:20px"><h3>Xếp hạng concept</h3><span class="n">· ROAS gộp 90 ngày</span></div>
+  <div class="rank">${CON.map((x,i)=>`<button class="rk${x.id===c.concept?' on':''}"><span class="rk__n">${i+1}</span><span class="rk__t"><b>${x.name}</b><span><span class="dot d-${x.lb}" style="display:inline-block"></span> ${LB[x.lb]} · ${x.wins}/${x.tests} win · ${x.n} creative</span></span><span class="bar"><i style="width:${x.roas/mx*100}%"></i></span><span class="rk__r">${x.roas.toFixed(2)}</span></button>`).join('')}</div>`;
+  document.getElementById('col3').innerHTML = h;
+  document.querySelectorAll('#col3 .tile').forEach(b=>b.onclick=()=>{S.id=b.dataset.id;renderC2();renderC3();});
+}
+
+function renderIns(){
+  const sp = CR.reduce((s,c)=>s+c.sp,0), val = CR.reduce((s,c)=>s+c.sp*c.roas,0);
+  const mx = Math.max(...CON.map(x=>x.roas));
+  const F = [['Concept',0.38,'Cao'],['Ưu đãi trên ảnh',0.21,'Vừa'],['Sản phẩm / mùa',0.17,'Vừa'],['Copy (góc nói)',0.12,'Thấp'],['Chữ trên ảnh',0.07,'Thấp'],['Cấu trúc camp',0.05,'Thấp']];
+  const seasons = ['Quanh năm','Thu','Halloween','Giáng sinh','BF/CM'];
+  const cell = (cid, s) => { const xs = CR.filter(c=>c.concept===cid && c.season===s && c.sp>0); if(!xs.length) return `<div class="c" style="background:var(--surface-0);color:var(--fg-4)">—</div>`;
+    const sp = xs.reduce((a,c)=>a+c.sp,0), r = xs.reduce((a,c)=>a+c.sp*c.roas,0)/sp; const t = Math.min(Math.max((r-0.8)/2,0),1);
+    return `<div class="c" style="background:rgba(96,219,176,${0.08+t*0.55});color:${t>.5?'#0b2a20':'var(--fg-1)'}">${r.toFixed(2)}</div>`; };
+  const txt = ['Ít (<10%)','Vừa (10–25%)','Nhiều (>25%)'].map(t=>{const xs=CR.filter(c=>c.ontext===t&&c.sp>0);const s=xs.reduce((a,c)=>a+c.sp,0);return [t,xs.reduce((a,c)=>a+c.sp*c.roas,0)/s,xs.reduce((a,c)=>a+c.ctr*c.sp,0)/s,xs.length];});
+  const bans = CR.filter(c=>c.lb==='loss').slice(0,5);
+  let h = `<div class="ik">
+    <div class="kpi"><span class="kpi__l">Chi 90 ngày (mẫu)</span><span class="kpi__v">${money(sp)}</span><span class="kpi__s">${CR.length} creative · ${CON.length} concept</span></div>
+    <div class="kpi"><span class="kpi__l">ROAS Meta gộp</span><span class="kpi__v">${(val/sp).toFixed(2)}</span><span class="kpi__s">≈ ${(val/sp/0.75).toFixed(2)} theo Shopify (K 0.75)</span></div>
+    <div class="kpi"><span class="kpi__l">Concept win</span><span class="kpi__v g">${CON.filter(c=>c.lb==='win').length}</span><span class="kpi__s">win ≥2 lần, ≥2 ad set</span></div>
+    <div class="kpi"><span class="kpi__l">Cấm test lại</span><span class="kpi__v r">${CON.filter(c=>c.lb==='ban').length}</span><span class="kpi__s">≥3 lần đủ data, 0 win</span></div></div>
+  <div class="ig">
+  <div class="ib ib--8"><h4>Concept thắng → gợi ý đổi SP mùa kế</h4><p class="s">ROAS gộp · số lần win / số lần test đủ data</p>
+    <div class="rank">${CON.map((x,i)=>`<div class="rk"><span class="rk__n">${i+1}</span><span class="rk__t"><b>${x.name}</b><span>${LB[x.lb]} · ${x.wins}/${x.tests} win · chi ${money(x.sp)}</span></span><span class="bar"><i style="width:${x.roas/mx*100}%"></i></span><span class="rk__r">${x.roas.toFixed(2)}</span></div>`).join('')}</div></div>
+  <div class="ibs"><div class="ib ib--4"><h4>Win do yếu tố nào</h4><p class="s">Phần ROAS giải thích được · so sánh cặp + hồi quy <span class="demo-note">(số minh hoạ, chờ báo cáo luồng C)</span></p>
+    ${F.map(([n,v,cf])=>`<div class="fac"><span>${n}</span><span class="bar"><i style="width:${v/0.4*100}%"></i></span><b>${Math.round(v*100)}%</b><span class="conf" style="color:${cf==='Cao'?'var(--success)':cf==='Vừa'?'var(--warn)':'var(--fg-4)'}">tin cậy ${cf.toLowerCase()}</span></div>`).join('')}</div><div class="ib ib--4"><h4>Chữ trên ảnh</h4><p class="s">% diện tích chữ so với CTR / ROAS</p>
+    <table class="tbl"><thead><tr><th>Diện tích chữ</th><th>Số CR</th><th>CTR</th><th>ROAS</th></tr></thead><tbody>${txt.map(t=>`<tr><td>${t[0]}</td><td>${t[3]}</td><td>${t[2].toFixed(2)}%</td><td>${t[1].toFixed(2)}</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="ib ib--8"><h4>Concept × mùa</h4><p class="s">ROAS gộp theo mùa đã chạy · ô trống = chưa test</p>
+    <div class="tblw"><div class="hm" style="grid-template-columns:180px repeat(${seasons.length},minmax(64px,1fr));min-width:520px"><div class="h"></div>${seasons.map(s=>`<div class="h c">${s}</div>`).join('')}
+    ${CON.map(x=>`<div class="h">${x.name.split(' ·')[0]}</div>${seasons.map(s=>cell(x.id,s)).join('')}`).join('')}</div></div></div>
+  <div class="ib ib--4"><h4>Cấm test lại &amp; creative loss</h4><p class="s">Concept ≥3 lần đủ data mà 0 win sẽ hiện ở đây; brief creative mới bị cảnh báo khi trùng. Hiện chưa có concept nào, dưới là creative loss gần nhất.</p>
+    ${bans.map(c=>`<div class="ban"><img src="${c.img}" alt=""><div><b>${conOf(c.concept).name}</b><span>${c.id} · ROAS ${c.roas.toFixed(2)} · chi ${money(c.sp)}</span></div>${badge('loss')}</div>`).join('')}</div>
+  <div class="ib ib--12"><h4>Cấu trúc camp thắng</h4><p class="s">Theo camp · CBO/ABO, số ad set, ROAS</p>
+    <div class="tblw"><table class="tbl"><thead><tr><th>Camp</th><th>Kiểu</th><th>Ad set</th><th>Chi</th><th>ROAS</th></tr></thead><tbody>${A.camp.map(x=>`<tr><td class="nm">${x.camp}</td><td>${/ABO|RT/i.test(x.camp)?'ABO':/ASC|Advantage/i.test(x.camp)?'ASC':'CBO'}</td><td>${x.adsets}</td><td>${money(x.sp)}</td><td>${x.roas.toFixed(2)}</td></tr>`).join('')}</tbody></table></div></div>
+  </div>`;
+  document.getElementById('ins').innerHTML = h;
+}
+
+document.getElementById('cov').textContent = `${CR.length} creative · ${CON.length} concept · dữ liệu mẫu 90 ngày (bản thật: 3.862 ad từ 27/11/2025)`;
+function setView(v){ S.view=v; document.getElementById('main').dataset.v=v; document.querySelectorAll('.vt button').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); }
+document.querySelectorAll('.vt button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+document.querySelectorAll('.mtabs button').forEach(b=>b.onclick=()=>{document.getElementById('dl').dataset.m=b.dataset.m;document.querySelectorAll('.mtabs button').forEach(x=>x.classList.toggle('on',x===b));});
+const tf=o=>{document.getElementById('colF').classList.toggle('open',o);document.getElementById('scrim').classList.toggle('open',o);};
+document.getElementById('btnF').onclick=()=>tf(true); document.getElementById('scrim').onclick=()=>tf(false);
+renderF(); renderC2(); renderC3(); renderIns(); setView(S.view);
+if (q.get('filters')) tf(true);
+if (q.get('m')) document.querySelector(`.mtabs button[data-m="${q.get('m')}"]`).click();
+</script>
+</body>
+</html>
