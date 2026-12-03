@@ -69,8 +69,8 @@ export function ResultViewer({ job, items, index, onClose }: { job: AsJob; items
       <div className="as-lbx__top">
         <span className="as-lbx__t"><b>{itemName(job, it)}</b><span>{i + 1} / {n}{it.qa_score != null ? ` · QA ${it.qa_score}` : ""}</span></span>
         <span className="as-sp" />
-        <button type="button" className="as-btn" onClick={() => setZoom((z) => !z)} aria-pressed={zoom}><AsIcon n="zoom" />{zoom ? "Vừa màn" : "Phóng to"}</button>
-        <button type="button" className="as-btn as-btn--pri" disabled={busy} onClick={dl}><AsIcon n="download" />{busy ? "Đang tải…" : "Tải ảnh này"}</button>
+        <button type="button" className="as-btn" onClick={() => setZoom((z) => !z)} aria-pressed={zoom} aria-label="Phóng to"><AsIcon n="zoom" /><span className="as-lbx__lbl">{zoom ? "Vừa màn" : "Phóng to"}</span></button>
+        <button type="button" className="as-btn as-btn--pri" disabled={busy} onClick={dl} aria-label="Tải ảnh này"><AsIcon n="download" /><span className="as-lbx__lbl">{busy ? "Đang tải…" : "Tải ảnh này"}</span></button>
         <button type="button" className="as-btn as-lbx__x" aria-label="Đóng" onClick={onClose}><AsIcon n="x" /></button>
       </div>
       {err && <div className="as-err as-lbx__err">{err}</div>}
