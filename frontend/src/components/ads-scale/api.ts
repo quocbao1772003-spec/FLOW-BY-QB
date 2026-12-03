@@ -20,6 +20,10 @@ export interface AsParams {
   custom_urls?: string[];
   campaign?: AsCampaign;
   action?: ScaleAction | null;
+  custom_prompt?: string;
+  origin?: "external";
+  src_url?: string;
+  thumb?: string;
   src?: { name?: string; thumb?: string | null; brand?: string; win_score?: number; roas?: number; spend?: number; tpl?: string };
   [k: string]: unknown;
 }
@@ -30,8 +34,15 @@ export interface AsAnalysis {
   ref_need?: string;
   text_slots?: string[];
   variants?: number;
+  industry?: string;
+  regions?: AsRegion[];
+  product_mapping?: string | Record<string, unknown> | unknown[];
+  tone?: string;
+  layout?: string;
   [k: string]: unknown;
 }
+export interface AsRegion { role?: string; bbox?: number[]; desc?: string; map_to?: string }
+export interface AsSource { path: string; sha: string; width: number; height: number; src_url?: string | null }
 export interface AsProduct {
   product_id?: string | number;
   handle: string;
@@ -107,6 +118,15 @@ function qs(o: Record<string, string | number | undefined | null>): string {
   return s ? `?${s}` : "";
 }
 
+const SRC_ERR: Record<string, string> = {
+  not_image: "Không phải ảnh hợp lệ", too_large: "Ảnh quá lớn (tối đa 15MB)", bad_url: "Link không hợp lệ", private_host: "Link nội bộ không được phép",
+  no_image_in_page: "Trang này không có ảnh og:image", dns_fail: "Không mở được link", empty: "File rỗng",
+};
+const humanSrc = (m: string) => { const k = Object.keys(SRC_ERR).find((x) => m.includes(x)); return k ? SRC_ERR[k] : m; };
+async function srcErr(r: Response) {
+  try { const d = await r.json(); return humanSrc(String(d?.detail || r.status)); } catch { return `${r.status} ${r.statusText}`; }
+}
+
 export const asMedia = (p: string | null | undefined) => (!p ? "" : /^(https?:)?\/\//.test(p) || p.startsWith("/") ? p : `${B}/media/${p}`);
 
 export const asApi = {
@@ -122,6 +142,14 @@ export const asApi = {
   patchItem: (id: string, body: Partial<Pick<AsItem, "copy_json" | "ref_url" | "ref_status" | "status">>) => api<AsItem>(`${B}/items/${id}`, { method: "PATCH", ...j(body) }),
   decide: (id: string, decision: "approve" | "reject", reason?: string) => api<AsItem>(`${B}/items/${id}/decision`, { method: "POST", ...j({ decision, reason }) }),
   redo: (id: string) => api<AsItem>(`${B}/items/${id}/redo`, { method: "POST", ...j({}) }),
+  sourceFile: async (file: Blob, name = "mau.png"): Promise<AsSource> => {
+    const fd = new FormData();
+    fd.append("file", file, name);
+    const r = await fetch(`${B}/sources`, { method: "POST", body: fd });
+    if (!r.ok) throw new Error(await srcErr(r));
+    return r.json();
+  },
+  sourceUrl: (url: string) => api<AsSource>(`${B}/sources`, { method: "POST", ...j({ url }) }).catch((e) => { throw new Error(humanSrc(String(e?.message || e))); }),
   feed: (q: AsFeedQuery) => api<{ total: number; items: AsFeedAd[] }>(`${B}/feed${qs({ ...q })}`),
   facets: () => api<AsFacets>(`${B}/feed/facets`),
 };

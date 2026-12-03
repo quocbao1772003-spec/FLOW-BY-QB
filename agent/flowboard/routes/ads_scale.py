@@ -13,7 +13,13 @@ import time
 import uuid
 from typing import Any, List, Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+import hashlib
+import io
+import ipaddress
+import socket
+from urllib.parse import urljoin, urlparse
+
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -239,6 +245,8 @@ class JobCreate(BaseModel):
 def job_create(body: JobCreate) -> dict:
     if body.kind not in ("scale", "clone"):
         raise HTTPException(422, "bad_kind")
+    if body.source_key.startswith("ext:") and body.kind != "clone":
+        raise HTTPException(422, "ext_requires_clone")
     if not body.source_key.strip():
         raise HTTPException(422, "source_key_required")
     jid = uuid.uuid4().hex[:12]
@@ -526,3 +534,152 @@ async def feed_media(path: str = Form(...), file: UploadFile = File(...)) -> dic
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(await file.read())
     return {"path": rel}
+
+
+# ── mẫu ngoài (ảnh creative tự đưa vào) ──────────────────────────────────
+
+_MAX_IMG = 15 * 1024 * 1024
+_UA = {"User-Agent": "Mozilla/5.0 (compatible; Flowboard)"}
+
+
+def _check_host(url: str) -> None:
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise HTTPException(422, "bad_url")
+    try:
+        infos = socket.getaddrinfo(u.hostname, None)
+    except OSError:
+        raise HTTPException(422, "dns_fail")
+    for i in infos:
+        ip = ipaddress.ip_address(i[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise HTTPException(422, "private_host")
+
+
+def _fetch(url: str, _depth: int = 0) -> tuple[bytes, str]:
+    """Tải 1 URL (≤15MB, timeout 30s, chặn host nội bộ). Trả (bytes, content-type)."""
+    import httpx
+    _check_host(url)
+    try:
+        with httpx.stream("GET", url, timeout=30, follow_redirects=False, headers=_UA) as r:
+            if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location") and _depth < 4:
+                nxt = urljoin(url, r.headers["location"])
+            else:
+                nxt = None
+                if r.status_code >= 400:
+                    raise HTTPException(422, f"fetch_status_{r.status_code}")
+                buf = bytearray()
+                for ch in r.iter_bytes():
+                    buf += ch
+                    if len(buf) > _MAX_IMG + 400_000:
+                        raise HTTPException(413, "too_large")
+                return bytes(buf), (r.headers.get("content-type") or "").split(";")[0].strip().lower()
+    except httpx.HTTPError as e:
+        raise HTTPException(422, f"fetch_failed: {e.__class__.__name__}")
+    return _fetch(nxt, _depth + 1)
+
+
+_OG1 = re.compile(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', re.I)
+_OG2 = re.compile(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image', re.I)
+
+
+def _get_image_bytes(url: str) -> bytes:
+    data, ct = _fetch(url)
+    if ct.startswith("text/html"):
+        html = data.decode("utf-8", "ignore")
+        m = _OG1.search(html) or _OG2.search(html)
+        if not m:
+            raise HTTPException(422, "no_image_in_page")
+        data, ct = _fetch(urljoin(url, m.group(1)))
+    if not ct.startswith("image/"):
+        raise HTTPException(422, "not_image")
+    return data
+
+
+@router.post("/sources")
+async def source_create(request: Request) -> dict:
+    ctype = (request.headers.get("content-type") or "").lower()
+    src_url = None
+    if ctype.startswith("multipart/"):
+        form = await request.form()
+        up = form.get("file")
+        if up is None or not hasattr(up, "read"):
+            raise HTTPException(422, "file_required")
+        raw = await up.read()
+    else:
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(422, "bad_body")
+        src_url = str((body or {}).get("url") or "").strip()
+        if not src_url:
+            raise HTTPException(422, "url_required")
+        raw = _get_image_bytes(src_url)
+    if not raw:
+        raise HTTPException(422, "empty")
+    if len(raw) > _MAX_IMG:
+        raise HTTPException(413, "too_large")
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(raw))
+        im.load()
+    except Exception:
+        raise HTTPException(422, "not_image")
+    sha = hashlib.sha1(raw).hexdigest()[:16]
+    alpha = im.mode in ("RGBA", "LA") or "transparency" in im.info
+    ext = "png" if alpha else "jpg"
+    im = im.convert("RGBA" if alpha else "RGB")
+    d = MEDIA / "ext"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{sha}.orig").write_bytes(raw)
+    if alpha:
+        im.save(d / f"{sha}.png", "PNG")
+    else:
+        im.save(d / f"{sha}.jpg", "JPEG", quality=92)
+    return {"path": f"ext/{sha}.{ext}", "sha": sha, "width": im.width, "height": im.height, "src_url": src_url}
+
+
+# ── brand DNA ─────────────────────────────────────────────────────────────
+
+def _brand_dir():
+    return AS_DIR / "brand"
+
+
+@router.get("/brand")
+def brand_get() -> Any:
+    f = _brand_dir() / "brand-dna.json"
+    if not f.is_file():
+        return {}
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+@router.put("/brand")
+def brand_put(body: dict) -> dict:
+    d = _brand_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "brand-dna.json").write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True}
+
+
+@router.post("/brand/file")
+async def brand_file(path: str = Form(...), file: UploadFile = File(...)) -> dict:
+    root = _brand_dir().resolve()
+    f = (root / path.replace("\\", "/")).resolve()
+    try:
+        f.relative_to(root)
+    except ValueError:
+        raise HTTPException(400, "bad_path")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(await file.read())
+    return {"path": path}
+
+
+@router.get("/brand/page")
+def brand_page():
+    f = _brand_dir() / "brand-guideline.html"
+    if not f.is_file():
+        raise HTTPException(404, "not_found")
+    return FileResponse(str(f), media_type="text/html")

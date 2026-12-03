@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AsIcon } from "./AsIcon";
 import { asApi, asMedia, type AsFacets, type AsFeedAd, type AsFeedQuery } from "./api";
 import { openScale } from "./openScale";
+import { CloneExtDialog } from "./CloneExtDialog";
 import "./ads-scale.css";
 
 const KIND_LB: Record<string, [string, string]> = { image: ["image", "Ảnh"], video: ["film", "Video"], carousel: ["layers", "Carousel"], dpa: ["grid", "DPA"] };
@@ -42,6 +43,7 @@ export function CompetitorFeed() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  const [dlg, setDlg] = useState(false);
 
   useEffect(() => {
     asApi.facets().then((f) => {
@@ -89,8 +91,10 @@ export function CompetitorFeed() {
         <span>Cập nhật lần cuối <b>{fac?.last_update ? fd(fac.last_update) : "—"}</b> · tự động hằng ngày</span>
         <span className="as-sp" />
         <button type="button" className="as-btn as-fbtn" onClick={() => setOpen(!open)}><AsIcon n="filter" />Bộ lọc{nAct ? ` (${nAct})` : ""}</button>
+        <button type="button" className="as-btn" onClick={() => setDlg(true)}><AsIcon n="upload" />Clone mẫu ngoài</button>
         <span className="as-chip as-chip--ind">Ersa ưu tiên · {ersaN} ad</span>
       </div>
+      {dlg && <CloneExtDialog onClose={() => setDlg(false)} />}
       {err && <div className="as-err as-err--box"><AsIcon n="alert" />{err}</div>}
       <div className="as-feed">
         <aside className={`as-card2 as-ff${open ? " as-open" : ""}`}>

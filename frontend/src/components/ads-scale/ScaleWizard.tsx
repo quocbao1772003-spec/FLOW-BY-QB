@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AsIcon } from "./AsIcon";
 import { asApi, asMedia, runAction, type AsCampaign, type AsJob, type AsParams, type AsPreset, type ScaleAction } from "./api";
-import { Step1, Step2, Step3, Step4, Step5, Step6, eta } from "./Steps";
+import { Step1, StepExt1, Step2, Step3, Step4, Step5, Step6, eta } from "./Steps";
 import "./ads-scale.css";
 
 const NAMES: Record<number, string> = { 1: "Loại scale", 2: "Chọn tệp SP", 3: "Kiểm ảnh ref", 4: "Thông tin chiến dịch", 5: "Tạo", 6: "Kết quả" };
 const stepsFor = (hasProd: boolean) => (hasProd ? [1, 2, 3, 4, 5, 6] : [1, 4, 5, 6]);
 
-function Stepper({ steps, step }: { steps: number[]; step: number }) {
+function Stepper({ steps, step, ext }: { steps: number[]; step: number; ext?: boolean }) {
   return (
     <div className="as-stp">
       {[1, 2, 3, 4, 5, 6].map((n, k) => {
@@ -18,7 +18,7 @@ function Stepper({ steps, step }: { steps: number[]; step: number }) {
             {k > 0 && <span className="as-stp__sep" />}
             <span className={`as-stp__i${cls ? ` as-${cls}` : ""}`}>
               <span className="as-stp__n">{cls === "done" ? <AsIcon n="check" /> : n}</span>
-              <span>{NAMES[n]}{sk ? " (bỏ qua)" : ""}</span>
+              <span>{ext && n === 1 ? "Phân tích mẫu" : NAMES[n]}{sk ? " (bỏ qua)" : ""}</span>
             </span>
           </span>
         );
@@ -81,7 +81,8 @@ export function ScaleWizard({ jobId, onClose }: { jobId: string; onClose(): void
     );
   }
 
-  const hasProd = !!job.has_product;
+  const ext = job.source_key.startsWith("ext:");
+  const hasProd = ext || !!job.has_product;
   const steps = stepsFor(hasProd);
   const cl = job.kind === "clone";
   const src = job.params_json?.src;
@@ -99,6 +100,7 @@ export function ScaleWizard({ jobId, onClose }: { jobId: string; onClose(): void
   };
   const setHasProd = (v: boolean) => { asApi.patchJob(job.id, { has_product: v ? 1 : 0 }).then(setJob).catch((e) => setErr(String(e?.message || e))); };
   const setCamp = (patch: Partial<AsCampaign>) => setJob({ ...job, params_json: { ...params, campaign: { ...camp, ...patch } } });
+  const setPrompt = (v: string) => setJob({ ...job, params_json: { ...params, custom_prompt: v } });
   const saveCamp = () => { asApi.patchJob(job.id, { params_json: job.params_json }).catch(() => undefined); };
   const next = async () => {
     if (step === 2) await asApi.patchJob(job.id, { products_json: job.products_json }).catch(() => undefined);
@@ -111,7 +113,7 @@ export function ScaleWizard({ jobId, onClose }: { jobId: string; onClose(): void
   };
 
   const info: Record<number, string> = {
-    1: cl ? `Nguồn: ${src?.brand || "đối thủ"}` : `Nguồn: ad win ${src?.win_score ?? ""} điểm`,
+    1: ext ? "Nguồn: mẫu ngoài" : cl ? `Nguồn: ${src?.brand || "đối thủ"}` : `Nguồn: ad win ${src?.win_score ?? ""} điểm`,
     2: `<b>${picked.length}</b> SP được chọn`,
     3: `<b>${its.filter((i) => i.ref_status === "ok").length}</b> đủ ref · <b>${its.filter((i) => i.ref_status === "weak").length}</b> tạm · <b>${its.filter((i) => i.ref_status === "replaced" || i.ref_status === "miss").length}</b> thay thế`,
     4: "AI điền sẵn · kiểm trước khi tạo",
@@ -122,18 +124,19 @@ export function ScaleWizard({ jobId, onClose }: { jobId: string; onClose(): void
     <div className="as-wiz as-root">
       <div className="as-wz-top">
         <button className="as-ibtn" aria-label="Quay lại" onClick={onClose}><AsIcon n="left" size={16} /></button>
-        <div className="as-grow"><h1>{cl ? "Clone ad đối thủ" : "Scale creative win"}</h1><span>{src?.name || job.source_key} · {cl ? `đối thủ ${src?.brand || ""}` : `điểm win ${src?.win_score ?? "—"}`}</span></div>
+        <div className="as-grow"><h1>{ext ? "Clone mẫu ngoài" : cl ? "Clone ad đối thủ" : "Scale creative win"}</h1><span>{src?.name || job.source_key} · {ext ? "mẫu ngoài" : cl ? `đối thủ ${src?.brand || ""}` : `điểm win ${src?.win_score ?? "—"}`}</span></div>
         <span className="as-chip as-chip--warn"><AsIcon n="shield" />Không tạo/bật ads trên Meta</span>
       </div>
-      <Stepper steps={steps} step={step} />
+      <Stepper steps={steps} step={step} ext={ext} />
       {busy && <div className="as-busy"><span className="as-spin" />{busy}{job.progress_json?.stage ? ` · ${job.progress_json.stage}` : ""}</div>}
       {err && !busy && <div className="as-err"><AsIcon n="alert" />{err}</div>}
       <div className="as-sc-body">
         <div style={{ maxWidth: step === 6 ? 1240 : 1120, margin: "0 auto" }}>
-          {step === 1 && <Step1 job={job} cl={cl} busy={!!busy} setHasProd={setHasProd} onRe={() => void act("analyze", {}, "Máy đang phân tích lại…")} />}
+          {step === 1 && ext && <StepExt1 job={job} busy={!!busy} onRe={() => void act("analyze", {}, "Máy đang phân tích lại…")} />}
+          {step === 1 && !ext && <Step1 job={job} cl={cl} busy={!!busy} setHasProd={setHasProd} onRe={() => void act("analyze", {}, "Máy đang phân tích lại…")} />}
           {step === 2 && <Step2 job={job} setJob={setJob} presets={presets} busy={!!busy} act={act} />}
           {step === 3 && <Step3 job={job} busy={!!busy} onRe={() => void act("refcheck", {}, "Máy đang kiểm lại ảnh ref…")} />}
-          {step === 4 && <Step4 camp={camp} setCamp={setCamp} saveCamp={saveCamp} busy={!!busy} onRe={() => void act("webscan", {}, "Máy đang đọc lại dữ liệu web…")} />}
+          {step === 4 && <Step4 camp={camp} setCamp={setCamp} saveCamp={saveCamp} busy={!!busy} onRe={() => void act("webscan", {}, "Máy đang đọc lại dữ liệu web…")} prompt={params.custom_prompt || ""} setPrompt={setPrompt} />}
           {step === 5 && <Step5 job={job} generating={generating} hasProd={hasProd} />}
           {step === 6 && <Step6 job={job} setJob={setJob} act={act} busy={!!busy} />}
         </div>

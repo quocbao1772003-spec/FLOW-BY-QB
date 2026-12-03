@@ -1,2 +1,3 @@
 - [2026-12-03] backend /api/as xong (routes/ads_scale.py, 8 test pass)
 - [2026-12-03] UI: frontend/src/components/ads-scale/* (wizard 6 bước, feed đối thủ, jobs, ScaleButton) + tích hợp AdsLibraryPage; tsc/vite OK
+- [04/12] Clone mẫu ngoài: backend /sources + ext job + /brand (pytest 4 pass); frontend CloneExtDialog, StepExt1, custom_prompt ở Step4, thẻ Mẫu ngoài (tsc sạch file ads-scale, vite build OK). Chưa chụp Playwright.

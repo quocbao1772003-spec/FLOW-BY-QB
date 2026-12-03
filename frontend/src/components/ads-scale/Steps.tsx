@@ -59,6 +59,62 @@ export function Step1({ job, cl, busy, setHasProd, onRe }: { job: AsJob; cl: boo
   );
 }
 
+const ROLE_LB: Record<string, string> = { product: "Sản phẩm", headline: "Tiêu đề", text: "Chữ", logo: "Logo", badge: "Huy hiệu", cta: "Nút CTA", background: "Nền", model: "Người mẫu", offer: "Ưu đãi" };
+const valStr = (v: unknown): string => (v == null ? "" : typeof v === "string" ? v : Array.isArray(v) ? v.map(valStr).filter(Boolean).join(" · ") : typeof v === "object" ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k}: ${valStr(x)}`).join(" · ") : String(v));
+
+/** Bước 1 cho job "Mẫu ngoài": ảnh gốc + khung vùng AI nhận diện + bảng mô tả. */
+export function StepExt1({ job, busy, onRe }: { job: AsJob; busy: boolean; onRe(): void }) {
+  const p = job.params_json || {};
+  const an = job.analysis_json;
+  const regs = (an?.regions || []).filter((r) => Array.isArray(r.bbox) && r.bbox.length === 4);
+  const [hi, setHi] = useState<number | null>(null);
+  const pm = valStr(an?.product_mapping);
+  return (
+    <div className="as-s1 as-ext1">
+      <div className="as-card2 as-src1">
+        <div className="as-ext__stage">
+          {p.thumb ? <img src={asMedia(p.thumb)} alt="" /> : null}
+          {regs.map((r, i) => {
+            const [x0, y0, x1, y1] = r.bbox as number[];
+            return <span key={i} className={`as-reg${hi === i ? " as-on" : ""}`} style={{ left: `${x0 * 100}%`, top: `${y0 * 100}%`, width: `${(x1 - x0) * 100}%`, height: `${(y1 - y0) * 100}%` }} onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(null)}><b>{i + 1}</b></span>;
+          })}
+        </div>
+        <div className="as-src1__m"><span className="as-chip as-chip--ind"><AsIcon n="upload" />Mẫu ngoài · chỉ tham chiếu</span>{p.src_url && <span className="as-chip as-chip--src as-ellip"><AsIcon n="link" size={12} />{p.src_url}</span>}</div>
+      </div>
+      <div>
+        <div className="as-sech">
+          <div><h2 className="as-h2">Phân tích mẫu</h2><p className="as-sub">AI đọc ảnh mẫu và map từng vùng sang móng Handora, kể cả khi mẫu thuộc ngành khác.</p></div>
+          <span className="as-sp" /><button className="as-btn" disabled={busy} onClick={onRe}><AsIcon n="refresh" />Phân tích lại</button>
+        </div>
+        <div className="as-note as-info" style={{ marginBottom: 12 }}><AsIcon n="shield" size={16} /><span><b>Giữ bố cục và phong cách, đổi sang SP móng Handora.</b> Không chép logo, tên hay ảnh sản phẩm của mẫu gốc.</span></div>
+        {!an && <div className="as-empty">Máy đang phân tích…</div>}
+        {an && (
+          <>
+            <div className="as-kp4">
+              <Kp l="Ngành" v={an.industry || "—"} s="Nhận diện" />
+              <Kp l="Tone" v={an.tone || "—"} s="Màu / cảm xúc" />
+              <Kp l="Bố cục" v={an.layout || "—"} s="Cấu trúc" />
+              <Kp l="Vùng" v={String(regs.length)} s="Đã khoanh" />
+            </div>
+            {pm && <div className="as-note as-mt"><AsIcon n="info" size={16} /><span><b>Map sang Handora:</b> {pm}</span></div>}
+            {regs.length > 0 && (
+              <div className="as-card2 as-mt">
+                {regs.map((r, i) => (
+                  <div key={i} className={`as-regrow${hi === i ? " as-on" : ""}`} onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(null)}>
+                    <span className="as-regn">{i + 1}</span>
+                    <span className="as-pn"><b>{ROLE_LB[r.role || ""] || r.role || "Vùng"}</b><span>{r.desc || ""}</span></span>
+                    {r.map_to && <span className="as-chip as-chip--ind">{r.map_to}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Step2({ job, setJob, presets, busy, act }: { job: AsJob; setJob(j: AsJob): void; presets: AsPreset[]; busy: boolean; act: Act }) {
   const p = job.params_json || {};
   const preset = p.preset || "P1";
@@ -144,7 +200,7 @@ export function Step3({ job, busy, onRe }: { job: AsJob; busy: boolean; onRe(): 
   );
 }
 
-export function Step4({ camp, setCamp, saveCamp, busy, onRe }: { camp: AsCampaign; setCamp(p: Partial<AsCampaign>): void; saveCamp(): void; busy: boolean; onRe(): void }) {
+export function Step4({ camp, setCamp, saveCamp, busy, onRe, prompt, setPrompt }: { camp: AsCampaign; setCamp(p: Partial<AsCampaign>): void; saveCamp(): void; busy: boolean; onRe(): void; prompt: string; setPrompt(v: string): void }) {
   const offersAll = Array.from(new Set([...(camp.offers_all || []), ...(camp.offers || [])]));
   const heads = camp.headlines && camp.headlines.length ? camp.headlines : camp.headline ? [camp.headline] : [];
   const src = camp.sources || {};
@@ -174,6 +230,9 @@ export function Step4({ camp, setCamp, saveCamp, busy, onRe }: { camp: AsCampaig
             {heads.map((h) => <button key={h} type="button" className={`as-hl${camp.headline === h ? " as-on" : ""}`} onClick={() => setCamp({ headline: h })}><span>{h}</span><span className="as-rd" /></button>)}
             <input className="as-inp" placeholder="Hoặc tự nhập headline" value={camp.headline || ""} onChange={(e) => setCamp({ headline: e.target.value })} onBlur={saveCamp} />
           </>
+        ))}
+        {fld("Yêu cầu riêng (prompt tự do)", "Ghi chú của bạn · gửi kèm cho máy", (
+          <textarea className="as-inp as-ta" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onBlur={saveCamp} placeholder="Ví dụ: nền kem ấm, chữ lớn hơn, giữ cảm giác tối giản, không dùng màu đỏ…" />
         ))}
       </div>
     </div>

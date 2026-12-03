@@ -74,3 +74,40 @@ def test_feed(client, scale):
     assert {x["key"] for x in client.get("/api/as/feed/facets").json()["brand"]} == {"Ersa", "Glam"}
     r = client.post("/api/as/feed/media", data={"path": "../a/b.jpg"}, files={"file": ("b.jpg", b"xx")})
     assert r.json()["path"] == "feed/a/b.jpg"
+
+
+def _png():
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (40, 30), (200, 10, 10)).save(b, "PNG")
+    return b.getvalue()
+
+
+def test_sources_and_ext_job(client, scale, monkeypatch):
+    r = client.post("/api/as/sources", files={"file": ("a.png", _png(), "image/png")}).json()
+    assert r["path"].startswith("ext/") and r["path"].endswith(".jpg") and (r["width"], r["height"]) == (40, 30)
+    assert client.get(f"/api/as/media/{r['path']}").status_code == 200
+    assert client.post("/api/as/sources", files={"file": ("a.png", b"notimg", "image/png")}).status_code == 422
+    pages = {"http://x/a.png": (_png(), "image/png"),
+             "http://x/p": (b'<meta property="og:image" content="/a.png">', "text/html")}
+    monkeypatch.setattr(sc, "_fetch", lambda u: pages[u])
+    u = client.post("/api/as/sources", json={"url": "http://x/a.png"}).json()
+    assert u["sha"] == r["sha"] and u["src_url"] == "http://x/a.png"
+    assert client.post("/api/as/sources", json={"url": "http://x/p"}).json()["sha"] == r["sha"]
+    monkeypatch.setattr(sc, "_fetch", lambda u: (b"hi", "text/plain"))
+    assert client.post("/api/as/sources", json={"url": "http://x/t"}).status_code == 422
+    j = client.post("/api/as/jobs", json={"kind": "clone", "source_key": "ext:" + r["path"],
+                                          "params": {"origin": "external", "thumb": r["path"]}}).json()
+    assert j["params_json"]["origin"] == "external"
+    assert client.post("/api/as/jobs", json={"kind": "scale", "source_key": "ext:x"}).status_code == 422
+
+
+def test_brand(client, scale):
+    assert client.get("/api/as/brand").json() == {}
+    assert client.put("/api/as/brand", json={"colors": ["#fff"]}).json()["ok"]
+    assert client.get("/api/as/brand").json() == {"colors": ["#fff"]}
+    assert client.get("/api/as/brand/page").status_code == 404
+    client.post("/api/as/brand/file", data={"path": "brand-guideline.html"}, files={"file": ("g.html", b"<b>x</b>")})
+    assert client.get("/api/as/brand/page").text == "<b>x</b>"
+    assert client.post("/api/as/brand/file", data={"path": "../evil.txt"}, files={"file": ("e", b"x")}).status_code == 400

@@ -46,3 +46,8 @@ Spec Owner đã duyệt: `C:/Users/ADMIN/orca/projects/ai-company-os/companies/h
 - `feed.py` — cào Meta Ads Library đối thủ (khuôn `meta-ads/analysis/spy-bfcm-2711/scripts/scan3.mjs`) → `/feed/import`.
 - `runner.py` (Opus): vòng poll + điều phối + tính cost + báo Tele.
 Mỗi module có `if __name__=='__main__':` chạy thử độc lập + in JSON. Ghi tiến độ vào `scale-runner/PROGRESS.md` (1 dòng/bước).
+
+## Clone mẫu ngoài (04/12)
+- `POST /api/as/sources` — multipart `file` HOẶC JSON `{url}` (server tải: timeout 30s, ≤15MB, chặn host nội bộ, trang HTML lấy og:image). Lưu `media/ext/<sha1[:16]>.jpg|png` (+ `.orig` giữ ảnh gốc). Trả `{path:'ext/..', sha, width, height, src_url}`.
+- `POST /jobs` chấp nhận `source_key='ext:<path>'` (chỉ `kind='clone'`); `params_json={origin:'external', src_url?, thumb:'ext/..', custom_prompt?}`. Runner: `analyze` trả thêm `analysis_json.{industry, regions[{role,bbox[x0,y0,x1,y1] 0..1,desc,map_to}], product_mapping, tone, layout, has_product}`; job ext luôn đi đủ 6 bước (map sang móng Handora). `params_json.custom_prompt` (mọi job) là yêu cầu riêng, runner nạp vào prompt tạo.
+- `GET|PUT /api/as/brand` — brand DNA JSON (`brand/brand-dna.json`; `{}` nếu chưa có; runner PUT). `POST /brand/file` (multipart `path` tương đối trong brand/, chặn `..`) + `GET /brand/page` trả `brand-guideline.html`.
