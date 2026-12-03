@@ -520,7 +520,8 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
 
   if (!c) return null;
   const list = board.lists.find((l) => l.id === c.list_id);
-  const photos = (c.photos ?? []).slice().sort((a, b) => a.pos - b.pos || a.id - b.id);
+  const wr = (p: KbPhoto) => (p.is_reference ? 0 : p.is_white ? 1 : 2);
+  const photos = (c.photos ?? []).slice().sort((a, b) => wr(a) - wr(b) || a.pos - b.pos || a.id - b.id);
   const pc = c.photo_counts;
   const doneCheck = c.checklist.filter((x) => x.done).length;
   const rejects = photos.filter((p) => p.reject?.reason || p.reject?.chips?.length);

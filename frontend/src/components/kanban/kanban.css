@@ -26,7 +26,7 @@
 .kb-card:hover{border-color:var(--border-alpha-2)}
 .kb-card--drag{transform:rotate(2.5deg);box-shadow:0 18px 40px rgba(0,0,0,.55);border-color:var(--accent-0)}
 .kb-card--ghost{background:transparent;border:1px dashed var(--accent-0);min-height:84px}
-.kb-card__img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#f7f2f3}
+.kb-card__img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#fff}
 .kb-card__body{display:flex;flex-direction:column;gap:7px;padding:10px 11px 11px}
 .kb-labels{display:flex;flex-wrap:wrap;gap:4px}
 .kb-label{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:600;white-space:nowrap}

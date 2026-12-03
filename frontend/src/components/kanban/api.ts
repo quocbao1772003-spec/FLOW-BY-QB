@@ -26,6 +26,7 @@ export interface KbPhoto {
   node_id: number | null;
   status: "pending" | "approved" | "rejected" | "regenerating" | "failed";
   is_reference: boolean;
+  is_white?: boolean; // ảnh nền trắng (cover thẻ, đứng đầu danh sách)
   request_id: number | null;
   reject: { reason?: string; chips?: string[]; by?: string; at?: string; analysis?: string; prompt?: string; error?: string };
   history: { media_id: string; at: string; note: string }[];

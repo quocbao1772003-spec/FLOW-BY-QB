@@ -199,3 +199,21 @@ def test_attach_finished_node_does_not_move_card(client):
                                                "node_id": node["id"]}).json()
     assert c["list_id"] == next(l["id"] for l in b["lists"] if l["name"] == "Đã duyệt")
     assert c["cover_media_id"] == "abc9" and c["gen"]["status"] == "done"
+
+
+def test_cover_is_white_background_photo(client):
+    """Owner 03/12: cover = white-background photo, listed first (flag or label)."""
+    b = _board(client)
+    c = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "W1", "photos": [
+        {"label": "Hộp", "media_id": "box1"},
+        {"label": "Tay · nền trắng", "media_id": "hand1"},
+        {"label": "Nền trắng", "media_id": "white1"},
+    ]}).json()
+    assert c["cover_media_id"] == "white1"
+    assert [p["media_id"] for p in c["photos"]][0] == "white1"
+    assert [p["is_white"] for p in c["photos"]] == [True, False, False]
+    c2 = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "W2", "photos": [
+        {"label": "2 Tay nhẫn bạc", "media_id": "hand2"},
+        {"label": "1 Nền sạch", "media_id": "ref2", "is_reference": True},
+    ]}).json()
+    assert c2["cover_media_id"] == "ref2" and c2["photos"][0]["media_id"] == "ref2"

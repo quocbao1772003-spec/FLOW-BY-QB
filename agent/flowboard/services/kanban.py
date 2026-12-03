@@ -22,6 +22,7 @@ import asyncio
 import json
 import logging
 import re
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -266,24 +267,42 @@ def _end_pos(s, list_id: int) -> float:
 
 # ── serialisation ─────────────────────────────────────────────────────────
 
+def _plain(text: str) -> str:
+    t = unicodedata.normalize("NFD", (text or "").lower().replace("đ", "d"))
+    return "".join(ch for ch in t if unicodedata.category(ch) != "Mn")
+
+
+def is_white(p: KanbanPhoto) -> bool:
+    """Owner 03/12: the white-background nail photo (card cover, first in the list).
+    The flagged reference, or a photo labelled "Nen trang"/"Nen sach"/"white"
+    that is not a hand/box shot ("Tay - nen trang" is a hand photo)."""
+    if p.is_reference:
+        return True
+    t = _plain(p.label)
+    return bool(re.search(r"\b(nen trang|nen sach|white)\b", t)) and not re.search(r"\b(tay|hop|hand|box)\b", t)
+
+
+def sort_photos(photos: list) -> list:
+    """White-background photo first (flagged reference before label match), then by position."""
+    return sorted(photos, key=lambda p: (0 if p.is_reference else 1 if is_white(p) else 2, p.pos, p.id or 0))
+
+
 def photo_out(p: KanbanPhoto) -> dict:
     return {
         "id": p.id, "card_id": p.card_id, "pos": p.pos, "label": p.label,
         "media_id": p.media_id, "node_id": p.node_id, "status": p.status,
-        "is_reference": p.is_reference, "request_id": p.request_id,
+        "is_reference": p.is_reference, "is_white": is_white(p), "request_id": p.request_id,
         "reject": p.reject or {}, "history": p.history or [], "updated_at": iso(p.updated_at),
     }
 
 
 def card_out(s, c: KanbanCard, full: bool = False) -> dict:
-    photos = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id).order_by(KanbanPhoto.pos, KanbanPhoto.id)).all()
+    photos = sort_photos(s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id)).all())
     g = gen_state(s, c.node_id)
-    cover = (g or {}).get("media_id")
+    # Owner 03/12: cover = white-background photo; else the node's newest image; else the first photo.
+    cover = next((p.media_id for p in photos if p.media_id and is_white(p)), None)
     if not cover:
-        for p in photos:
-            if p.media_id and not p.is_reference:
-                cover = p.media_id
-                break
+        cover = (g or {}).get("media_id")
     if not cover:
         cover = next((p.media_id for p in photos if p.media_id), None)
     n_comments = len(s.exec(select(KanbanComment.id).where(KanbanComment.card_id == c.id)).all())
