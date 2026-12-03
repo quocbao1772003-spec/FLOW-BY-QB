@@ -369,8 +369,13 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
   useEffect(() => {
     const c = first?.copy_json;
     if (c) setCopy({ primary: c.primary || "", headline: c.headline || "", description: c.description || "" });
-  }, [first?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const saveCopy = async () => { for (const it of approved.length ? approved : items) await asApi.patchItem(it.id, { copy_json: copy }).catch(() => undefined); };
+  }, [first?.id, JSON.stringify(first?.copy_json || null)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 03/12: máy viết sẵn copy riêng từng creative; chỉ ghi đè cả bộ khi Owner thực sự sửa ô (tránh xoá biến thể khi chỉ blur)
+  const saveCopy = async () => {
+    const c0 = first?.copy_json || {};
+    if ((c0.primary || "") === copy.primary && (c0.headline || "") === copy.headline && (c0.description || "") === copy.description) return;
+    for (const it of approved.length ? approved : items) await asApi.patchItem(it.id, { copy_json: copy }).catch(() => undefined);
+  };
   const redoing = items.some((i) => i.status === "redo");
   useEffect(() => {
     if (!redoing) return;
@@ -401,7 +406,7 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
       {open !== null && imgs.length > 0 && <ResultViewer job={job} items={imgs} index={open} onClose={() => setOpen(null)} />}
       {items.length === 0 && <div className="as-empty">Chưa có creative.</div>}
       <div className="as-sech as-mt">
-        <div><h2 className="as-h2">Ads copy · creative đã duyệt</h2><p className="as-sub">Sửa được trước khi chuyển cho người dựng ads. Không tạo/bật ads trên Meta.</p></div><span className="as-sp" />
+        <div><h2 className="as-h2">Ads copy · máy viết sẵn</h2><p className="as-sub">Mỗi creative có bản copy riêng theo SP; sửa ô dưới đây sẽ áp cho cả bộ. Không tạo/bật ads trên Meta.</p></div><span className="as-sp" />
         <button className="as-btn" disabled={busy} onClick={() => act("copy", {}, "Máy đang viết copy…")}><AsIcon n="sparkle" />Viết lại copy</button>
       </div>
       <div className="as-card2" style={{ padding: 16 }}>
