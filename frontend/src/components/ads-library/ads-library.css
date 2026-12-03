@@ -535,3 +535,11 @@
 
 /* KPI trong thẻ chi tiết: cột giữa chỉ ~420px nên 4 ô/hàng làm chữ phụ bị cắt → luôn 2×2 (chia hết cột) */
 .al-page .al-kpis6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* lint 03/12: tiêu đề trang không chạm thanh tab; tên Top 10 không đè giá trị */
+.al-page .dl-top { gap: var(--sp-4); }
+.al-page .dl-top__text { min-width: 0; }
+.al-page .al-tw__t { min-width: 0; }
+.al-page .al-tw__t > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-page .al-seg3 .al-lbb > span { font-size: 11px; }
+.al-page .al-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-2); line-height: 16px; box-sizing: border-box; }
+.al-page .al-gi__m .al-badge { height: 22px; line-height: 14px; }

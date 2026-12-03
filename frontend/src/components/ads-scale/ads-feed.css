@@ -138,3 +138,7 @@
 .af-ov .af-act .as-btn{height:var(--ctl-h)}
 .af-ov .as-btn[disabled]{opacity:.45}
 @media (max-width:767px){.af-top .as-btn{padding:0 var(--btn-px-sm)}}
+/* lint 03/12: số điểm không đè nhãn; mobile căn giữa dọc */
+.af-big{gap:var(--sp-1)}
+.af-big span{line-height:var(--lh-tight)}
+@media (max-width:767px){.af-big{align-items:center;gap:var(--sp-2)}}

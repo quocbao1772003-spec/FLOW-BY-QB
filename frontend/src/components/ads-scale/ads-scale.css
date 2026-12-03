@@ -380,3 +380,9 @@ input,textarea,select{box-sizing:border-box}
 .as-safe{display:flex;align-items:flex-start;gap:var(--sp-3);flex-wrap:wrap;padding:var(--card-p);margin:var(--sp-4) 0;color:var(--fg-2)}
 .as-safe .as-sp{flex:1}
 .as-safe>svg{color:#f5b445;flex-shrink:0;margin-top:2px}
+/* lint 03/12: giá trị KPI dài được xuống dòng, không tràn ô */
+.as-kp__v{white-space:normal;overflow-wrap:anywhere;line-height:var(--lh-tight)}
+.as-jc-m{overflow:hidden}
+.as-jc-m>span:not(.as-sp){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-jc-m>span:last-child{flex-shrink:0;overflow:visible;text-overflow:clip}
+.as-jc-m>.as-chip{flex-shrink:1;display:block;line-height:32px}
