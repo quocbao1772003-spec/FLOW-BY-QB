@@ -81,7 +81,10 @@ export interface AsItem {
   reason: string | null;
   copy_json: AsCopy | null;
   cost_usd: number;
+  /** Ảnh trung gian runner lưu (Pantone: mood1-3, hand; collage: bg, cutout, compose, text). */
+  parts?: AsPart[] | null;
 }
+export interface AsPart { kind: string; path: string; label?: string | null; ts?: string | null }
 export interface AsJob {
   id: string;
   kind: "scale" | "clone";

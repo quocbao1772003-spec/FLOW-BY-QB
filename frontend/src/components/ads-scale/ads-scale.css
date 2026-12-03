@@ -423,3 +423,13 @@ button.as-gcr:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}
 .as-gcr--sk .as-gcr__ref{position:absolute;inset:0;opacity:.22;filter:grayscale(.4)}
 .as-gcr__st{position:relative;display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);font-size:var(--fs-xs);color:var(--fg-2);text-align:center;padding:0 var(--sp-1)}
 .as-gt:has(.as-gcr){min-height:136px}
+
+/* Bước 5: ảnh trung gian từng creative (mở rộng dưới dòng) */
+.as-gparts-b{align-self:flex-start;margin-top:var(--sp-1)}
+.as-gparts-b svg{width:14px;height:14px}
+.as-gparts{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--grid-gap);padding:var(--sp-2) 0 var(--sp-1)}
+.as-gpart{display:flex;flex-direction:column;gap:var(--sp-1);padding:0;background:none;border:0;cursor:zoom-in;text-align:left;min-width:0;font:inherit;color:var(--fg-3)}
+.as-gpart img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:var(--r-ctl);background:var(--surface-2);border:1px solid var(--border-alpha-0);display:block}
+.as-gpart:hover img{border-color:var(--indigo-line)}
+.as-gpart:focus-visible{outline:2px solid var(--indigo);outline-offset:2px;border-radius:var(--r-ctl)}
+.as-gpart span{font-size:var(--fs-xs);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

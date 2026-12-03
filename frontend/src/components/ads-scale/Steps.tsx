@@ -1,4 +1,4 @@
-import { ResultViewer, viewable, downloadMany } from "./ResultViewer";
+import { PartViewer, ResultViewer, sortedParts, viewable, downloadMany } from "./ResultViewer";
 import { useEffect, useState } from "react";
 import { AsIcon } from "./AsIcon";
 import { asApi, asMedia, type AsCampaign, type AsItem, type AsJob, type AsParams, type AsPreset, type AsProduct, type ScaleAction } from "./api";
@@ -261,6 +261,8 @@ export function Step5({ job, generating, hasProd }: { job: AsJob; generating: bo
   const logs = pr.log || [];
   const pct = pr.pct ?? (n ? Math.round((done / n) * 100) : 0);
   const [open, setOpen] = useState<number | null>(null);
+  const [exp, setExp] = useState<Record<string, boolean>>({});
+  const [pv, setPv] = useState<{ it: AsItem; i: number } | null>(null);
   const imgs = viewable(job);
   const rows: { h: string; t: string; sku: string; img?: string | null; d: number; it?: AsItem }[] = items.length
     ? items.map((i) => { const p = prods.find((x) => x.handle === i.product_handle); return { h: i.id, t: p?.title || i.product_handle || `Creative ${i.idx + 1}`, sku: p?.sku || i.product_handle || "", img: p?.image, d: ITEM_DONE[i.status] ?? 0, it: i }; })
@@ -291,12 +293,28 @@ export function Step5({ job, generating, hasProd }: { job: AsJob; generating: bo
                   <span className="as-gcr__st">{generating && (r.it?.status === "gen" || r.it?.status === "qa") ? <span className="as-spin" /> : null}{r.it ? LIVE_ST[r.it.status] || r.it.status : "Chờ"}</span>
                 </span>
               )}
-              <span className="as-t"><b>{r.t}</b><span>{r.sku}</span>{r.it?.image_path ? <span>Bấm ảnh để xem · tải</span> : null}</span>
+              <span className="as-t"><b>{r.t}</b><span>{r.sku}</span>{r.it?.image_path ? <span>Bấm ảnh để xem · tải</span> : null}
+                {r.it && sortedParts(r.it).length > 0 && (
+                  <button type="button" className="as-btn as-btn--sm as-gparts-b" aria-expanded={!!exp[r.h]} onClick={() => setExp((e) => ({ ...e, [r.h]: !e[r.h] }))}>
+                    <AsIcon n="layers" />{exp[r.h] ? "Ẩn" : "Xem"} ảnh trung gian ({sortedParts(r.it).length})
+                  </button>
+                )}
+              </span>
             </div>
             {STAGES.map((s, k) => {
               const c = k < r.d ? "as-done" : generating && k === r.d ? "as-run" : "";
               return <span key={s} className={`as-st ${c}`}>{c === "as-done" ? <AsIcon n="check" /> : c === "as-run" ? <AsIcon n="clock" /> : null}{c === "as-done" ? "Xong" : c === "as-run" ? "Đang chạy" : "Chờ"}</span>;
             })}
+            {r.it && exp[r.h] && sortedParts(r.it).length > 0 && (
+              <div className="as-gparts">
+                {sortedParts(r.it).map((p, k) => (
+                  <button key={p.path} type="button" className="as-gpart" title={p.label || p.kind} onClick={() => setPv({ it: r.it!, i: k })}>
+                    <img src={asMedia(p.path)} alt={p.label || p.kind} loading="lazy" />
+                    <span>{k + 1}. {p.label || p.kind}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -311,6 +329,7 @@ export function Step5({ job, generating, hasProd }: { job: AsJob; generating: bo
         </div>
       )}
       {open !== null && imgs.length > 0 && <ResultViewer job={job} items={imgs} index={Math.min(open, imgs.length - 1)} onClose={() => setOpen(null)} />}
+      {pv && <PartViewer job={job} it={pv.it} index={pv.i} onClose={() => setPv(null)} />}
     </div>
   );
 }

@@ -92,3 +92,59 @@ export function ResultViewer({ job, items, index, onClose }: { job: AsJob; items
     </div>
   );
 }
+
+/** Thứ tự xem ảnh trung gian: 3 ảnh thành phần + tay (Pantone) rồi nền → tách nền → ghép → chữ (collage). */
+const PART_ORDER = ["mood1", "mood2", "mood3", "hand", "bg", "cutout", "compose", "text"];
+export function sortedParts(it: AsItem) {
+  const ps = Array.isArray(it.parts) ? it.parts.filter((p) => p && p.path) : [];
+  const rank = (k: string) => { const i = PART_ORDER.indexOf(k); return i < 0 ? 99 : i; };
+  return [...ps].sort((a, b) => rank(a.kind) - rank(b.kind));
+}
+
+/** Lightbox gọn cho ảnh trung gian của 1 creative: mũi tên/Esc, phóng to, tải ảnh. */
+export function PartViewer({ job, it, index, onClose }: { job: AsJob; it: AsItem; index: number; onClose(): void }) {
+  const list = sortedParts(it);
+  const [i, setI] = useState(index);
+  const [zoom, setZoom] = useState(false);
+  const [err, setErr] = useState("");
+  const n = list.length;
+  const go = (d: number) => { setZoom(false); setI((v) => (v + d + n) % n); };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); else if (e.key === "ArrowRight") go(1); else if (e.key === "ArrowLeft") go(-1); };
+    window.addEventListener("keydown", k);
+    const ov = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = ov; };
+  }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const p = list[Math.min(i, n - 1)];
+  if (!p) return null;
+  const dl = async () => {
+    setErr("");
+    try {
+      const r = await fetch(asMedia(p.path), { credentials: "include" });
+      if (!r.ok) throw new Error(`Tải ảnh lỗi ${r.status}`);
+      const url = URL.createObjectURL(await r.blob());
+      const ext = (/\.(png|jpe?g|webp)$/i.exec(p.path)?.[1] || "png").toLowerCase();
+      const a = document.createElement("a");
+      a.href = url; a.download = `${slug(itemName(job, it))}-${job.id}-${String(it.idx + 1).padStart(2, "0")}-${p.kind}.${ext}`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (e: any) { setErr(String(e?.message || e)); }
+  };
+  return (
+    <div className="as-lbx" role="dialog" aria-modal="true" aria-label="Xem ảnh trung gian">
+      <div className="as-lbx__top">
+        <span className="as-lbx__t"><b>{itemName(job, it)} · {p.label || p.kind}</b><span>Ảnh trung gian {i + 1} / {n}</span></span>
+        <span className="as-sp" />
+        <button type="button" className="as-btn" onClick={() => setZoom((z) => !z)} aria-pressed={zoom} aria-label="Phóng to"><AsIcon n="zoom" /><span className="as-lbx__lbl">{zoom ? "Vừa màn" : "Phóng to"}</span></button>
+        <button type="button" className="as-btn as-btn--pri" onClick={dl} aria-label="Tải ảnh này"><AsIcon n="download" /><span className="as-lbx__lbl">Tải ảnh này</span></button>
+        <button type="button" className="as-btn as-lbx__x" aria-label="Đóng" onClick={onClose}><AsIcon n="x" /></button>
+      </div>
+      {err && <div className="as-err as-lbx__err">{err}</div>}
+      <div className={`as-lbx__stage${zoom ? " is-zoom" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        <img key={p.path} src={asMedia(p.path)} alt={p.label || p.kind} onClick={() => setZoom((z) => !z)} draggable={false} />
+      </div>
+      {n > 1 && <button type="button" className="as-lbx__nav as-lbx__prev" aria-label="Ảnh trước" onClick={() => go(-1)}><AsIcon n="left" /></button>}
+      {n > 1 && <button type="button" className="as-lbx__nav as-lbx__next" aria-label="Ảnh sau" onClick={() => go(1)}><AsIcon n="right" /></button>}
+    </div>
+  );
+}
