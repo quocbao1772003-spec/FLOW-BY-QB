@@ -1,0 +1,43 @@
+# Flowboard edge proxy (service "edge" in docker-compose.yml).
+#
+# Cloudflare Tunnel -> 127.0.0.1:8101 (this Caddy) -> flowboard:8101.
+# The edge container is never rebuilt by deploys, so while the flowboard
+# container restarts Caddy HOLDS each request and keeps re-dialing for up to
+# 90 s instead of letting cloudflared answer 502. Dial failures are retried
+# for every method (the app never saw the request); a response that broke
+# half-way is only retried for GET (Caddy default).
+{
+	admin off
+	auto_https off
+	servers {
+		# cloudflared on the host is the real client: keep its X-Forwarded-*.
+		trusted_proxies static private_ranges
+	}
+}
+
+:8101 {
+	reverse_proxy flowboard:8101 {
+		lb_try_duration 90s
+		lb_try_interval 250ms
+		# SSE / MCP streams / big media: pass through without buffering.
+		flush_interval -1
+		transport http {
+			dial_timeout 2s
+		}
+	}
+
+	# Still no upstream after 90 s: tell the UI clearly (fetchRetry.ts reads
+	# X-Flowboard-Restarting) instead of a bare 502 page.
+	# Only a dial failure proves the app never got the request (safe for the
+	# UI to resend a POST); a connection that broke mid-request stays 502.
+	handle_errors 502 503 504 {
+		header Content-Type application/json
+		header Retry-After 5
+		@never_sent expression `{err.message}.contains("dial") || {err.message}.contains("no upstreams") || {err.message}.contains("lookup")`
+		handle @never_sent {
+			header X-Flowboard-Restarting 1
+			respond `{"detail":"Máy chủ đang cập nhật/khởi động lại — thử lại sau vài giây.","restarting":true}` 503
+		}
+		respond `{"detail":"Máy chủ vừa khởi động lại giữa chừng — kiểm tra lại kết quả rồi thử lại.","restarting":true}` 502
+	}
+}

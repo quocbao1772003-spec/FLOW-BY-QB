@@ -1,6 +1,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
+import { installFetchRetry } from "./lib/fetchRetry";
+
+installFetchRetry();
 import "@xyflow/react/dist/style.css";
 import "./styles.css";
 import "./theme-studio.css";

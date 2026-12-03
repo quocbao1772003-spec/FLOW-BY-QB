@@ -15,4 +15,4 @@
 - Ảnh app thật (dev server + dữ liệu mẫu): `docs/design/flow-music/shots-app/` (768/1024/1366/1920), chụp lại bằng `shoot-app.cjs`.
 
 ## Bước 3 · Deploy
-- Owner đồng ý 19/11: push main → server nail-sg `/opt/flowboard` `git pull --ff-only && docker compose up -d --build flowboard`.
+- Owner đồng ý 19/11: push main → server nail-sg `/opt/flowboard` `/opt/flowboard/deploy/deploy.sh` (KHÔNG chạy trần compose up --build, xem docs/SERVER.md).

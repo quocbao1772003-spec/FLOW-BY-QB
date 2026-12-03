@@ -1,3 +1,5 @@
+import { RESTART_MESSAGE } from "../lib/fetchRetry";
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -7,6 +9,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!res.ok) {
+    if (res.headers.get("X-Flowboard-Restarting") === "1") throw new Error(RESTART_MESSAGE);
     throw new Error(`${res.status} ${res.statusText}`);
   }
   return res.json() as Promise<T>;

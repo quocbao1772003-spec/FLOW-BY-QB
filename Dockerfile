@@ -37,4 +37,5 @@ EXPOSE 8101
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8101/api/health',timeout=4).status==200 else 1)"
 CMD ["python", "-m", "uvicorn", "flowboard.main:app", "--host", "0.0.0.0", "--port", "8101", \
-     "--proxy-headers", "--forwarded-allow-ips", "*", "--ws-max-size", "67108864"]
+     "--proxy-headers", "--forwarded-allow-ips", "*", "--ws-max-size", "67108864", \
+     "--timeout-graceful-shutdown", "5"]

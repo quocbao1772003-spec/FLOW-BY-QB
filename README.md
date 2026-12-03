@@ -16,6 +16,8 @@
 
 ---
 
+> **Deploy server (nail-sg `/opt/flowboard`)**: chỉ dùng `/opt/flowboard/deploy/deploy.sh` (khoá + build trước + đổi container không 502 + rollback). CẤM chạy trần `docker compose up -d --build`. Chi tiết: [docs/SERVER.md](docs/SERVER.md#cập-nhật-bản-mới-deploy--bắt-buộc-dùng-script).
+
 ## Flowboard là gì
 
 Flowboard là workspace **canvas vô hạn** chạy **local trên máy bạn**, dùng để dựng các workflow tạo ảnh/video bằng AI dưới dạng đồ thị các node nối với nhau bằng đường bezier. Mỗi lệnh generate được proxy qua một **Chrome extension** tới **Google Flow** (Veo 3.1 i2v + GemPix 2), dùng chính phiên đăng nhập Flow của bạn.

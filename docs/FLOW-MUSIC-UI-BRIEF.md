@@ -21,6 +21,6 @@ Owner yêu cầu 19/11/2026: "mở một phiên bên Flowboard, design giao di�
    - **Link MCP cá nhân** (`https://flowboard.flowytb.app/mcp/fbt_…`) hiển thị nổi bật + nút Copy + giải thích: dán vào flowytb (Cài đặt › Kết nối AI) / claude.ai / ChatGPT để dùng Flow ảnh + Flow Music bằng tài khoản của chính mình. Tạo mới / thu hồi token.
 4. Backend nhỏ nếu cần cho UI (chỉ thêm, có test): vd endpoint lịch sử `GET /api/music/requests?limit&cursor`, waveform peaks.
 5. Test: `agent/tests` không lỗi mới (baseline 31 fail có sẵn), `npm run build` (tsc) sạch cho file mới, extension tests `extension/test/*.js` nếu đụng extension (nâng version manifest +1).
-6. Commit trong `E:\fb-music`. Báo Owner: link mockup, ảnh, những gì cần duyệt. Deploy chỉ khi Owner đồng ý (quy trình: push main → server nail-sg `/opt/flowboard` `git pull --ff-only && docker compose up -d --build flowboard`, rồi tải thử extension.zip qua domain kiểm cf-cache-status).
+6. Commit trong `E:\fb-music`. Báo Owner: link mockup, ảnh, những gì cần duyệt. Deploy chỉ khi Owner đồng ý (quy trình: push main → server nail-sg `/opt/flowboard` `/opt/flowboard/deploy/deploy.sh` (KHÔNG chạy trần compose up --build, xem docs/SERVER.md), rồi tải thử extension.zip qua domain kiểm cf-cache-status).
 
 Ghi tiến độ vào `E:\fb-music\docs\design\flow-music\PROGRESS.md` sau mỗi bước.

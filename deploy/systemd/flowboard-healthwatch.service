@@ -1,0 +1,6 @@
+[Unit]
+Description=Flowboard health watchdog (alerts @handora_ops_bot)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/flowboard/deploy/healthwatch.sh

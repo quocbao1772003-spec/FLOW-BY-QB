@@ -69,17 +69,36 @@ Các biến trong `.env`:
 
 ```bash
 cd /opt/flowboard
-docker compose up -d --build
+docker compose up -d --build        # chỉ lần cài đầu tiên
 docker compose logs -f flowboard     # Ctrl+C để thoát xem log
 ```
 
 Mở `https://flow.congty.com` rồi đăng nhập bằng tài khoản admin trong `.env`.
 
-Cập nhật bản mới:
+### Cập nhật bản mới (Deploy) — BẮT BUỘC dùng script
 
 ```bash
-cd /opt/flowboard && git pull && docker compose up -d --build
+/opt/flowboard/deploy/deploy.sh                 # tự git pull origin/main rồi deploy
+DEPLOY_BY="ten-worker" /opt/flowboard/deploy/deploy.sh
 ```
+
+CẤM chạy trần `git pull && docker compose up -d --build` (mỗi lần như vậy app tắt
+10–20 s, Cloudflare trả 502 — ngày 03/12/2026 có 13 lần như thế). Script làm:
+
+1. Khoá `flock` — 2 worker deploy cùng lúc thì người sau xếp hàng, lúc tới lượt
+   tự pull bản mới nhất (nhiều lần push gộp thành 1 lần deploy; bản đã chạy rồi thì bỏ qua).
+2. Kiểm ổ ≥3 GB + RAM ≥900 MB, build image MỚI trong khi app CŨ vẫn chạy.
+3. Chờ các job tạo ảnh đang `running` xong (tối đa `DRAIN_MAX=180` s) để không bị `agent_restart_lost`.
+4. Đổi container. Proxy `edge` (Caddy, `deploy/Caddyfile.edge`, không bao giờ rebuild)
+   GIỮ request trong lúc đổi (tối đa 90 s) → người dùng chỉ thấy chậm vài giây, không 502.
+5. Kiểm `/api/health`; lỗi thì tự rollback image trước + báo Tele @handora_ops_bot.
+
+Log: `/var/log/flowboard-deploy.log`. Chạy từ máy Windows:
+`ssh -p 2222 root@178.105.179.209 "/opt/flowboard/deploy/deploy.sh"` (PowerShell).
+
+Theo dõi: timer `flowboard-healthwatch.timer` kiểm public `/api/health` mỗi phút,
+lỗi > 2 phút thì báo Tele (cần `/etc/flowboard/ops-bot.env` có `OPS_BOT_TOKEN`, `OPS_OWNER_CHAT_ID`).
+Cài: `cp deploy/systemd/flowboard-healthwatch.* /etc/systemd/system/ && systemctl enable --now flowboard-healthwatch.timer`.
 
 Lệnh quản lý tài khoản nếu quên mật khẩu:
 

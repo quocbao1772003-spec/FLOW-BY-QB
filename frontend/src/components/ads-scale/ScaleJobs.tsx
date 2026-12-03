@@ -5,6 +5,7 @@ import { openScale } from "./openScale";
 import { CloneExtDialog } from "./CloneExtDialog";
 import { loadCandidates } from "./ScaleButton";
 import { alMedia } from "../ads-library/api";
+import { isRestartError, RESTART_MESSAGE } from "../../lib/fetchRetry";
 import "./ads-scale.css";
 
 const ST: Record<string, [string, string]> = {
@@ -48,14 +49,23 @@ export function ScaleJobs() {
   const [err, setErr] = useState("");
   const [dlg, setDlg] = useState(false);
   const [showTest, setShowTest] = useState(false);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     let off = false;
     loadCandidates().then((m) => !off && setCand(m));
-    const load = () => asApi.jobs().then((r) => !off && setJobs(r.items)).catch((e) => !off && setErr(String(e?.message || e)));
+    // Clear the error as soon as a poll succeeds again (a short restart used
+    // to leave a stale "502" on screen forever).
+    const load = () => asApi.jobs()
+      .then((r) => { if (!off) { setJobs(r.items); setErr(""); } })
+      .catch((e) => {
+        if (off) return;
+        const m = String(e?.message || e);
+        setErr(isRestartError(m) ? RESTART_MESSAGE : m);
+      });
     load();
     const t = setInterval(load, 5000);
     return () => { off = true; clearInterval(t); };
-  }, []);
+  }, [tick]);
   const nTest = useMemo(() => (jobs || []).filter(isTestJob).length, [jobs]);
   const list = useMemo(() => (jobs || []).filter((j) => showTest || !isTestJob(j)), [jobs, showTest]);
   return (
@@ -69,7 +79,13 @@ export function ScaleJobs() {
         <button type="button" className="as-btn as-btn--pri" onClick={() => setDlg(true)}><AsIcon n="upload" />Clone mẫu ngoài</button>
       </div>
       {dlg && <CloneExtDialog onClose={() => setDlg(false)} />}
-      {err && <div className="as-err">{err}</div>}
+      {err && (
+        <div className="as-err as-err--box">
+          <AsIcon n="alert" />
+          <span>{err}</span>
+          <button type="button" className="as-btn" style={{ marginLeft: "auto" }} onClick={() => { setErr(""); setTick((v) => v + 1); }}>Thử lại</button>
+        </div>
+      )}
       {jobs === null && !err && <div className="as-empty">Đang tải…</div>}
       {jobs && list.length === 0 && <div className="as-empty">Chưa có job nào. Bấm “Scale” trên creative win hoặc “Clone” ở Feed đối thủ.</div>}
       <div className="as-jgrid">

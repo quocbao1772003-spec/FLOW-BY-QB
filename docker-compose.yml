@@ -1,5 +1,7 @@
 # Flowboard team server. Quick start: docs/SERVER.md
 #   cp deploy/env.example .env   (fill in), then:  docker compose up -d --build
+# Updating a running server: ALWAYS ./deploy/deploy.sh (zero-downtime + lock),
+# never a bare `docker compose up -d --build` (see docs/SERVER.md "Deploy").
 services:
   flowboard:
     build: .
@@ -7,6 +9,22 @@ services:
     env_file: .env
     volumes:
       - ./storage:/data
+    # No host port: only the "edge" proxy below talks to it.
+    expose:
+      - "8101"
+    # uvicorn gets --timeout-graceful-shutdown (Dockerfile); leave room for
+    # the worker drain so docker never has to SIGKILL.
+    stop_grace_period: 20s
+
+  # Never rebuilt by deploys: holds requests while "flowboard" restarts so
+  # Cloudflare never shows 502 (deploy/Caddyfile.edge).
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - flowboard
+    volumes:
+      - ./deploy/Caddyfile.edge:/etc/caddy/Caddyfile:ro
     # Only reachable from the host itself; the public entry is Cloudflare Tunnel.
     ports:
       - "127.0.0.1:${FLOWBOARD_HOST_PORT:-8101}:8101"
@@ -22,4 +40,4 @@ services:
     environment:
       - TUNNEL_TOKEN=${TUNNEL_TOKEN}
     depends_on:
-      - flowboard
+      - edge
