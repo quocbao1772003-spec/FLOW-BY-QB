@@ -8,6 +8,7 @@ import "./ads-scale.css";
 export function CloneExtDialog({ onClose }: { onClose(): void }) {
   const [file, setFile] = useState<Blob | null>(null);
   const [url, setUrl] = useState("");
+  const [prompt, setPrompt] = useState("");
   const [prev, setPrev] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,7 +46,7 @@ export function CloneExtDialog({ onClose }: { onClose(): void }) {
     setErr("");
     try {
       const s = file ? await asApi.sourceFile(file, (file as File).name || "mau.png") : await asApi.sourceUrl(url.trim());
-      const j = await asApi.createJob("clone", `ext:${s.path}`, { origin: "external", src_url: s.src_url || undefined, thumb: s.path, src: { name: "Mẫu ngoài", thumb: s.path } }, true);
+      const j = await asApi.createJob("clone", `ext:${s.path}`, { origin: "external", src_url: s.src_url || undefined, thumb: s.path, src: { name: "Mẫu ngoài", thumb: s.path }, custom_prompt: prompt.trim() || undefined }, true);
       onClose();
       openScale(j.id);
     } catch (e) {
@@ -81,6 +82,10 @@ export function CloneExtDialog({ onClose }: { onClose(): void }) {
           </div>
           <div className="as-cx__url">
             <input className="as-inp" placeholder="Hoặc dán link ảnh / link trang (lấy og:image)" value={url} onChange={(e) => onUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && ok && !busy) void go(); }} />
+          </div>
+          <div>
+            <div className="as-ff__h" style={{ marginBottom: 6 }}>Yêu cầu riêng (không bắt buộc)</div>
+            <textarea className="as-inp as-ta" rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Ví dụ: vibe mùa đông ấm, giữ bố cục tối giản, chữ to hơn…" />
           </div>
           <div className="as-note"><AsIcon n="shield" size={16} /><span>Mẫu thuộc ngành nào cũng được. Máy chỉ học bố cục và phong cách, rồi dựng lại bằng SP móng Handora.</span></div>
           {err && <div className="as-reason"><AsIcon n="alert" size={14} /><span>{err}</span></div>}
