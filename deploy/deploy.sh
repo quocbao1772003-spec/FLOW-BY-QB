@@ -11,7 +11,8 @@
 #   1. takes a lock (flock) so parallel workers queue instead of colliding;
 #      a queued run pulls again, so N pushes collapse into 1-2 deploys;
 #   2. builds the new image while the old container keeps serving;
-#   3. waits (max DRAIN_MAX s) until no generation request is "running";
+#   3. pauses job intake and waits (max DRAIN_MAX s) until no request is
+#      "running" — queued ones are kept and re-enqueued by the new container;
 #   4. swaps the container — the "edge" Caddy proxy holds requests meanwhile,
 #      so users see a few seconds of delay instead of 502;
 #   5. checks /api/health and rolls back to the previous image on failure.
@@ -27,7 +28,7 @@ fi
 trap 'rm -f "$FB_DEPLOY_COPY"' EXIT
 cd "$APP_DIR"
 LOCK=/var/lock/flowboard-deploy.lock
-DRAIN_MAX="${DRAIN_MAX:-180}"
+DRAIN_MAX="${DRAIN_MAX:-300}"  # GPT edit jobs take ~3 min
 HEALTH_URL="http://127.0.0.1:${FLOWBOARD_HOST_PORT:-8101}/api/health"
 IMAGE=flowboard-flowboard
 REV_FILE="$APP_DIR/storage/.deployed_rev"
@@ -96,6 +97,11 @@ with get_session() as s:
     print(len(s.exec(select(Request.id).where(Request.status == "running")).all()))
 PY
 }
+# Pause intake (worker reads storage/deploy_drain; ignored after 15 min);
+# queued jobs stay queued and the new container re-enqueues them.
+DRAIN_FLAG="$APP_DIR/storage/deploy_drain"
+touch "$DRAIN_FLAG"
+trap 'rm -f "$FB_DEPLOY_COPY" "$DRAIN_FLAG"' EXIT
 waited=0
 while :; do
   n=$(running_jobs | tail -n1 | tr -dc '0-9'); n=${n:-0}

@@ -88,7 +88,8 @@ CẤM chạy trần `git pull && docker compose up -d --build` (mỗi lần như
 1. Khoá `flock` — 2 worker deploy cùng lúc thì người sau xếp hàng, lúc tới lượt
    tự pull bản mới nhất (nhiều lần push gộp thành 1 lần deploy; bản đã chạy rồi thì bỏ qua).
 2. Kiểm ổ ≥3 GB + RAM ≥900 MB, build image MỚI trong khi app CŨ vẫn chạy.
-3. Chờ các job tạo ảnh đang `running` xong (tối đa `DRAIN_MAX=180` s) để không bị `agent_restart_lost`.
+3. Tạm dừng nhận job mới (cờ `storage/deploy_drain`), chờ job đang `running` xong (tối đa
+   `DRAIN_MAX=300` s) để không bị `agent_restart_lost`; job `queued` được app mới tự nạp lại.
 4. Đổi container. Proxy `edge` (Caddy, `deploy/Caddyfile.edge`, không bao giờ rebuild)
    GIỮ request trong lúc đổi (tối đa 90 s) → người dùng chỉ thấy chậm vài giây, không 502.
 5. Kiểm `/api/health`; lỗi thì tự rollback image trước + báo Tele @handora_ops_bot.

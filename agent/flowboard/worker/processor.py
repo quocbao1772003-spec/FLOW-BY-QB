@@ -1028,6 +1028,31 @@ def _request_info(rid: int) -> tuple[Optional[int], Optional[str]]:
         return None, None
 
 
+DEPLOY_DRAIN_FLAG = "deploy_drain"
+_DRAIN_MAX_AGE_S = 15 * 60  # a forgotten flag must never stall the worker
+
+
+def _drain_flag_path():
+    from flowboard.config import STORAGE_DIR
+
+    return STORAGE_DIR / DEPLOY_DRAIN_FLAG
+
+
+def deploy_drain_requested() -> bool:
+    try:
+        age = time.time() - _drain_flag_path().stat().st_mtime
+    except OSError:
+        return False
+    return 0 <= age < _DRAIN_MAX_AGE_S
+
+
+def clear_deploy_drain() -> None:
+    try:
+        _drain_flag_path().unlink()
+    except OSError:
+        pass
+
+
 class WorkerController:
     """Single-consumer async queue worker."""
 
@@ -1051,6 +1076,11 @@ class WorkerController:
         self._started_at = time.time()
         logger.info("worker started")
         while not self._shutdown.is_set():
+            # deploy/deploy.sh pauses intake so running jobs can finish before
+            # the container is swapped; queued rows are re-enqueued on boot.
+            if deploy_drain_requested():
+                await asyncio.sleep(1.0)
+                continue
             try:
                 rid = await asyncio.wait_for(self._queue.get(), timeout=0.5)
             except asyncio.TimeoutError:
@@ -1074,6 +1104,13 @@ class WorkerController:
                             uid: Optional[int] = None, lane: Optional[str] = None) -> None:
         try:
             async with lock:
+                # Popped but still waiting for this user's previous job: hold
+                # it during a deploy drain; if the process stops meanwhile the
+                # row stays 'queued' and the next boot re-enqueues it.
+                while deploy_drain_requested() and not self._shutdown.is_set():
+                    await asyncio.sleep(1.0)
+                if self._shutdown.is_set():
+                    return
                 await self._process_one(rid)
         finally:
             if lane and uid is not None:

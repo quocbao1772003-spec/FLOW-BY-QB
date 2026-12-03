@@ -34,7 +34,7 @@ from flowboard.routes import ads_feed as ads_feed_route
 from flowboard.routes import openai_image as openai_image_route
 from flowboard.services.flow_client import account_pool, flow_client
 from flowboard.services.ws_server import run_ws_server
-from flowboard.worker.processor import get_worker, reset_image_project_session
+from flowboard.worker.processor import clear_deploy_drain, get_worker, reset_image_project_session
 
 # Guard rail: the dedicated WS server is unauthenticated and would expose the
 # callback secret to any process that can reach it. Refuse to boot if someone
@@ -69,6 +69,42 @@ def _recover_orphan_running_requests() -> int:
     return touched
 
 
+def _requeue_pending_requests(worker) -> int:
+    """The worker queue lives in memory: requests still 'queued' when the
+    previous process stopped (deploy/restart) would wait forever. Put them
+    back in the queue, oldest first."""
+    from datetime import datetime, timedelta, timezone
+    from sqlmodel import select as _select
+
+    # Only recent ones: a row stuck for hours (lost by an old restart) must
+    # not suddenly spend credits nobody is waiting for.
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=2)
+    ids: list[int] = []
+    with get_session() as s:
+        rows = s.exec(
+            _select(Request).where(Request.status == "queued").order_by(Request.id)
+        ).all()
+        stale = 0
+        for r in rows:
+            created = r.created_at
+            if created is not None and created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if created is None or created >= cutoff:
+                ids.append(r.id)
+            else:
+                r.status = "failed"
+                r.error = "queued_lost_on_restart"
+                r.finished_at = datetime.now(timezone.utc)
+                s.add(r)
+                stale += 1
+        if stale:
+            s.commit()
+            logger.info("marked %d stale queued request(s) failed", stale)
+    for rid in ids:
+        worker.enqueue(rid)
+    return len(ids)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     reset_image_project_session()
@@ -78,6 +114,10 @@ async def lifespan(app: FastAPI):
     if recovered:
         logger.info("recovered %d orphan running request(s) → failed", recovered)
     worker = get_worker()
+    clear_deploy_drain()
+    requeued = _requeue_pending_requests(worker)
+    if requeued:
+        logger.info("re-enqueued %d queued request(s) left by the previous run", requeued)
     ws_task = asyncio.create_task(run_ws_server(), name="ext-ws-server")
     worker_task = asyncio.create_task(worker.start(), name="request-worker")
     logger.info("flowboard agent started (ws:9223 + worker)")
