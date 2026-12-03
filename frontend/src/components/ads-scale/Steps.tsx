@@ -294,7 +294,7 @@ function ItemCard({ it, job, setJob, act, busy }: { it: AsItem; job: AsJob; setJ
         {st === "approved" ? <span className="as-chip as-chip--ok"><AsIcon n="check" />Đã duyệt</span> : st === "rejected" ? <span className="as-chip as-chip--bad"><AsIcon n="x" />Từ chối</span> : st === "redo" ? <span className="as-chip as-chip--ind"><AsIcon n="refresh" />Làm lại</span> : st === "failed" ? <span className="as-chip as-chip--bad">Lỗi</span> : <span className="as-chip as-chip--warn">Chờ duyệt</span>}
       </div>
       <div className="as-rc__b">
-        <div className="as-qa">{(it.qa_json || []).map((q) => <div key={q.code} className={q.pass ? "as-p" : "as-f"}><AsIcon n={q.pass ? "check" : "x"} />{q.name}{!q.pass && q.why ? <span className="as-why">{q.why}</span> : null}</div>)}</div>
+        <div className="as-qa">{(it.qa_json || []).map((q) => <div key={q.code} className={q.pass ? "as-p" : q.hard === false ? "as-s" : "as-f"} title={q.hard === false && !q.pass ? "Tiêu chí mềm: không chặn gửi" : undefined}><AsIcon n={q.pass ? "check" : q.hard === false ? "alert" : "x"} /><span className="as-qn">{q.name}</span>{!q.pass && q.why ? <span className="as-why">{q.why}</span> : null}</div>)}</div>
         {st === "rejected" && it.reason && <div className="as-reason"><AsIcon n="alert" size={14} /><span>Lý do: {it.reason}</span></div>}
         {rej && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

@@ -209,6 +209,7 @@ textarea.inp{height:auto;padding:10px 12px;line-height:1.5;resize:vertical;displ
 .as-qa div{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px;min-height:20px;color:var(--fg-2)}
 .as-qa svg{width:13px;height:13px}
 .as-qa .as-p svg{color:var(--success)}.as-qa .as-f svg{color:var(--error)}.as-qa .as-f{color:var(--fg-0)}
+.as-qa .as-qn{flex:1;min-width:0}.as-qa .as-s svg{color:var(--warn)}.as-qa .as-s{color:var(--fg-3)}
 .as-qa .as-why{flex-basis:100%;white-space:normal;color:var(--fg-4);font-size:11.5px;padding-left:20px;line-height:1.4}
 .as-rc__act{display:flex;gap:8px;margin-top:auto}
 .as-rc__act .as-btn{flex:1;padding:0 8px}
@@ -322,3 +323,6 @@ input,textarea,select{box-sizing:border-box}
 
 .as-orig{border-style:dashed;border-color:var(--border-alpha-2,rgba(255,255,255,.18))}
 .as-orig .as-rc__img img{opacity:.96}
+
+/* 03/12: 390px tiêu đề wizard đè chip cảnh báo -> chip chỉ còn icon */
+@media (max-width:767px){.as-wz-top{gap:8px;padding:10px 12px}.as-wz-top h1{overflow:hidden;text-overflow:ellipsis}.as-wz-top .as-chip--warn{font-size:0;gap:0;padding:6px;flex:none}.as-wz-top .as-chip--warn svg{width:16px;height:16px}}
