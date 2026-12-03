@@ -1,3 +1,4 @@
+import { ResultViewer, viewable, downloadMany } from "./ResultViewer";
 import { useEffect, useState } from "react";
 import { AsIcon } from "./AsIcon";
 import { asApi, asMedia, type AsCampaign, type AsItem, type AsJob, type AsParams, type AsPreset, type AsProduct, type ScaleAction } from "./api";
@@ -279,7 +280,7 @@ export function Step5({ job, generating, hasProd }: { job: AsJob; generating: bo
   );
 }
 
-function ItemCard({ it, job, setJob, act, busy }: { it: AsItem; job: AsJob; setJob(j: AsJob): void; act: Act; busy: boolean }) {
+function ItemCard({ it, job, setJob, act, busy, sel, onSel, onOpen }: { it: AsItem; job: AsJob; setJob(j: AsJob): void; act: Act; busy: boolean; sel?: boolean; onSel?(v: boolean): void; onOpen?(): void }) {
   const [rej, setRej] = useState(false);
   const [reason, setReason] = useState("");
   const [er, setEr] = useState("");
@@ -287,9 +288,10 @@ function ItemCard({ it, job, setJob, act, busy }: { it: AsItem; job: AsJob; setJ
   const sc = (it.qa_score ?? 0) >= 80;
   const st = it.status;
   return (
-    <article className={`as-rc${st === "approved" ? " as-ok" : st === "rejected" ? " as-no" : ""}`}>
+    <article className={`as-rc${st === "approved" ? " as-ok" : st === "rejected" ? " as-no" : ""}${sel ? " as-rc--sel" : ""}`}>
       <div className="as-rc__img">
-        {it.image_path ? <img src={asMedia(it.image_path)} alt="" /> : null}
+        {it.image_path ? <button type="button" className="as-rc__zoom" aria-label="Xem phóng to" onClick={onOpen}><img src={asMedia(it.image_path)} alt="" loading="lazy" /></button> : null}
+        {it.image_path && onSel ? <label className="as-rc__sel" title="Chọn để tải"><input type="checkbox" checked={!!sel} onChange={(e) => onSel(e.target.checked)} /></label> : null}
         <span className={`as-cc__sc${sc ? " as-hi" : ""}`}>QA {it.qa_score ?? "—"}</span>
         {st === "approved" ? <span className="as-chip as-chip--ok"><AsIcon n="check" />Đã duyệt</span> : st === "rejected" ? <span className="as-chip as-chip--bad"><AsIcon n="x" />Từ chối</span> : st === "redo" ? <span className="as-chip as-chip--ind"><AsIcon n="refresh" />Làm lại</span> : st === "failed" ? <span className="as-chip as-chip--bad">Lỗi</span> : <span className="as-chip as-chip--warn">Chờ duyệt</span>}
       </div>
@@ -341,6 +343,18 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
   const approved = items.filter((i) => i.status === "approved");
   const [copy, setCopy] = useState({ primary: "", headline: "", description: "" });
   const [sent, setSent] = useState(false);
+  const imgs = viewable(job);
+  const [selIds, setSelIds] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<number | null>(null);
+  const [dlMsg, setDlMsg] = useState("");
+  const selected = imgs.filter((x) => selIds.has(x.id));
+  const allSel = imgs.length > 0 && selected.length === imgs.length;
+  const toggle = (id: string, v: boolean) => setSelIds((p) => { const n = new Set(p); if (v) n.add(id); else n.delete(id); return n; });
+  const dlSel = async () => {
+    setDlMsg(`Đang tải 0/${selected.length}…`);
+    try { await downloadMany(job, selected, (d) => setDlMsg(`Đang tải ${d}/${selected.length}…`)); setDlMsg(`Đã tải ${selected.length} ảnh`); }
+    catch (e: any) { setDlMsg(String(e?.message || e)); }
+  };
   const first = approved[0] || items[0];
   useEffect(() => {
     const c = first?.copy_json;
@@ -364,7 +378,17 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
         <div><h2 className="as-h2">Kết quả · {items.length} creative mới</h2><p className="as-sub">1080×1350 · QA tự động chấm từng tiêu chí. Chỉ gửi Owner khi QA đạt.</p></div><span className="as-sp" />
         <button className="as-btn as-btn--pri" disabled={busy || sent || approved.length === 0 || !qaOk} onClick={async () => { await saveCopy(); await act("notify", {}, "Đang gửi Owner…"); setSent(true); }}><AsIcon n="send" />{sent ? "Đã gửi Owner" : "Gửi Owner duyệt (Tele)"}</button>
       </div>
-      <div className="as-rgrid">{origThumb && <OrigCard thumb={origThumb} label={origLabel} />}{items.map((it) => <ItemCard key={it.id} it={it} job={job} setJob={setJob} act={act} busy={busy} />)}</div>
+      {imgs.length > 0 && (
+        <div className="as-selbar">
+          <label className="as-jtoggle"><input type="checkbox" checked={allSel} onChange={(e) => setSelIds(e.target.checked ? new Set(imgs.map((x) => x.id)) : new Set())} />Chọn tất cả ({imgs.length})</label>
+          <span className="as-sub" style={{ margin: 0 }}>{selected.length ? `Đã chọn ${selected.length}` : "Bấm ảnh để xem phóng to"}</span>
+          <span className="as-sp" />
+          {dlMsg && <span className="as-sub" style={{ margin: 0 }}>{dlMsg}</span>}
+          <button type="button" className="as-btn" disabled={!selected.length} onClick={dlSel}><AsIcon n="download" />Tải ảnh đã chọn{selected.length ? ` (${selected.length})` : ""}</button>
+        </div>
+      )}
+      <div className="as-rgrid">{origThumb && <OrigCard thumb={origThumb} label={origLabel} />}{items.map((it) => <ItemCard key={it.id} it={it} job={job} setJob={setJob} act={act} busy={busy} sel={selIds.has(it.id)} onSel={(v) => toggle(it.id, v)} onOpen={() => setOpen(Math.max(0, imgs.findIndex((x) => x.id === it.id)))} />)}</div>
+      {open !== null && imgs.length > 0 && <ResultViewer job={job} items={imgs} index={open} onClose={() => setOpen(null)} />}
       {items.length === 0 && <div className="as-empty">Chưa có creative.</div>}
       <div className="as-sech as-mt">
         <div><h2 className="as-h2">Ads copy · creative đã duyệt</h2><p className="as-sub">Sửa được trước khi chuyển cho người dựng ads. Không tạo/bật ads trên Meta.</p></div><span className="as-sp" />

@@ -38,6 +38,8 @@ const P: Record<string, string> = {
   users: "<path d=\"M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8\"/>",
   upload: "<path d=\"M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12\"/>",
   undo: "<path d=\"M3 7v6h6M3 13a9 9 0 103-7.7L3 8\"/>",
+  download: "<path d=\"M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3\"/>",
+  zoom: "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"M21 21l-4.3-4.3M11 8v6M8 11h6\"/>",
 };
 
 export type AsIconName = keyof typeof P | (string & {});
