@@ -348,3 +348,4 @@ input,textarea,select{box-sizing:border-box}
 .as-jtoggle input{accent-color:var(--accent,#6366f1)}
 @media (max-width:767px){.as-jgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.as-jc-b{padding:8px 10px 10px}.as-jc-t{font-size:13px}}
 .as-jc-m .as-sp{flex:1}
+.as-root .as-jc .as-jc-st{background:rgba(18,18,22,.8)}
