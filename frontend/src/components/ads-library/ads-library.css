@@ -313,3 +313,225 @@
 .al-page .as-sbwrap .as-btn.as-btn--pri { background: var(--indigo, #4f46e5); border-color: var(--indigo, #4f46e5); color: #fff; font-weight: 600; }
 .al-page .as-sbwrap .as-btn.as-btn--pri:hover { background: var(--indigo-h, #5b54ee); }
 .al-page .as-sbwrap .as-btn[disabled] { opacity: .45; }
+
+/* ───────────────────────────────────────────────────────────────────────────────────────────
+   UI v5 — quy định lề/khoảng cách (docs/design/ui-spacing.md). Token ở ads-shared/ads-tokens.css.
+   Mọi rule dưới đây đặt dưới .al-page để KHÔNG đổi class dl-* của trang Thư viện thiết kế. Đặt cuối file
+   nên thắng các giá trị lẻ (5/6/7/9/10/14/18/20) phía trên. Thang 4·8·12·16·24·32.
+   ─────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* Header + cột */
+.al-page .dl-top { padding: var(--sp-4) var(--page-px); gap: var(--sp-3); }
+.al-page .dl-top__title { font-size: 20px; line-height: var(--lh-tight); margin: 0 0 var(--sp-1); }
+.al-page .dl-col { padding: var(--card-p); }
+.al-page .dl-col--f { padding-left: var(--page-px); }
+.al-page .al-error, .al-page .dl-error { padding: var(--sp-2) var(--page-px); }
+
+/* Nút + tab pill: chiều cao theo token, chữ căn giữa */
+.al-page .dl-btn { height: var(--ctl-h); padding: 0 var(--btn-px); gap: var(--ctl-gap); border-radius: var(--r-ctl); font-size: var(--fs-base); line-height: 1; align-items: center; }
+.al-page .dl-btn b { padding: 0 var(--sp-2); line-height: 18px; }
+.al-page .al-vt { gap: var(--sp-1); padding: var(--sp-1); align-items: center; }
+.al-page .al-vt button { height: var(--ctl-h-sm); padding: 0 var(--sp-3); font-size: var(--fs-sm); line-height: 1; display: inline-flex; align-items: center; }
+.al-page .al-back { margin-bottom: var(--stack-gap); }
+
+/* Cột lọc: mọi chữ bắt đầu trên 1 trục (search/chip/nút/checkbox đều lề trong 12px + viền 1px) */
+.al-page .dl-search { height: var(--ctl-h); padding: 0 var(--ctl-px); gap: var(--sp-2); border-radius: var(--r-ctl); }
+.al-page .dl-search input { font-size: var(--fs-base); line-height: var(--lh-base); }
+.al-page .dl-active { gap: var(--sp-2); margin: var(--stack-gap) 0 0; align-items: center; }
+.al-page .dl-chip { height: var(--ctl-h-sm); padding: 0 var(--sp-2) 0 var(--sp-3); gap: var(--sp-2); font-size: var(--fs-sm); }
+.al-page .dl-clear { height: var(--ctl-h-sm); padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.al-page .dl-fg { margin-top: calc(var(--block-gap) / 2); padding: calc(var(--block-gap) / 2) 0 0; }
+.al-page .dl-fg__h { gap: var(--sp-2); margin-bottom: var(--stack-gap); font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.al-page .dl-fg__h em { font-size: var(--fs-xs); }
+.al-page .dl-opt { height: var(--ctl-h-sm); padding: 0 var(--ctl-px); border: 1px solid transparent; gap: var(--sp-2); font-size: var(--fs-base); }
+.al-page .dl-opt__n { font-size: var(--fs-sm); }
+.al-page .dl-more { display: inline-flex; align-items: center; height: var(--ctl-h-sm); padding: 0 calc(var(--ctl-px) + 1px); font-size: var(--fs-sm); }
+.al-page .al-lbs { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.al-page .al-lbb { height: var(--ctl-h-sm); padding: 0 var(--ctl-px); gap: var(--sp-2); border-radius: var(--r-ctl); font-size: var(--fs-sm); }
+.al-page .al-lbs .al-lbb { font-size: var(--fs-sm); padding: 0 var(--ctl-px); gap: var(--sp-2); }
+.al-page .al-seg3 { gap: var(--sp-2); }
+.al-page .al-seg3 .al-lbb { height: var(--ctl-h); padding: 0 var(--sp-1); gap: 0; font-size: var(--fs-sm); }
+.al-page .al-seg3 .al-lbb b { font-size: var(--fs-xs); }
+.al-page .al-dates { flex-direction: column; align-items: stretch; gap: var(--sp-2); margin-top: var(--sp-2); font-size: 0; }
+.al-page .al-dates input { flex: none; width: 100%; height: var(--ctl-h); padding: 0 var(--ctl-px); font-size: var(--fs-base); border-radius: var(--r-ctl); }
+.al-page .al-dates > span { font-size: 0; line-height: 0; text-align: center; }
+.al-page .al-dates > span::after { content: "↓"; font-size: var(--fs-sm); line-height: var(--lh-tight); color: var(--fg-4); }
+.al-page .al-f-done { margin-top: var(--stack-gap); }
+
+/* Cột giữa */
+.al-page .dl-sec-h { gap: var(--sp-2); margin: 0 0 var(--stack-gap); }
+.al-page .dl-sec-h h3 { font-size: var(--fs-md); line-height: var(--lh-tight); }
+.al-page .dl-muted { font-size: var(--fs-sm); }
+.al-page p.dl-muted { margin: var(--sp-2) 0 0; font-size: var(--fs-xs); }
+.al-page .dl-sort { height: var(--ctl-h); padding: 0 var(--ctl-px); font-size: var(--fs-sm); border-radius: var(--r-ctl); }
+.al-page .al-mt { margin-top: var(--block-gap); }
+.al-page .al-mason { column-gap: var(--grid-gap); }
+.al-page .al-gi { margin: 0 0 var(--grid-gap); border-radius: var(--r-card); }
+.al-page .al-gi__m { gap: var(--sp-2); padding: var(--sp-2) var(--card-p-sm); font-size: var(--fs-xs); }
+.al-page .al-gi__m .al-badge { height: 20px; padding: 0 var(--sp-2); }
+.al-page .al-act { padding: 0 var(--card-p-sm) var(--card-p-sm); }
+.al-page .al-r { left: var(--sp-2); bottom: var(--sp-2); padding: 0 var(--sp-2); line-height: 20px; font-size: var(--fs-xs); }
+.al-page .al-live { top: var(--sp-2); right: var(--sp-2); padding: 0 var(--sp-2); line-height: 20px; font-size: var(--fs-xs); }
+.al-page .al-kind { top: var(--sp-2); left: var(--sp-2); padding: 0 var(--sp-2); line-height: 22px; font-size: var(--fs-xs); }
+.al-page .al-zoomh { right: var(--sp-2); bottom: var(--sp-2); padding: 0 var(--sp-2); line-height: 22px; font-size: var(--fs-xs); }
+.al-page .al-badge { gap: var(--sp-1); padding: 0 var(--sp-2); }
+.al-page .as-sbwrap .as-btn { height: var(--ctl-h); padding: 0 var(--btn-px); gap: var(--ctl-gap); font-size: var(--fs-base); }
+.al-page .as-sbwrap .as-btn.as-btn--sm { height: var(--ctl-h-sm); padding: 0 var(--btn-px-sm); gap: var(--ctl-gap); font-size: var(--fs-sm); border-radius: var(--r-ctl); }
+
+/* Chi tiết creative */
+.al-page .dl-card { border-radius: var(--r-card); }
+.al-page .al-ac { gap: var(--sp-4); padding: var(--card-p); }
+.al-page .al-ac__img { border-radius: var(--r-card); }
+.al-page .al-ac__info { gap: var(--stack-gap); }
+.al-page .al-ac__name { font-size: var(--fs-lg); line-height: var(--lh-tight); }
+.al-page .al-ac__sub { font-size: var(--fs-sm); line-height: var(--lh-base); }
+.al-page .dl-cd__meta { gap: var(--sp-2); margin: 0; }
+.al-page .dl-sku, .al-page .dl-pill { padding: 0 var(--sp-2); }
+.al-page .dl-shop { margin: 0; font-size: var(--fs-sm); }
+.al-page .al-kpiw { padding: 0 var(--card-p) var(--card-p); }
+.al-page .al-kpis6 { gap: var(--sp-3); }
+.al-page .dl-kpi { padding: var(--card-p-sm); gap: var(--sp-1); border-radius: var(--r-card); }
+.al-page .dl-kpi__l, .al-page .dl-kpi__s { font-size: var(--fs-xs); line-height: var(--lh-tight); }
+.al-page .dl-kpi__v { line-height: var(--lh-tight); }
+.al-page .dl-kpi__v.al-sm, .al-page .dl-kpi__v.dl-kpi__v--sm { font-size: var(--fs-md); line-height: var(--lh-tight); }
+.al-page .al-warn { margin: 0 var(--card-p) var(--card-p); padding: var(--card-p-sm); font-size: var(--fs-sm); }
+.al-page .dl-blk { padding: var(--card-p); }
+.al-page .dl-blk__h { gap: var(--sp-2); margin-bottom: var(--stack-gap); font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.al-page .al-segbar { height: 8px; margin: var(--sp-1) 0 var(--sp-2); border-radius: var(--sp-1); }
+.al-page .al-segl { gap: var(--sp-3); font-size: var(--fs-sm); }
+.al-page .al-segl b { font-size: var(--fs-base); }
+.al-page .dl-tg { gap: var(--sp-2); }
+.al-page .dl-tg__row { gap: var(--sp-3); align-items: center; }
+.al-page .dl-tg__l { padding-top: 0; font-size: var(--fs-sm); }
+.al-page .dl-tg__v { gap: var(--sp-2); }
+.al-page .dl-lk { height: var(--ctl-h-sm); padding: 0 var(--sp-3); gap: var(--sp-2); font-size: var(--fs-sm); }
+.al-page .al-copy { padding: var(--card-p-sm) var(--card-p); font-size: var(--fs-sm); border-radius: var(--r-card); }
+.al-page .al-copy b { font-size: var(--fs-base); margin-bottom: var(--sp-1); }
+.al-page .al-copy a { margin-top: var(--sp-2); }
+.al-page .al-tbl th { padding: var(--sp-2); font-size: var(--fs-xs); line-height: var(--lh-tight); }
+.al-page .al-tbl td { padding: var(--sp-2); font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.al-page .al-tbl td.al-nm small, .al-page .al-nm2 small { font-size: var(--fs-xs); }
+.al-page .al-nm2 b { line-height: var(--lh-tight); }
+.al-page .al-rt td { padding: var(--sp-3) var(--sp-2); }
+.al-page .al-st th, .al-page .al-st td { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+.al-page .al-st th:last-child, .al-page .al-st td:last-child, .al-page .al-rt th:last-child, .al-page .al-rt td:last-child { padding-right: var(--sp-4); }
+.al-page .al-cic { gap: var(--sp-2); }
+.al-page .al-chart .al-tblw { margin-top: var(--sp-3); }
+.al-page .al-legend { gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-2); font-size: var(--fs-xs); }
+.al-page .al-legend span { gap: var(--sp-1); }
+.al-page .al-tip { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1); font-size: var(--fs-xs); border-radius: var(--r-ctl); }
+
+/* Cột phải: Top 10 win / Xếp hạng concept / tile cùng concept — số, ảnh, chữ, giá trị cùng 1 đường giữa */
+.al-page .dl-c3h { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); line-height: var(--lh-tight); }
+.al-page .dl-c3s { margin: 0 0 var(--stack-gap); font-size: var(--fs-sm); line-height: var(--lh-base); }
+.al-page .al-weights { gap: var(--sp-2) var(--sp-3); margin-bottom: var(--stack-gap); font-size: var(--fs-sm); align-items: center; }
+.al-page .al-cond { gap: var(--sp-2); padding: var(--card-p-sm); margin-bottom: var(--stack-gap); font-size: var(--fs-sm); border-radius: var(--r-card); }
+.al-page .al-cond div { grid-template-columns: 110px 1fr; gap: var(--sp-3); }
+.al-page .al-cond p { margin: var(--sp-1) 0 0; line-height: var(--lh-base); }
+.al-page .dl-grid-tiles { gap: var(--grid-gap); }
+.al-page .dl-tile { border-radius: var(--r-card); }
+.al-page .dl-tile__b { padding: var(--card-p-sm); gap: var(--sp-1); }
+.al-page .dl-tile__t { font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.al-page .dl-tile__m { font-size: var(--fs-xs); line-height: var(--lh-tight); }
+.al-page .dl-score { top: var(--sp-2); left: var(--sp-2); padding: 0 var(--sp-2); line-height: 22px; font-size: var(--fs-xs); }
+.al-page .al-ns { gap: var(--sp-2); padding: var(--sp-1) 0; font-size: var(--fs-sm); line-height: var(--lh-base); }
+
+.al-page .al-rank, .al-page .al-tw { gap: var(--sp-1); margin-inline: calc(-1 * var(--sp-2)); }
+.al-page .al-rk { grid-template-columns: 24px minmax(0, 1fr) minmax(32px, 72px) 48px; gap: var(--sp-3); padding: var(--sp-2); font-size: var(--fs-sm); align-items: center; }
+.al-page .al-rk__n { text-align: right; font-size: var(--fs-sm); }
+.al-page .al-rk__t { display: flex; flex-direction: column; gap: var(--sp-1); }
+.al-page .al-rk__t b { font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.al-page .al-rk__t span { font-size: var(--fs-xs); line-height: var(--lh-tight); gap: var(--sp-1); }
+.al-page .al-rk__r { font-size: var(--fs-base); }
+.al-page .al-bar { height: 8px; border-radius: var(--sp-1); }
+.al-page .al-tw__seg { margin: 0 0 var(--sp-3); }
+.al-page .al-tw__note { margin: 0 0 var(--sp-3); line-height: var(--lh-base); }
+.al-page .al-tw__r { grid-template-columns: 24px 40px minmax(0, 1fr) 48px; gap: var(--sp-3); padding: var(--sp-2); align-items: center; }
+.al-page .al-tw__n { font-size: var(--fs-sm); text-align: right; }
+.al-page .al-tw__img { border-radius: var(--sp-2); }
+.al-page .al-tw__t { gap: var(--sp-1); }
+.al-page .al-tw__t b { font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.al-page .al-tw__t span { font-size: var(--fs-xs); line-height: var(--lh-tight); }
+.al-page .al-tw__roas { font-size: var(--fs-base); text-align: right; }
+
+/* Insight / Chân dung KH / Cấu trúc camp */
+.al-page .al-ins { padding: var(--page-px); }
+.al-page .al-ik { gap: var(--grid-gap); margin-bottom: var(--grid-gap); }
+.al-page .al-ig { gap: var(--grid-gap); }
+.al-page .al-ib { padding: var(--card-p); border-radius: var(--r-card); }
+.al-page .al-ib h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); line-height: var(--lh-tight); }
+.al-page .al-s { margin: 0 0 var(--stack-gap); font-size: var(--fs-xs); line-height: var(--lh-base); }
+.al-page .al-fac { grid-template-columns: 130px minmax(0, 1fr) 40px; gap: var(--sp-3); padding: var(--sp-1) 0; font-size: var(--fs-sm); }
+.al-page .al-fac--w { grid-template-columns: minmax(80px, 150px) minmax(0, 1fr) 48px; }
+.al-page .al-sea { padding: var(--sp-3) 0; }
+.al-page .al-sea__h { gap: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-2); font-size: var(--fs-sm); align-items: baseline; }
+.al-page .al-sea__h span { font-size: var(--fs-xs); }
+.al-page .al-sea__r { gap: var(--sp-2); }
+.al-page .al-sea__it { gap: var(--sp-2); padding: var(--sp-1); font-size: var(--fs-xs); }
+.al-page .al-sea__it img, .al-page .al-sea__it .dl-noimg { border-radius: var(--sp-2); }
+.al-page .al-fold { margin-top: var(--stack-gap); padding-top: var(--sp-2); }
+.al-page .al-fold summary { padding: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-sm); }
+.al-page .al-more-d { margin-top: var(--stack-gap); font-size: var(--fs-sm); }
+.al-page .al-more-d summary { padding: var(--sp-2) 0; }
+.al-page .al-note { margin: var(--stack-gap) 0 0; font-size: var(--fs-xs); }
+.al-page .al-insight { margin: var(--stack-gap) 0 0; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); border-radius: var(--r-ctl); }
+.al-page .al-insight b { margin-right: var(--sp-2); }
+.al-page .al-ib > .al-tblw, .al-page .al-ib > .al-chart { margin-bottom: var(--stack-gap); }
+.al-page .al-ib > .al-tblw + .al-tblw, .al-page .al-gap, .al-page .al-mt12 { margin-top: var(--stack-gap); }
+.al-page .al-gap { height: var(--stack-gap); }
+.al-page .al-heat { gap: var(--sp-1); margin-bottom: var(--stack-gap); }
+.al-page .al-heat__h { font-size: var(--fs-xs); }
+.al-page .al-heat__c { min-height: 48px; border-radius: var(--sp-2); }
+.al-page .al-heat__c b { font-size: var(--fs-md); } .al-page .al-heat__c small { font-size: var(--fs-xs); }
+.al-page .al-stp { gap: var(--sp-3); }
+.al-page .al-stp__c { padding: var(--card-p-sm); border-radius: var(--r-ctl); }
+.al-page .al-stp__c h5 { margin: 0 0 var(--sp-2); font-size: var(--fs-base); line-height: var(--lh-tight); }
+.al-page .al-stp__c h5 small { margin-left: var(--sp-2); font-size: var(--fs-xs); }
+.al-page .al-stp__r { gap: var(--sp-2); padding: var(--sp-1) 0; font-size: var(--fs-sm); }
+.al-page .al-sec { margin-bottom: var(--block-gap); }
+.al-page .al-h3 { margin: 0 0 var(--stack-gap); font-size: var(--fs-lg); line-height: var(--lh-tight); gap: var(--sp-1) var(--sp-3); }
+.al-page .al-h3 small { font-size: var(--fs-xs); }
+.al-page .al-reco { gap: var(--grid-gap); }
+.al-page .al-reco__l { gap: var(--sp-3); }
+.al-page .al-rc { padding: var(--card-p-sm); gap: var(--sp-1); border-radius: var(--r-ctl); }
+.al-page .al-rc__h { gap: var(--sp-2); align-items: center; }
+.al-page .al-rc p { font-size: var(--fs-sm); line-height: var(--lh-base); }
+.al-page .al-rc small, .al-page .al-rc em { font-size: var(--fs-xs); }
+
+/* Template win */
+.al-page .al-tpl { column-gap: var(--grid-gap); gap: var(--grid-gap); }
+.al-page .al-tc { margin: 0 0 var(--grid-gap); border-radius: var(--r-card); }
+.al-page .al-tc__b { padding: var(--card-p-sm); gap: var(--sp-1); font-size: var(--fs-xs); line-height: var(--lh-tight); }
+.al-page .al-tc__b b { font-size: var(--fs-sm); line-height: var(--lh-tight); }
+
+/* Lightbox */
+.al-lb { padding: var(--page-px, 24px); }
+.al-lb__in { gap: var(--sp-3); }
+.al-lb__note { font-size: var(--fs-base, 13px); line-height: var(--lh-base, 1.5); }
+.al-lb__x { top: var(--sp-4); right: var(--sp-4); width: var(--ctl-h, 40px); height: var(--ctl-h, 40px); }
+
+@media (max-width: 1279px) {
+  .al-page .dl-col--f { padding-left: var(--card-p); }
+  .al-page .al-ik--6 { gap: var(--grid-gap); }
+}
+@media (max-width: 767px) {
+  .al-page .dl-top { padding: var(--sp-3) var(--page-px); gap: var(--sp-2); }
+  .al-page .dl-btn--filters { padding: 0 var(--btn-px-sm); }
+  .al-page .dl-col { padding: var(--card-p) var(--page-px); }
+  .al-page .dl-mtabs { gap: var(--sp-2); padding: var(--sp-2) var(--page-px); }
+  .al-page .dl-mtabs button { height: var(--ctl-h-sm); font-size: var(--fs-sm); }
+  .al-page .al-vt button { padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+  .al-page .al-ac { padding: var(--card-p); }
+  .al-page .al-kpiw { padding: 0 var(--card-p) var(--card-p); }
+  .al-page .al-ins { padding: var(--page-px); }
+  .al-page .al-fac { grid-template-columns: 96px minmax(0, 1fr) 32px; }
+  .al-page .al-rk { grid-template-columns: 24px minmax(0, 1fr) 48px; }
+  .al-page .al-tpl { gap: var(--grid-gap); }
+  .al-page .al-dates { flex-direction: row; align-items: center; }
+  .al-page .al-dates > span::after { content: "→"; }
+  .al-page .al-dates input { flex: 1; width: auto; min-width: 0; }
+  .al-page .al-legend { gap: var(--sp-1) var(--sp-2); }
+}
+
+/* KPI trong thẻ chi tiết: cột giữa chỉ ~420px nên 4 ô/hàng làm chữ phụ bị cắt → luôn 2×2 (chia hết cột) */
+.al-page .al-kpis6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

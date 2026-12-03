@@ -11,7 +11,7 @@ function RankTable({ rows, showCr, showLift, max, start = 1 }: { rows: RowIn[]; 
       <table className="al-tbl al-rt">
         <thead>
           <tr>
-            <th>#</th><th>Tên</th>{showCr && <th>Creative</th>}<th>Test đủ data</th><th>Tỉ lệ thắng</th><th>Chi</th>
+            <th>#</th><th className="al-l">Tên</th>{showCr && <th>Creative</th>}<th>Test đủ data</th><th>Tỉ lệ thắng</th><th>Chi</th>
             <th className="al-l">ROAS điều chỉnh <small>(khoảng tin cậy)</small></th>{showLift && <th>Lift</th>}<th>Tin cậy</th>
           </tr>
         </thead>
