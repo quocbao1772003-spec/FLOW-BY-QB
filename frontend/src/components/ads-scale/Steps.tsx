@@ -45,7 +45,7 @@ export function Step1({ job, cl, busy, setHasProd, onRe }: { job: AsJob; cl: boo
         <div className="as-src1__img">{src.thumb ? <img src={asMedia(src.thumb)} alt="" /> : null}<span className={`as-cc__sc${cl ? "" : " as-hi"}`}>{cl ? src.brand : `Win ${src.win_score ?? ""}`}</span></div>
         <div className="as-src1__m">{cl ? <span className="as-chip as-chip--bad">Đối thủ · chỉ tham chiếu</span> : <><span className="as-chip as-chip--ok">ROAS {(src.roas ?? 0).toFixed(2)}</span><span className="as-chip">Chi ${Math.round(src.spend ?? 0).toLocaleString("en")}</span></>}</div>
         <div>
-          <div className="as-ff__h" style={{ marginBottom: 6 }}>Template nhận diện</div>
+          <div className="as-ff__h" style={{ marginBottom: 8 }}>Template nhận diện</div>
           <div className="as-src1__m"><span className="as-chip as-chip--ind"><AsIcon n="sparkle" />{valStr(an?.template) || valStr(src.tpl) || "Đang nhận diện…"}</span>{conf != null && <span className="as-chip as-chip--src">AI · tin cậy {conf}%</span>}</div>
         </div>
       </div>
@@ -151,7 +151,7 @@ export function Step2({ job, setJob, presets, busy, act }: { job: AsJob; setJob(
           </button>
         ))}
       </div>
-      {custom && <div className="as-mt"><div className="as-ff__h" style={{ marginBottom: 6 }}>Link SP (mỗi dòng 1 link)</div><textarea className="as-inp as-ta" rows={3} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://handoranails.com/products/…" /></div>}
+      {custom && <div className="as-mt"><div className="as-ff__h" style={{ marginBottom: 8 }}>Link SP (mỗi dòng 1 link)</div><textarea className="as-inp as-ta" rows={3} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://handoranails.com/products/…" /></div>}
       <div className="as-sech as-mt">
         <h2 className="as-h2" style={{ fontSize: 14 }}>Xem trước · {list.find((x) => x.id === preset)?.name || preset}</h2><span className="as-sp" />
         <span className="as-chip as-chip--ind">Bỏ tick để loại SP</span>
@@ -309,7 +309,7 @@ function ItemCard({ it, job, setJob, act, busy, sel, onSel, onOpen }: { it: AsIt
         <div className="as-qa">{(it.qa_json || []).map((q) => <div key={q.code} className={q.pass ? "as-p" : q.hard === false ? "as-s" : "as-f"} title={q.hard === false && !q.pass ? "Tiêu chí mềm: không chặn gửi" : undefined}><AsIcon n={q.pass ? "check" : q.hard === false ? "alert" : "x"} /><span className="as-qn">{q.name}</span>{!q.pass && q.why ? <span className="as-why">{q.why}</span> : null}</div>)}</div>
         {st === "rejected" && it.reason && <div className="as-reason"><AsIcon n="alert" size={14} /><span>Lý do: {it.reason}</span></div>}
         {rej && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <textarea className="as-inp as-ta" rows={2} placeholder="Lý do từ chối (bắt buộc)" value={reason} onChange={(e) => { setReason(e.target.value); setEr(""); }} />
             {er && <span className="as-reason">{er}</span>}
           </div>

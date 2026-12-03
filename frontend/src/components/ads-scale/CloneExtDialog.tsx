@@ -84,7 +84,7 @@ export function CloneExtDialog({ onClose }: { onClose(): void }) {
             <input className="as-inp" placeholder="Hoặc dán link ảnh / link trang (lấy og:image)" value={url} onChange={(e) => onUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && ok && !busy) void go(); }} />
           </div>
           <div>
-            <div className="as-ff__h" style={{ marginBottom: 6 }}>Yêu cầu riêng (không bắt buộc)</div>
+            <div className="as-ff__h" style={{ marginBottom: 8 }}>Yêu cầu riêng (không bắt buộc)</div>
             <textarea className="as-inp as-ta" rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Ví dụ: vibe mùa đông ấm, giữ bố cục tối giản, chữ to hơn…" />
           </div>
           <div className="as-note"><AsIcon n="shield" size={16} /><span>Mẫu thuộc ngành nào cũng được. Máy chỉ học bố cục và phong cách, rồi dựng lại bằng SP móng Handora.</span></div>

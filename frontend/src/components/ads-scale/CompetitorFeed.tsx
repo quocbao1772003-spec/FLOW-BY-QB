@@ -207,7 +207,7 @@ export function CompetitorFeed() {
         <div>
           {data === null && !err && <div className="as-empty">Đang tải…</div>}
           {data && data.items.length === 0 && <div className="as-empty">Không có ad khớp bộ lọc. Feed được cập nhật mỗi ngày bởi runner.</div>}
-          {data && <div className="af-top" style={{ marginBottom: 10 }}><span><b>{data.total}</b> ad</span></div>}
+          {data && <div className="af-top" style={{ marginBottom: 12 }}><span><b>{data.total}</b> ad</span></div>}
           {data && data.items.length > 0 && (
             <Masonry items={data.items} render={(a) => <Card key={a.id} a={a} busy={busy === a.id} onOpen={() => setDetail(a)} onClone={() => void clone(a)} />} />
           )}
