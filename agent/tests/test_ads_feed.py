@@ -55,7 +55,7 @@ def test_import_score_feed_facets(client, feedenv):
     assert client.post("/api/af/feed/import", json=_ads()).json()["upserted"] == 4
     a1 = client.get("/api/af/feed/item/a1").json()
     assert a1["score"] == 100 and a1["score_parts"]["label"] == "Rất hiệu quả" and a1["win_signal"] == 1
-    assert a1["platforms"] == ["facebook", "instagram"] and a1["target"]["has_data"] and a1["media_list"] == ["feed/a1_1.jpg"]
+    assert a1["media_path"] is None and a1["platforms"] == ["facebook", "instagram"] and a1["target"]["has_data"] and a1["media_list"] == ["feed/a1_1.jpg"]
     a2 = client.get("/api/af/feed/item/a2").json()
     assert a2["score"] == 14 and a2["score_parts"]["label"] == "Chưa rõ" and a2["win_signal"] == 0 and a2["target"] == {"has_data": False}
     a3 = client.get("/api/af/feed/item/a3").json()
@@ -86,3 +86,9 @@ def test_import_score_feed_facets(client, feedenv):
     f = client.get("/api/af/facets").json()
     assert f["total"] == 4 and {x["key"]: x["n"] for x in f["brand"]} == {"Ersa": 2, "Glamnetic": 2}
     assert {x["key"]: x["n"] for x in f["type"]}["image"] == 2 and f["competitors"] == 0
+
+
+def test_media_prefix(client, feedenv):
+    client.post("/api/af/feed/import", json=[{"id": "m1", "brand": "X", "media_path": "m1.jpg", "thumb_path": "feed/m1_t.jpg", "media_list": ["m1_1.jpg"]}])
+    r = client.get("/api/af/feed/item/m1").json()
+    assert r["media_path"] == "feed/m1.jpg" and r["thumb_path"] == "feed/m1_t.jpg" and r["media_list"] == ["feed/m1_1.jpg"]

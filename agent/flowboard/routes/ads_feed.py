@@ -284,12 +284,19 @@ def facets() -> dict:
             "competitors": db.execute("select count(*) from competitors where active=1").fetchone()[0]}
 
 
+def _feed_rel(p: Optional[str]) -> Optional[str]:
+    """Đường dẫn media luôn nằm dưới feed/ (như /api/as/feed/media)."""
+    if not p or re.match(r"^(https?:)?//", p) or p.startswith(("/", "feed/")):
+        return p
+    return "feed/" + p.replace("\\", "/")
+
+
 def _thumb_size(rel: Optional[str]) -> tuple[Optional[int], Optional[int]]:
     if not rel:
         return None, None
     try:
         from PIL import Image  # type: ignore
-        f = sc._media_path("feed/" + rel.replace("\\", "/").lstrip("/"))
+        f = sc._media_path(rel)
         if f.is_file():
             with Image.open(f) as im:
                 return im.size
@@ -318,6 +325,10 @@ def feed_import(ads: List[dict]) -> dict:
                 cur[c] = _dump(v) if c in _JSON_COLS else v
             if "active" in cur and cur["active"] is not None:
                 cur["active"] = int(bool(cur["active"]))
+            for c in ("media_path", "thumb_path"):
+                cur[c] = _feed_rel(cur.get(c))
+            if cur.get("media_list"):
+                cur["media_list"] = json.dumps([_feed_rel(x) for x in (_j(cur["media_list"]) or [])], ensure_ascii=False)
             cur.setdefault("first_seen", now)
             if not cur.get("w") and cur.get("thumb_path"):
                 cur["w"], cur["h"] = _thumb_size(cur["thumb_path"])
