@@ -326,3 +326,25 @@ input,textarea,select{box-sizing:border-box}
 
 /* 03/12: 390px tiêu đề wizard đè chip cảnh báo -> chip chỉ còn icon */
 @media (max-width:767px){.as-wz-top{gap:8px;padding:10px 12px}.as-wz-top h1{overflow:hidden;text-overflow:ellipsis}.as-wz-top .as-chip--warn{font-size:0;gap:0;padding:6px;flex:none}.as-wz-top .as-chip--warn svg{width:16px;height:16px}}
+
+/* Tab Scale: lưới thẻ job (03/12) */
+.as-jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.as-root .as-jc{display:flex;flex-direction:column;min-width:0;padding:0;text-align:left;background:var(--surface-1);border:1px solid var(--border-alpha-1);border-radius:var(--r2);overflow:hidden;cursor:pointer;transition:border-color .15s,transform .15s}
+.as-root .as-jc:hover{border-color:var(--border-alpha-2,var(--fg-4));transform:translateY(-1px)}
+.as-jc--test{opacity:.6}
+.as-jc-th{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:4/5;background:var(--surface-2);color:var(--fg-4);overflow:hidden}
+.as-jc-th img{width:100%;height:100%;object-fit:cover;display:block}
+.as-jc-th>svg{width:28px;height:28px}
+.as-root .as-jc-st{position:absolute;top:8px;left:8px;height:24px;font-size:11.5px;backdrop-filter:blur(6px);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.as-jc-st:not(.as-chip--ok):not(.as-chip--warn):not(.as-chip--bad):not(.as-chip--ind){background:rgba(20,20,24,.72);color:#e9e9ee}
+.as-jc-bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.4)}
+.as-jc-bar i{display:block;height:100%;background:var(--accent,#6366f1)}
+.as-jc-b{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px;min-width:0}
+.as-jc-t{font-size:13.5px;font-weight:600;color:var(--fg-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.as-jc-s{font-size:12px;color:var(--fg-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.as-jc-m{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg-2);min-width:0}
+.as-jc-d{font-size:11.5px;color:var(--fg-4)}
+.as-jtoggle{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg-3);white-space:nowrap;cursor:pointer}
+.as-jtoggle input{accent-color:var(--accent,#6366f1)}
+@media (max-width:767px){.as-jgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.as-jc-b{padding:8px 10px 10px}.as-jc-t{font-size:13px}}
+.as-jc-m .as-sp{flex:1}
