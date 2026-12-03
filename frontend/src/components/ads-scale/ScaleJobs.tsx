@@ -4,6 +4,7 @@ import { asApi, asMedia, type AsCandidate, type AsJob } from "./api";
 import { openScale } from "./openScale";
 import { CloneExtDialog } from "./CloneExtDialog";
 import { loadCandidates } from "./ScaleButton";
+import { alMedia } from "../ads-library/api";
 import "./ads-scale.css";
 
 const ST: Record<string, [string, string]> = {
@@ -29,13 +30,15 @@ function view(j: AsJob, cand: Map<string, AsCandidate>) {
   const ext = j.source_key.startsWith("ext:");
   const c = cand.get(j.source_key);
   const prods = (j.products_json || []).filter((x: any) => x.picked !== false);
-  const thumb = (ext ? p.thumb : p.src?.thumb) || c?.thumb || (prods[0] as any)?.image || null;
+  const own = ext ? p.thumb : p.src?.thumb;
+  const lib = !own && c?.thumb ? alMedia(c.thumb) : "";
+  const thumb = own || lib || (prods[0] as any)?.image || null;
   const name = p.label || p.src?.name || c?.name || (prods[0] as any)?.title || (ext ? "Mẫu ngoài" : j.kind === "clone" ? "Ad đối thủ" : "Creative win");
   const n = p.n || prods.length || 0;
   const pn = prods.map((x: any) => x.title).filter(Boolean);
   const sub = [n ? `${n} mẫu` : "", pn.length ? pn.slice(0, 3).join(", ") + (pn.length > 3 ? ` +${pn.length - 3}` : "") : ""].filter(Boolean).join(" · ");
   const type = ext ? "Mẫu ngoài" : j.kind === "clone" ? "Clone đối thủ" : "Scale win";
-  return { thumb: thumb ? (/^https?:/.test(thumb) ? small(thumb) : asMedia(thumb)) : "", name, sub, type };
+  return { thumb: !thumb ? "" : /^https?:/.test(thumb) ? small(thumb) : thumb.startsWith("/") ? thumb : asMedia(thumb), name, sub, type };
 }
 
 /** Tab "Scale": lưới thẻ job gần đây để mở lại. */
