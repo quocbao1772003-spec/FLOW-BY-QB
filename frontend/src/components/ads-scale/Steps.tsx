@@ -250,12 +250,15 @@ export function Step4({ camp, setCamp, saveCamp, busy, onRe, prompt, setPrompt }
   );
 }
 
+const LIVE_ST: Record<string, string> = { pending: "Chờ", gen: "Đang tạo ảnh", qa: "Đang QA", ready: "Xong", approved: "Đã duyệt", rejected: "Từ chối", redo: "Làm lại", failed: "Lỗi" };
+
 export function Step5({ job, generating, hasProd }: { job: AsJob; generating: boolean; hasProd: boolean }) {
   const items = job.items || [];
   const pr = job.progress_json || {};
   const prods = job.products_json || [];
   const n = items.length || (hasProd ? prods.filter((p) => p.picked !== false).length : job.params_json?.n || 5);
   const done = items.filter((i) => ["ready", "approved", "rejected"].includes(i.status)).length;
+  const logs = pr.log || [];
   const pct = pr.pct ?? (n ? Math.round((done / n) * 100) : 0);
   const rows: { h: string; t: string; sku: string; img?: string | null; d: number }[] = items.length
     ? items.map((i) => { const p = prods.find((x) => x.handle === i.product_handle); return { h: i.id, t: p?.title || i.product_handle || `Creative ${i.idx + 1}`, sku: p?.sku || i.product_handle || "", img: p?.image, d: ITEM_DONE[i.status] ?? 0 }; })
@@ -284,8 +287,27 @@ export function Step5({ job, generating, hasProd }: { job: AsJob; generating: bo
       </div>
       <div className="as-mt">
         <div className="as-pbar"><i style={{ width: `${generating ? Math.max(pct, 3) : pct}%` }} /></div>
-        <p className="as-sub">{generating ? `Đang tạo ${done}/${n}${pr.eta_s ? ` · ${eta(pr.eta_s)}` : ""}${pr.stage ? ` · ${pr.stage}` : ""}` : "Chưa bắt đầu · sẽ không tạo hay bật ads trên Meta"}</p>
+        <p className="as-sub">{generating ? `Đang tạo ảnh ${Math.min(done + 1, n)}/${n} · xong ${done}${pr.eta_s ? ` · ${eta(pr.eta_s)}` : ""}` : items.length ? `Đã tạo ${done}/${n}` : "Chưa bắt đầu · sẽ không tạo hay bật ads trên Meta"}</p>
       </div>
+      {items.length > 0 && (
+        <div className="as-mt">
+          <h3 className="as-h3">Creative ({done}/{n})</h3>
+          <div className="as-lg">
+            {items.map((it) => (
+              <figure key={it.id} className={`as-lg__c${it.image_path ? "" : " as-sk"}`}>
+                {it.image_path ? <img src={asMedia(it.image_path)} alt="" loading="lazy" /> : <span className="as-lg__st">{generating && (it.status === "gen" || it.status === "qa") ? <span className="as-spin" /> : null}{LIVE_ST[it.status] || it.status}</span>}
+                <figcaption>#{it.idx + 1} · {LIVE_ST[it.status] || it.status}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      )}
+      {logs.length > 0 && (
+        <div className="as-mt">
+          <h3 className="as-h3">Nhật ký</h3>
+          <ol className="as-log" aria-live="polite">{logs.slice(-8).map((l, k) => <li key={k}>{l}</li>)}</ol>
+        </div>
+      )}
     </div>
   );
 }
