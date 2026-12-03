@@ -324,6 +324,18 @@ function ItemCard({ it, job, setJob, act, busy }: { it: AsItem; job: AsJob; setJ
   );
 }
 
+function OrigCard({ thumb, label }: { thumb: string; label: string }) {
+  return (
+    <article className="as-rc as-orig">
+      <div className="as-rc__img">
+        <img src={asMedia(thumb)} alt="Creative gốc" />
+        <span className="as-chip as-chip--ind"><AsIcon n="image" />Ảnh gốc</span>
+      </div>
+      <div className="as-rc__b"><div className="as-sub" style={{ margin: 0 }}>{label} · chỉ để so sánh, không gửi chạy</div></div>
+    </article>
+  );
+}
+
 export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob): void; act: Act; busy: boolean }) {
   const items = job.items || [];
   const approved = items.filter((i) => i.status === "approved");
@@ -341,6 +353,10 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
     const t = setInterval(() => asApi.job(job.id).then(setJob).catch(() => undefined), 3000);
     return () => clearInterval(t);
   }, [redoing, job.id, setJob]);
+  // Ảnh creative GỐC (mẫu ngoài / ad đối thủ / ad win) đặt cạnh creative mới để so sánh khi duyệt
+  const pj = job.params_json || {};
+  const origThumb: string | undefined = pj.thumb || pj.src?.thumb || undefined;
+  const origLabel = job.source_key.startsWith("ext:") ? "Mẫu ngoài" : job.kind === "clone" ? `Đối thủ${pj.src?.brand ? ` · ${pj.src.brand}` : ""}` : "Ad win gốc";
   const qaOk = items.length > 0 && items.every((i) => (i.qa_score ?? 0) >= 80 || i.status === "approved");
   return (
     <div>
@@ -348,7 +364,7 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
         <div><h2 className="as-h2">Kết quả · {items.length} creative mới</h2><p className="as-sub">1080×1350 · QA tự động chấm từng tiêu chí. Chỉ gửi Owner khi QA đạt.</p></div><span className="as-sp" />
         <button className="as-btn as-btn--pri" disabled={busy || sent || approved.length === 0 || !qaOk} onClick={async () => { await saveCopy(); await act("notify", {}, "Đang gửi Owner…"); setSent(true); }}><AsIcon n="send" />{sent ? "Đã gửi Owner" : "Gửi Owner duyệt (Tele)"}</button>
       </div>
-      <div className="as-rgrid">{items.map((it) => <ItemCard key={it.id} it={it} job={job} setJob={setJob} act={act} busy={busy} />)}</div>
+      <div className="as-rgrid">{origThumb && <OrigCard thumb={origThumb} label={origLabel} />}{items.map((it) => <ItemCard key={it.id} it={it} job={job} setJob={setJob} act={act} busy={busy} />)}</div>
       {items.length === 0 && <div className="as-empty">Chưa có creative.</div>}
       <div className="as-sech as-mt">
         <div><h2 className="as-h2">Ads copy · creative đã duyệt</h2><p className="as-sub">Sửa được trước khi chuyển cho người dựng ads. Không tạo/bật ads trên Meta.</p></div><span className="as-sp" />

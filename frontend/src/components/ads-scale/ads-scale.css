@@ -319,3 +319,6 @@ input,textarea,select{box-sizing:border-box}
 .as-cx__url{display:flex;gap:8px}
 .as-cx__url .as-inp{flex:1;min-width:0}
 @media(max-width:560px){.as-cx{padding:0;align-items:end}.as-cx__box{border-radius:var(--r2) var(--r2) 0 0;max-height:92dvh}}
+
+.as-orig{border-style:dashed;border-color:var(--border-alpha-2,rgba(255,255,255,.18))}
+.as-orig .as-rc__img img{opacity:.96}

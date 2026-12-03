@@ -410,10 +410,17 @@ async def item_image(iid: str, file: UploadFile = File(...)) -> dict:
     data = await file.read()
     if not data:
         raise HTTPException(422, "empty_file")
-    rel = f"{_safe(it['job_id'])}/{_safe(iid)}.png"
+    # tên file mới mỗi lần (làm lại): Cloudflare cache /media 4h theo URL -> cùng tên sẽ hiện ảnh cũ
+    rel = f"{_safe(it['job_id'])}/{_safe(iid)}_{int(time.time() * 1000)}.png"
     f = _media_path(rel)
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(data)
+    old = it["image_path"]
+    if old and old != rel:
+        try:
+            _media_path(old).unlink(missing_ok=True)
+        except Exception:
+            pass
     _write("update items set image_path=?, updated_at=? where id=?", (rel, _now(), iid))
     return _item(_get_item(iid))
 

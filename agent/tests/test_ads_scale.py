@@ -53,6 +53,11 @@ def test_flow(client, scale, tmp_path):
     r = client.post(f"/api/as/items/{iid}/image", files={"file": ("x.png", b"\x89PNG123", "image/png")}).json()
     assert r["image_path"].endswith(".png")
     assert client.get(f"/api/as/media/{r['image_path']}").content == b"\x89PNG123"
+    import time as _t; _t.sleep(0.01)
+    r2 = client.post(f"/api/as/items/{iid}/image", files={"file": ("x.png", b"\x89PNG456", "image/png")}).json()
+    assert r2["image_path"] != r["image_path"]  # làm lại -> URL mới (tránh cache Cloudflare)
+    assert client.get(f"/api/as/media/{r['image_path']}").status_code == 404
+    r = r2
     assert client.get("/api/as/media/..%2F..%2Fsecret.txt").status_code in (400, 404)
 
     assert client.post(f"/api/as/items/{iid}/decision", json={"decision": "reject"}).status_code == 422
