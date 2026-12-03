@@ -187,7 +187,7 @@ export function ScaleWizard({ jobId, onClose }: { jobId: string; onClose(): void
       {ro && !generating && <div className="as-viewbar" role="status"><AsIcon n="info" />Đang xem lại bước {steps.indexOf(step) + 1}: {ext && step === 1 ? "Phân tích mẫu" : NAMES[step]} (chỉ xem)<span className="as-sp" /><button type="button" className="as-btn as-btn--sm" onClick={back}>Về {NAMES[live]}</button></div>}
       {err && !busy && <div className="as-err"><AsIcon n="alert" />{err}</div>}
       <div className="as-sc-body">
-        <fieldset className="as-ro" disabled={ro || (generating && step !== 5 && step !== 6)} style={{ maxWidth: step === 6 ? 1240 : 1120, margin: "0 auto" }}>
+        <fieldset className="as-ro" disabled={step !== 5 && step !== 6 && (ro || generating)} style={{ maxWidth: step === 6 ? 1240 : 1120, margin: "0 auto" }}>
           {step === 1 && ext && <StepExt1 job={job} busy={lock} onRe={() => void act("analyze", {}, "Máy đang phân tích lại…")} />}
           {step === 1 && !ext && <Step1 job={job} cl={cl} busy={lock} setHasProd={setHasProd} onRe={() => void act("analyze", {}, "Máy đang phân tích lại…")} />}
           {step === 2 && <Step2 job={job} setJob={setJob} presets={presets} busy={lock} act={act} />}

@@ -209,9 +209,9 @@ fieldset.as-ro{border:0;padding:0;min-width:0}
 .as-hl.on{border-color:var(--indigo-line);background:var(--indigo-tint)}
 .as-hl span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.as-gt{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(5,minmax(0,1fr));align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--card-p);border-bottom:1px solid var(--border-alpha-0);min-height:56px}
+.as-gt{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(5,minmax(0,1fr));align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--card-p);border-bottom:1px solid var(--border-alpha-0);min-height:56px}
 .as-gt:last-child{border-bottom:0}
-.as-gt.head{min-height:40px;font-size:11.5px;color:var(--fg-4);padding-top:0;padding-bottom:0}
+.as-gt.as-head,.as-gt.head{min-height:40px;font-size:11.5px;color:var(--fg-4);padding-top:0;padding-bottom:0}
 .as-gt .as-rfc .as-th{width:36px;height:36px}
 .as-st{display:inline-flex;align-items:center;gap:var(--sp-1);height:24px;padding:0 var(--sp-2);border-radius:999px;font-size:11.5px;font-weight:600;background:var(--surface-2);color:var(--fg-3);white-space:nowrap;justify-self:start}
 .as-st svg{width:12px;height:12px}
@@ -290,7 +290,7 @@ fieldset.as-ro{border:0;padding:0;min-width:0}
   .as-rf{grid-template-columns:1fr;gap:var(--sp-2);padding:var(--sp-3) var(--card-p)}
   .as-rf.head{display:none}
   .as-gt{grid-template-columns:1fr 1fr;gap:var(--sp-2) var(--sp-3);padding:var(--sp-3) var(--card-p)}
-  .as-gt.head{display:none}
+  .as-gt.as-head,.as-gt.head{display:none}
   .as-gt>.as-rfc{grid-column:1/-1}
   .as-fld{grid-template-columns:1fr;gap:var(--sp-1)}.as-fld__l{min-height:0}
   .as-wz-foot .as-grow{display:none}
@@ -410,3 +410,16 @@ input,textarea,select{box-sizing:border-box}
 .as-jc-m>span:not(.as-sp){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .as-jc-m>span:last-child{flex-shrink:0;overflow:visible;text-overflow:clip}
 .as-jc-m>.as-chip{flex-shrink:1;display:block;line-height:32px}
+
+/* Bước 5: creative xong hiện ngay trong bảng tiến độ */
+.as-gt .as-rfc .as-gcr{position:relative;flex-shrink:0;width:96px;height:120px;border-radius:var(--r-ctl);overflow:hidden;background:var(--surface-2);border:1px solid var(--border-alpha-0);padding:0;display:block}
+button.as-gcr{cursor:zoom-in}
+button.as-gcr:hover{border-color:var(--indigo-line)}
+button.as-gcr:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}
+.as-gcr img{width:100%;height:100%;object-fit:cover;display:block}
+.as-gcr__qa{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;font-size:var(--fs-xs);font-weight:700;white-space:nowrap}
+.as-gcr__qa.as-hi{background:rgba(22,101,52,.9)}
+.as-gcr--sk{display:flex;align-items:center;justify-content:center}
+.as-gcr--sk .as-gcr__ref{position:absolute;inset:0;opacity:.22;filter:grayscale(.4)}
+.as-gcr__st{position:relative;display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);font-size:var(--fs-xs);color:var(--fg-2);text-align:center;padding:0 var(--sp-1)}
+.as-gt:has(.as-gcr){min-height:136px}
