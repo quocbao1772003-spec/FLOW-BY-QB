@@ -26,7 +26,7 @@ export function ScaleJobs() {
   const [dlg, setDlg] = useState(false);
   useEffect(() => {
     let off = false;
-    const load = () => asApi.jobs().then((r) => !off && setJobs(r.items)).catch((e) => !off && setErr(String(e?.message || e)));
+    const load = () => asApi.jobs().then((r) => !off && setJobs(r.items.filter((j: any) => !j.params_json?.test))).catch((e) => !off && setErr(String(e?.message || e)));
     load();
     const t = setInterval(load, 5000);
     return () => { off = true; clearInterval(t); };
