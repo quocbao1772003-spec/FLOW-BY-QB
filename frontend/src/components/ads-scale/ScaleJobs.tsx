@@ -39,7 +39,7 @@ function view(j: AsJob, cand: Map<string, AsCandidate>) {
   const pn = prods.map((x: any) => x.title).filter(Boolean);
   const sub = [n ? `${n} mẫu` : "", pn.length ? pn.slice(0, 3).join(", ") + (pn.length > 3 ? ` +${pn.length - 3}` : "") : ""].filter(Boolean).join(" · ");
   const type = ext ? "Mẫu ngoài" : j.kind === "clone" ? "Clone đối thủ" : "Scale win";
-  return { thumb: !thumb ? "" : /^https?:/.test(thumb) ? small(thumb) : thumb.startsWith("/") ? thumb : asMedia(thumb), name, sub, type };
+  return { thumb: !thumb ? "" : /^https?:/.test(thumb) ? small(thumb) : thumb.startsWith("/api/al/media/") ? alThumb(thumb.slice(14), 480) : thumb.startsWith("/") ? thumb : asMedia(thumb), name, sub, type };
 }
 
 /** Tab "Scale": lưới thẻ job gần đây để mở lại. */
