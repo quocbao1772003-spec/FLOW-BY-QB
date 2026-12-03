@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconSearch, IconClose } from "../../canvas/icons";
-import { alApi, alMedia, type AlCard, type AlDetail, type AlFacets, type AlInsight, type AlMeta, type AlQuery, type AlSeason, type AlConcept, type AlDay, type AlLife, type AlTemplate, type AlTop } from "./api";
+import { alApi, alMedia, alThumb, type AlCard, type AlDetail, type AlFacets, type AlInsight, type AlMeta, type AlQuery, type AlSeason, type AlConcept, type AlDay, type AlLife, type AlTemplate, type AlTop } from "./api";
 import { LABEL_VI, LABEL_TONE, BM_VI, KIND_VI, SEG_VI, money, roasFmt, reason, season, cond } from "./labels";
 import { LifeChart } from "./LifeChart";
 import { Lightbox } from "./Lightbox";
@@ -67,7 +67,7 @@ function Badge({ l }: { l: string | null | undefined }) {
 }
 
 function Thumb({ c, cls }: { c: { thumb: string | null; kind?: string }; cls?: string }) {
-  return c.thumb ? <img className={cls} src={alMedia(c.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">{c.kind ? KIND_VI[c.kind] || c.kind : "—"}</span>;
+  return c.thumb ? <img className={cls} src={alThumb(c.thumb, 480)} alt="" loading="lazy" decoding="async" /> : <span className="dl-noimg">{c.kind ? KIND_VI[c.kind] || c.kind : "—"}</span>;
 }
 
 function addDays(d: string, n: number): string {
@@ -650,13 +650,13 @@ function InsightView({ meta, onCreative }: { meta: AlMeta | null; onCreative(k: 
               <div className="al-sea__r">
                 {s.win.slice(0, 4).map((r) => (
                   <button key={"w" + r.creative_key} type="button" className="al-sea__it" onClick={() => onCreative(r.creative_key)} title={(r.conditions || []).join(" · ")}>
-                    {r.thumb ? <img src={alMedia(r.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">—</span>}
+                    {r.thumb ? <img src={alThumb(r.thumb, 160)} alt="" loading="lazy" decoding="async" /> : <span className="dl-noimg">—</span>}
                     <span><Badge l="win" /> {r.concept_name || r.concept_id} · ROAS {roasFmt(r.roas)}</span>
                   </button>
                 ))}
                 {s.loss.slice(0, 2).map((r) => (
                   <button key={"l" + r.creative_key} type="button" className="al-sea__it" onClick={() => onCreative(r.creative_key)} title={r.fix_hint || ""}>
-                    {r.thumb ? <img src={alMedia(r.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">—</span>}
+                    {r.thumb ? <img src={alThumb(r.thumb, 160)} alt="" loading="lazy" decoding="async" /> : <span className="dl-noimg">—</span>}
                     <span><Badge l="loss" /> {r.concept_name || r.concept_id}{r.loss_codes?.length ? ` · ${r.loss_codes.map(([c]) => reason(c)).join(", ")}` : ""}</span>
                   </button>
                 ))}
@@ -737,7 +737,7 @@ function TopWin({ onOpen }: { onOpen(k: string): void }) {
           {data.items.map((x, i) => (
             <button key={x.key} type="button" className="al-tw__r" onClick={() => onOpen(x.key)}>
               <span className="al-tw__n">{i + 1}</span>
-              <span className="al-tw__img">{x.thumb ? <img src={alMedia(x.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">{KIND_VI[x.type] || "—"}</span>}</span>
+              <span className="al-tw__img">{x.thumb ? <img src={alThumb(x.thumb, 160)} alt="" loading="lazy" decoding="async" /> : <span className="dl-noimg">{KIND_VI[x.type] || "—"}</span>}</span>
               <span className="al-tw__t"><b>{x.name}</b><span>Chi {money(x.spend)} · {x.purchases} đơn</span></span>
               <span className="al-tw__roas">{roasFmt(x.roas)}</span>
             </button>

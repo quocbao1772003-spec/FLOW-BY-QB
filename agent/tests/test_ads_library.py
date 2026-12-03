@@ -153,3 +153,21 @@ def test_top_win_window(client, adslib):
     # cửa sổ 7 ngày tính lùi từ ngày lớn nhất (01/11) nên a2 (01/10) không vào; a1 vẫn vào
     assert [y["key"] for y in client.get("/api/al/top?days=7").json()["items"]] == ["i:aaa"]
     assert client.get("/api/al/top?days=9").status_code == 422
+
+
+def test_media_thumb_resizes_and_caches(client, adslib):
+    from PIL import Image
+
+    d = al.AL_DIR / "media" / "img"
+    d.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (1080, 1350), (200, 100, 150)).save(d / "big.jpg", quality=95)
+    r = client.get("/api/al/media/img/big.jpg?w=320")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/webp"
+    import io
+    im = Image.open(io.BytesIO(r.content))
+    assert im.size == (320, 400)
+    assert (al.AL_DIR / "thumbs" / "320" / "img" / "big.jpg.webp").is_file()
+    # w lạ → ảnh gốc
+    r2 = client.get("/api/al/media/img/big.jpg?w=333")
+    assert r2.status_code == 200 and "jpeg" in r2.headers["content-type"]
+    assert client.get("/api/al/media/../x.jpg?w=320").status_code in (400, 404)

@@ -4,7 +4,7 @@ import { asApi, asMedia, type AsCandidate, type AsJob } from "./api";
 import { openScale } from "./openScale";
 import { CloneExtDialog } from "./CloneExtDialog";
 import { loadCandidates } from "./ScaleButton";
-import { alMedia } from "../ads-library/api";
+import { alThumb } from "../ads-library/api";
 import { isRestartError, RESTART_MESSAGE } from "../../lib/fetchRetry";
 import "./ads-scale.css";
 
@@ -32,7 +32,7 @@ function view(j: AsJob, cand: Map<string, AsCandidate>) {
   const c = cand.get(j.source_key);
   const prods = (j.products_json || []).filter((x: any) => x.picked !== false);
   const own = ext ? p.thumb : p.src?.thumb;
-  const lib = !own && c?.thumb ? alMedia(c.thumb) : "";
+  const lib = !own && c?.thumb ? alThumb(c.thumb, 480) : "";
   const thumb = own || lib || (prods[0] as any)?.image || null;
   const name = p.label || p.src?.name || c?.name || (prods[0] as any)?.title || (ext ? "Mẫu ngoài" : j.kind === "clone" ? "Ad đối thủ" : "Creative win");
   const n = p.n || prods.length || 0;

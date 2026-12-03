@@ -182,6 +182,8 @@ export interface AlTemplate extends AlCard {
 export interface AlTop { key: string; name: string; concept: string | null; thumb: string | null; spend: number; roas: number; purchases: number; type: string }
 
 export const alMedia = (p: string | null | undefined) => (p ? `/api/al/media/${p}` : "");
+/** Thumbnail nhỏ (webp, server cache) cho lưới/thẻ: w ∈ 160/320/480/640. Ảnh gốc chỉ dùng ở lightbox/nguồn Scale. */
+export const alThumb = (p: string | null | undefined, w: 160 | 320 | 480 | 640 = 480) => (p ? `/api/al/media/${p}${/\.(jpe?g|png|webp)$/i.test(p) ? `?w=${w}` : ""}` : "");
 
 export const alApi = {
   meta: () => api<AlMeta>("/api/al/meta"),

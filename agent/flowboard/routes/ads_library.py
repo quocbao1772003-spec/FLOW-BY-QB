@@ -449,14 +449,46 @@ def insight() -> dict:
     return {"meta": meta(), "labels": lab, "budget_modes": bm, "reasons": reasons, "concepts": concepts()["items"]}
 
 
+_THUMB_W = (160, 320, 480, 640)
+_THUMB_LOCK = threading.Lock()
+
+
+def _thumb(f, rel: str, w: int):
+    """Bản thu nhỏ webp rộng w px, cache ở AL_DIR/thumbs/<w>/<rel>.webp (tạo 1 lần)."""
+    out = AL_DIR / "thumbs" / str(w) / (rel + ".webp")
+    if out.is_file() and out.stat().st_mtime >= f.stat().st_mtime:
+        return out
+    from PIL import Image  # type: ignore
+
+    with _THUMB_LOCK:
+        if out.is_file() and out.stat().st_mtime >= f.stat().st_mtime:
+            return out
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with Image.open(f) as im:
+            im = im.convert("RGB")
+            if im.width > w:
+                im = im.resize((w, max(1, round(im.height * w / im.width))), Image.LANCZOS)
+            tmp = out.with_suffix(".tmp")
+            im.save(tmp, "WEBP", quality=80, method=4)
+            tmp.replace(out)
+    return out
+
+
 @router.get("/media/{path:path}")
-def media(path: str):
+def media(path: str, w: Optional[int] = Query(None)):
     root = (AL_DIR / "media").resolve()
-    f = (root / path.replace("\\", "/")).resolve()
+    rel = path.replace("\\", "/")
+    f = (root / rel).resolve()
     try:
         f.relative_to(root)
     except ValueError:
         raise HTTPException(status_code=400, detail="bad_path")
     if not f.is_file():
         raise HTTPException(status_code=404, detail="not_found")
-    return FileResponse(str(f), headers={"Cache-Control": "public, max-age=86400"})
+    cache = {"Cache-Control": "public, max-age=604800, immutable"} if w else {"Cache-Control": "public, max-age=86400"}
+    if w and w in _THUMB_W and f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+        try:
+            return FileResponse(str(_thumb(f, str(f.relative_to(root)).replace("\\", "/"), w)), media_type="image/webp", headers=cache)
+        except Exception:
+            pass  # ảnh hỏng/không đọc được → trả ảnh gốc
+    return FileResponse(str(f), headers=cache)
