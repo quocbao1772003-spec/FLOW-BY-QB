@@ -15,7 +15,7 @@ create table ads(ad_id text primary key, adset_id text, campaign_id text, creati
 create table creatives(creative_key text primary key, kind text, file_path text, thumb_path text, width int, height int,
   first_date text, last_date text, spend real, concept_id text, format text, subject text, season text, style text, main_color text,
   offer_image text, offer_copy text, copy_angle text, text_area_pct real);
-create table metrics_daily(ad_id text, date text, spend real, value real);
+create table metrics_daily(ad_id text, date text, spend real, value real, purchases int);
 create table metrics_segment_daily(ad_id text, date text, segment text, spend real, value real);
 create table concepts(concept_id text primary key, name text, description text, label text, n_creatives int, n_tests int, n_wins int,
   spend real, roas real, seasons text);
@@ -57,7 +57,7 @@ def adslib(tmp_path, monkeypatch):
         "insert into ads (ad_id,adset_id,campaign_id,creative_key,effective_status,created_time,headline) values (?,?,?,?,?,?,?)",
         [("a1", "s1", "c1", "i:aaa", "ACTIVE", "2026-11-01", "Get the look"), ("a2", "s2", "c2", "i:bbb", "PAUSED", "2026-10-01", "Sale")],
     )
-    db.executemany("insert into metrics_daily values (?,?,?,?)", [("a1", "2026-11-01", 100, 200), ("a2", "2026-10-01", 50, 20)])
+    db.executemany("insert into metrics_daily values (?,?,?,?,?)", [("a1", "2026-11-01", 100, 200, 5), ("a2", "2026-10-01", 50, 20, 0)])
     db.execute("insert into metrics_segment_daily values ('a1','2026-11-01','prospecting',80,150)")
     db.executemany(
         "insert into concepts values (?,?,?,?,?,?,?,?,?,?)",
@@ -142,3 +142,14 @@ def test_media_path_safety(client, adslib):
     assert client.get("/api/al/media/img/zzz.jpg").status_code == 404
     assert client.get("/api/al/media/..%2Fsecret.txt").status_code in (400, 404)
     assert client.get("/api/al/media/img/..%2F..%2Fsecret.txt").status_code in (400, 404)
+
+
+def test_top_win_window(client, adslib):
+    t = client.get("/api/al/top?days=30&n=10").json()
+    assert t["d1"] == "2026-11-01"
+    assert [x["key"] for x in t["items"]] == ["i:aaa"]
+    x = t["items"][0]
+    assert x["roas"] == 2.0 and x["purchases"] == 5 and x["spend"] == 100 and x["thumb"] == "img/a.jpg" and x["type"] == "image"
+    # cửa sổ 7 ngày tính lùi từ ngày lớn nhất (01/11) nên a2 (01/10) không vào; a1 vẫn vào
+    assert [y["key"] for y in client.get("/api/al/top?days=7").json()["items"]] == ["i:aaa"]
+    assert client.get("/api/al/top?days=9").status_code == 422

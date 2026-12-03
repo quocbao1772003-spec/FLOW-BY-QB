@@ -19,7 +19,7 @@ export function loadCandidates(force = false): Promise<Map<string, AsCandidate>>
 export interface ScaleSrc { key: string; name?: string | null; thumb?: string | null; roas?: number | null; spend?: number | null }
 
 /** Nút "Scale" gắn vào thẻ creative. Chỉ hiện khi creative nằm trong tập ad win (candidates) hoặc `win` = true. */
-export function ScaleButton({ src, win, block }: { src: ScaleSrc; win?: boolean; block?: boolean }) {
+export function ScaleButton({ src, win, block, size }: { src: ScaleSrc; win?: boolean; block?: boolean; size?: "sm" }) {
   const [cand, setCand] = useState<AsCandidate | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -50,7 +50,7 @@ export function ScaleButton({ src, win, block }: { src: ScaleSrc; win?: boolean;
   };
   return (
     <span className="as-root as-sbwrap" style={{ display: block ? "flex" : "inline-flex", width: block ? "100%" : undefined }}>
-      <button type="button" className={`as-btn as-btn--pri${block ? " as-btn--blk" : ""}`} disabled={busy} onClick={go} title={err || "Scale creative win"}>
+      <button type="button" className={`as-btn as-btn--pri${block ? " as-btn--blk" : ""}${size === "sm" ? " as-btn--sm" : ""}`} disabled={busy} onClick={go} aria-label="Scale creative win" title={err || undefined}>
         <AsIcon n="up" />{busy ? "Đang tạo…" : "Scale"}
       </button>
     </span>

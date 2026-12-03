@@ -179,6 +179,8 @@ export interface AlTemplate extends AlCard {
   scale_to: { season_name: string; holiday_next: string | null; window_open: string | null }[];
 }
 
+export interface AlTop { key: string; name: string; concept: string | null; thumb: string | null; spend: number; roas: number; purchases: number; type: string }
+
 export const alMedia = (p: string | null | undefined) => (p ? `/api/al/media/${p}` : "");
 
 export const alApi = {
@@ -191,4 +193,5 @@ export const alApi = {
   daily: (key: string) => api<{ days: AlDay[]; lifecycle: AlLife[] }>(`/api/al/daily${qs({ key })}`),
   templates: () => api<{ items: AlTemplate[]; win_roas: number }>("/api/al/templates"),
   insight: () => api<AlInsight>("/api/al/insight"),
+  top: (days: number, n = 10) => api<{ items: AlTop[]; days: number; d0: string | null; d1: string | null }>(`/api/al/top?days=${days}&n=${n}`),
 };

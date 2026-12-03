@@ -279,3 +279,37 @@
 }
 .al-more-d { margin-top: 10px; font-size: 12px; color: var(--fg-3); }
 .al-more-d summary { cursor: pointer; padding: 6px 0; }
+
+/* UI v4: nút Scale trên thẻ + panel chi tiết, Template win masonry, Top 10 win */
+.al-page .as-sbwrap { align-self: flex-start; }
+.al-page .as-sbwrap .as-btn { height: 36px; padding: 0 16px; gap: 6px; font-size: 13px; line-height: 1; }
+.al-page .as-sbwrap .as-btn.as-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; gap: 5px; border-radius: 8px; }
+.al-page .as-sbwrap .as-btn.as-btn--sm svg.as-i { width: 13px; height: 13px; }
+.al-gi__open, .al-tc__open { display: block; width: 100%; text-align: left; }
+.al-act { display: flex; padding: 0 8px 8px; }
+.al-act:empty { display: none; }
+.al-act .as-sbwrap { width: 100%; }
+.al-act .as-sbwrap .as-btn { width: 100%; }
+.al-gi:focus-within, .al-tc:focus-within { border-color: var(--border-alpha-2); }
+.al-tc { display: block; width: 100%; break-inside: avoid; margin: 0 0 12px; }
+.al-tpl { display: block; column-width: 190px; column-gap: 12px; }
+@media (max-width: 767px) {
+  .al-tpl { display: block; column-count: 2; column-width: auto; column-gap: 8px; }
+  .al-tc { margin-bottom: 8px; }
+}
+.al-tw__seg { margin: 4px 0 8px; align-self: flex-start; display: inline-flex; }
+.al-tw__note { margin: 0 0 8px; }
+.al-tw { display: flex; flex-direction: column; gap: 2px; }
+.al-tw__r { display: grid; grid-template-columns: 18px 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px; border-radius: var(--radius-md); text-align: left; width: 100%; }
+.al-tw__r:hover { background: var(--border-alpha-0); }
+.al-tw__n { color: var(--fg-4); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.al-tw__img { width: 40px; height: 50px; border-radius: 6px; overflow: hidden; background: var(--surface-0); display: flex; align-items: center; justify-content: center; }
+.al-tw__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.al-tw__img .dl-noimg { font-size: 10px; }
+.al-tw__t { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.al-tw__t b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-tw__t span { font-size: 11px; color: var(--fg-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.al-tw__roas { font-weight: 700; font-size: 13px; color: var(--success); font-variant-numeric: tabular-nums; }
+.al-page .as-sbwrap .as-btn.as-btn--pri { background: var(--indigo, #4f46e5); border-color: var(--indigo, #4f46e5); color: #fff; font-weight: 600; }
+.al-page .as-sbwrap .as-btn.as-btn--pri:hover { background: var(--indigo-h, #5b54ee); }
+.al-page .as-sbwrap .as-btn[disabled] { opacity: .45; }

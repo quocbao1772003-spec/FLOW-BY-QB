@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconSearch, IconClose } from "../../canvas/icons";
-import { alApi, alMedia, type AlCard, type AlDetail, type AlFacets, type AlInsight, type AlMeta, type AlQuery, type AlSeason, type AlConcept, type AlDay, type AlLife, type AlTemplate } from "./api";
+import { alApi, alMedia, type AlCard, type AlDetail, type AlFacets, type AlInsight, type AlMeta, type AlQuery, type AlSeason, type AlConcept, type AlDay, type AlLife, type AlTemplate, type AlTop } from "./api";
 import { LABEL_VI, LABEL_TONE, BM_VI, KIND_VI, SEG_VI, money, roasFmt, reason, season, cond } from "./labels";
 import { LifeChart } from "./LifeChart";
 import { Lightbox } from "./Lightbox";
@@ -85,20 +85,23 @@ function TemplatesView({ meta, onOpen }: { meta: AlMeta | null; onOpen(k: string
       <p className="al-s">{t.items.length} template thắng · ROAS ≥ {t.win_roas}{meta ? ` · hoà vốn ${meta.breakeven}` : ""} · xếp theo ROAS × log(chi). Bấm để xem chi tiết.</p>
       <div className="al-tpl">
         {t.items.map((c) => (
-          <button key={c.key} type="button" className="al-tc" onClick={() => onOpen(c.key)}>
-            <span className="al-tc__img">
-              <Thumb c={c} />
-              <span className="al-r al-r--good">{roasFmt(c.roas)}</span>
-            </span>
-            <span className="al-tc__b">
-              <b>{c.concept_name || "Chưa gắn concept"}</b>
-              <span>Chi {money(c.spend)} · {c.purchases} đơn</span>
-              <span>ROAS tuần đỉnh {roasFmt(c.peak_roas)}{c.fatigue_day != null ? ` · mỏi ~ngày ${c.fatigue_day}` : ""}</span>
-              {c.scale_to.length > 0 && (
-                <span className="al-tc__s">Đề xuất scale: {c.scale_to[0].season_name} (mở {c.scale_to[0].window_open || "—"})</span>
-              )}
-            </span>
-          </button>
+          <div key={c.key} className="al-tc">
+            <button type="button" className="al-tc__open" onClick={() => onOpen(c.key)}>
+              <span className="al-tc__img">
+                <Thumb c={c} />
+                <span className="al-r al-r--good">{roasFmt(c.roas)}</span>
+              </span>
+              <span className="al-tc__b">
+                <b>{c.concept_name || "Chưa gắn concept"}</b>
+                <span>Chi {money(c.spend)} · {c.purchases} đơn</span>
+                <span>ROAS tuần đỉnh {roasFmt(c.peak_roas)}{c.fatigue_day != null ? ` · mỏi ~ngày ${c.fatigue_day}` : ""}</span>
+                {c.scale_to.length > 0 && (
+                  <span className="al-tc__s">Đề xuất scale: {c.scale_to[0].season_name} (mở {c.scale_to[0].window_open || "—"})</span>
+                )}
+              </span>
+            </button>
+            <div className="al-act"><ScaleButton size="sm" win src={{ key: c.key, name: c.concept_name, thumb: c.thumb ? alMedia(c.thumb) : null, roas: c.roas, spend: c.spend }} /></div>
+          </div>
         ))}
         {t.items.length === 0 && <p className="page__empty">Chưa có template thắng.</p>}
       </div>
@@ -346,17 +349,20 @@ export function AdsLibraryPage() {
               {!st.key && (
                 <div className="al-mason">
                   {list?.items.map((c) => (
-                    <button key={c.key} type="button" className="al-gi" onClick={() => open(c.key)} title={c.concept_name || c.key}>
-                      <span className="al-gi__img">
-                        <Thumb c={c} />
-                        <span className={`al-r al-r--${tone(c.label)}`}>{roasFmt(c.roas)}</span>
-                      </span>
-                      <span className="al-gi__m">
-                        <Badge l={c.label} />
-                        <span>{money(c.spend)}</span>
-                      </span>
+                    <div key={c.key} className="al-gi">
+                      <button type="button" className="al-gi__open" onClick={() => open(c.key)} title={c.concept_name || c.key}>
+                        <span className="al-gi__img">
+                          <Thumb c={c} />
+                          <span className={`al-r al-r--${tone(c.label)}`}>{roasFmt(c.roas)}</span>
+                        </span>
+                        <span className="al-gi__m">
+                          <Badge l={c.label} />
+                          <span>{money(c.spend)}</span>
+                        </span>
+                      </button>
                       {(c.live ?? (c.last_date && meta?.d1 && c.last_date >= addDays(meta.d1, -2))) && <span className="al-live">Đang chạy</span>}
-                    </button>
+                      <div className="al-act"><ScaleButton size="sm" src={{ key: c.key, name: c.concept_name, thumb: c.thumb ? alMedia(c.thumb) : null, roas: c.roas, spend: c.spend }} /></div>
+                    </div>
                   ))}
                   {list && list.items.length === 0 && <p className="page__empty">Không có creative khớp — bỏ bớt bộ lọc.</p>}
                 </div>
@@ -592,6 +598,7 @@ function ConceptColumn({ d, hasKey, concepts, onOpen, onConcept }: { d: AlDetail
           ))}
         </>
       )}
+      <TopWin onOpen={onOpen} />
       {concepts && concepts.length > 0 && (
         <>
           <ConceptRankSide concepts={concepts} current={c?.concept_id} onConcept={onConcept} />
@@ -700,6 +707,40 @@ function ConceptRankSide({ concepts, current, onConcept }: { concepts: AlConcept
           <summary>Chưa đủ dữ liệu ({small.length}) — chưa xếp hạng</summary>
           <div className="al-rank">{small.map((x) => row(x, null))}</div>
         </details>
+      )}
+    </>
+  );
+}
+/** Cột phải: Top creative win theo cửa sổ 7/14/30 ngày gần nhất (chi >= $30, >= 2 đơn, ROAS >= 1.3). */
+function TopWin({ onOpen }: { onOpen(k: string): void }) {
+  const [days, setDays] = useState(7);
+  const [data, setData] = useState<{ items: AlTop[]; d0: string | null; d1: string | null } | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    let off = false;
+    setData(null);
+    setErr(false);
+    alApi.top(days, 10).then((r) => !off && setData(r)).catch(() => !off && setErr(true));
+    return () => { off = true; };
+  }, [days]);
+  return (
+    <>
+      <div className="dl-sec-h al-mt"><h3>Top 10 creative win</h3></div>
+      <div className="al-vt al-tw__seg" role="tablist" aria-label="Khoảng thời gian">
+        {[7, 14, 30].map((d) => <button key={d} type="button" className={days === d ? "on" : ""} onClick={() => setDays(d)}>{d} ngày</button>)}
+      </div>
+      {data?.d0 && <p className="al-note al-tw__note">{data.d0} → {data.d1} · chi ≥ $30, ≥ 2 đơn, ROAS ≥ 1.3</p>}
+      {err ? <p className="page__empty">Không tải được top.</p> : !data ? <p className="page__empty">Đang tải…</p> : data.items.length === 0 ? <p className="page__empty">Không có creative đạt điều kiện win trong {days} ngày.</p> : (
+        <div className="al-tw">
+          {data.items.map((x, i) => (
+            <button key={x.key} type="button" className="al-tw__r" onClick={() => onOpen(x.key)}>
+              <span className="al-tw__n">{i + 1}</span>
+              <span className="al-tw__img">{x.thumb ? <img src={alMedia(x.thumb)} alt="" loading="lazy" /> : <span className="dl-noimg">{KIND_VI[x.type] || "—"}</span>}</span>
+              <span className="al-tw__t"><b>{x.name}</b><span>Chi {money(x.spend)} · {x.purchases} đơn</span></span>
+              <span className="al-tw__roas">{roasFmt(x.roas)}</span>
+            </button>
+          ))}
+        </div>
       )}
     </>
   );

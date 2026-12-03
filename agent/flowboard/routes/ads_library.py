@@ -11,6 +11,7 @@ GET /api/al/creatives/{key}
 GET /api/al/concepts
 GET /api/al/seasons
 GET /api/al/insight
+GET /api/al/top?days=7|14|30&n=10   (top creative win trong N ngày gần nhất)
 GET /api/al/media/{path}   (img/xxx.jpg, vid/xxx.mp4 ...)
 """
 from __future__ import annotations
@@ -262,6 +263,37 @@ def templates(limit: int = Query(default=60, ge=1, le=200)) -> dict:
         d["scale_to"] = [dict(x) for x in nxt]
         out.append(d)
     return {"items": out, "win_roas": win}
+
+
+@router.get("/top")
+def top(days: int = Query(default=7), n: int = Query(default=10, ge=1, le=50)) -> dict:
+    """Top creative win trong N ngày gần nhất (lùi từ ngày lớn nhất của metrics_daily).
+
+    Win = chi >= $30, >= 2 purchase, ROAS >= 1.3; xếp theo ROAS x ln(1+chi) như /templates."""
+    if days not in (7, 14, 30):
+        raise HTTPException(status_code=422, detail="days must be 7, 14 or 30")
+    db = _db()
+    end = db.execute("select max(date) from metrics_daily").fetchone()[0]
+    if not end:
+        return {"items": [], "days": days, "d0": None, "d1": None}
+    rows = db.execute(
+        "select a.creative_key k, sum(m.spend) sp, sum(m.value) val, sum(m.purchases) pur "
+        "from metrics_daily m join ads a on a.ad_id = m.ad_id "
+        "where a.creative_key is not null and m.date > date(?, ?) and m.date <= ? "
+        "group by a.creative_key having sp >= 30 and pur >= 2 and val / sp >= 1.3 "
+        "order by (val / sp) * ln(1 + sp) desc limit ?", (end, f"-{days} day", end, n)).fetchall()
+    out = []
+    for r in rows:
+        c = db.execute(
+            "select c.kind, c.thumb_path, coalesce(cn.name, cc.name) cname, c.concept_id from creatives c "
+            "left join concepts cc on cc.concept_id = c.concept_id left join concept_names cn on cn.concept_id = c.concept_id "
+            "where c.creative_key = ?", (r["k"],)).fetchone()
+        if not c:
+            continue
+        nm = c["cname"] or c["concept_id"] or "Chưa gắn concept"
+        out.append({"key": r["k"], "name": nm, "concept": c["cname"] or c["concept_id"], "thumb": _media(c["thumb_path"]),
+                    "spend": round(r["sp"], 2), "roas": round(r["val"] / r["sp"], 2), "purchases": int(r["pur"] or 0), "type": c["kind"]})
+    return {"items": out, "days": days, "d0": db.execute("select date(?, ?)", (end, f"-{days - 1} day")).fetchone()[0], "d1": end}
 
 
 @router.get("/structure")
