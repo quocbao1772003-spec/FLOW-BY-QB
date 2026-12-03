@@ -12,6 +12,7 @@ import "../design-library/design-library.css";
 import "./ads-library.css";
 import { CompetitorFeed } from "../ads-scale/CompetitorFeed";
 import { ScaleJobs } from "../ads-scale/ScaleJobs";
+import { SafeBoundary } from "../ads-scale/SafeBoundary";
 import { ScaleWizard } from "../ads-scale/ScaleWizard";
 import { ScaleButton } from "../ads-scale/ScaleButton";
 
@@ -228,11 +229,11 @@ export function AdsLibraryPage() {
 
       {error && <p className="page__empty dl-error">✗ {error === "503 Service Unavailable" ? "Chưa có dữ liệu Thư viện Ads trên server." : error}</p>}
 
-      {st.scale && <ScaleWizard key={st.scale} jobId={st.scale} onClose={() => update({ scale: null })} />}
+      {st.scale && <SafeBoundary label="Màn job Scale" resetKey={st.scale} onClose={() => update({ scale: null })}><ScaleWizard key={st.scale} jobId={st.scale} onClose={() => update({ scale: null })} /></SafeBoundary>}
       {st.view === "feed" ? (
-        <CompetitorFeed />
+        <SafeBoundary label="Feed đối thủ"><CompetitorFeed /></SafeBoundary>
       ) : st.view === "scale" ? (
-        <ScaleJobs />
+        <SafeBoundary label="Tab Scale"><ScaleJobs /></SafeBoundary>
       ) : st.view === "tpl" ? (
         <TemplatesView meta={meta} onOpen={(k) => update({ view: "lib", key: k })} />
       ) : st.view === "aud" ? (

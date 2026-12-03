@@ -380,3 +380,6 @@ input,textarea,select{box-sizing:border-box}
   .as-lbx__stage.is-zoom img{width:250%}
   .as-selbar{padding:8px 10px;gap:8px}
 }
+.as-safe{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:16px;margin:16px 0;color:var(--fg-2)}
+.as-safe .as-sp{flex:1}
+.as-safe>svg{color:#f5b445;flex-shrink:0;margin-top:2px}

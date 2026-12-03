@@ -5,6 +5,17 @@ import { asApi, asMedia, type AsCampaign, type AsItem, type AsJob, type AsParams
 
 export type Act = (a: ScaleAction, e?: Partial<AsParams>, l?: string) => Promise<AsJob | null>;
 
+const valStr = (v: unknown): string => (v == null ? "" : typeof v === "string" ? v : Array.isArray(v) ? v.map(valStr).filter(Boolean).join(" · ") : typeof v === "object" ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k}: ${valStr(x)}`).join(" · ") : String(v));
+/** Mô tả ref cần (string hoặc object {type,pose,n_nails_min}) thành chữ. */
+const refNeedStr = (v: unknown): string => {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    const ty: Record<string, string> = { white: "Ảnh nền trắng", hand: "Ảnh tay đeo", box: "Ảnh hộp" };
+    return [o.type ? ty[String(o.type)] || valStr(o.type) : "", o.n_nails_min ? `≥${valStr(o.n_nails_min)} móng` : "", o.pose ? valStr(o.pose) : ""].filter(Boolean).join(" · ") || valStr(v);
+  }
+  return valStr(v);
+};
+
 const PRESET_ICONS = ["trend", "up", "clock", "sparkle", "cart", "snow", "layers", "palette", "box", "link"];
 const STAGES = ["Ảnh thành phần", "Tách nền", "Ghép", "Chữ", "QA"];
 const ITEM_DONE: Record<string, number> = { pending: 0, gen: 2, qa: 4, ready: 5, approved: 5, rejected: 5, redo: 0, failed: 0 };
@@ -35,7 +46,7 @@ export function Step1({ job, cl, busy, setHasProd, onRe }: { job: AsJob; cl: boo
         <div className="as-src1__m">{cl ? <span className="as-chip as-chip--bad">Đối thủ · chỉ tham chiếu</span> : <><span className="as-chip as-chip--ok">ROAS {(src.roas ?? 0).toFixed(2)}</span><span className="as-chip">Chi ${Math.round(src.spend ?? 0).toLocaleString("en")}</span></>}</div>
         <div>
           <div className="as-ff__h" style={{ marginBottom: 6 }}>Template nhận diện</div>
-          <div className="as-src1__m"><span className="as-chip as-chip--ind"><AsIcon n="sparkle" />{an?.template || src.tpl || "Đang nhận diện…"}</span>{conf != null && <span className="as-chip as-chip--src">AI · tin cậy {conf}%</span>}</div>
+          <div className="as-src1__m"><span className="as-chip as-chip--ind"><AsIcon n="sparkle" />{valStr(an?.template) || valStr(src.tpl) || "Đang nhận diện…"}</span>{conf != null && <span className="as-chip as-chip--src">AI · tin cậy {conf}%</span>}</div>
         </div>
       </div>
       <div>
@@ -53,7 +64,7 @@ export function Step1({ job, cl, busy, setHasProd, onRe }: { job: AsJob; cl: boo
           <Kp l="Điểm win" v={cl ? "—" : String(src.win_score ?? "—")} g s={cl ? "Đối thủ" : "Trong thư viện"} />
           <Kp l="ROAS" v={cl ? "—" : (src.roas ?? 0).toFixed(2)} s={cl ? "Không có số liệu" : "Hoà vốn 1.07"} />
           <Kp l="Chi tiêu" v={cl ? "—" : `$${Math.round(src.spend ?? 0).toLocaleString("en")}`} s={cl ? "Không có số liệu" : "Toàn thời gian"} />
-          <Kp l="Biến thể" v={String(an?.variants ?? "—")} s="Cùng khuôn" />
+          <Kp l="Biến thể" v={valStr(an?.variants) || "—"} s="Cùng khuôn" />
         </div>
       </div>
     </div>
@@ -61,7 +72,6 @@ export function Step1({ job, cl, busy, setHasProd, onRe }: { job: AsJob; cl: boo
 }
 
 const ROLE_LB: Record<string, string> = { product: "Sản phẩm", headline: "Tiêu đề", text: "Chữ", logo: "Logo", badge: "Huy hiệu", cta: "Nút CTA", background: "Nền", model: "Người mẫu", offer: "Ưu đãi" };
-const valStr = (v: unknown): string => (v == null ? "" : typeof v === "string" ? v : Array.isArray(v) ? v.map(valStr).filter(Boolean).join(" · ") : typeof v === "object" ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k}: ${valStr(x)}`).join(" · ") : String(v));
 
 /** Bước 1 cho job "Mẫu ngoài": ảnh gốc + khung vùng AI nhận diện + bảng mô tả. */
 export function StepExt1({ job, busy, onRe }: { job: AsJob; busy: boolean; onRe(): void }) {
@@ -92,9 +102,9 @@ export function StepExt1({ job, busy, onRe }: { job: AsJob; busy: boolean; onRe(
         {an && (
           <>
             <div className="as-kp4">
-              <Kp l="Ngành" v={an.industry || "—"} s="Nhận diện" />
-              <Kp l="Tone" v={an.tone || "—"} s="Màu / cảm xúc" />
-              <Kp l="Bố cục" v={an.layout || "—"} s="Cấu trúc" />
+              <Kp l="Ngành" v={valStr(an.industry) || "—"} s="Nhận diện" />
+              <Kp l="Tone" v={valStr(an.tone) || "—"} s="Màu / cảm xúc" />
+              <Kp l="Bố cục" v={valStr(an.layout) || "—"} s="Cấu trúc" />
               <Kp l="Vùng" v={String(regs.length)} s="Đã khoanh" />
             </div>
             {pm && <div className="as-note as-mt"><AsIcon n="info" size={16} /><span><b>Map sang Handora:</b> {pm}</span></div>}
@@ -103,8 +113,8 @@ export function StepExt1({ job, busy, onRe }: { job: AsJob; busy: boolean; onRe(
                 {regs.map((r, i) => (
                   <div key={i} className={`as-regrow${hi === i ? " as-on" : ""}`} onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(null)}>
                     <span className="as-regn">{i + 1}</span>
-                    <span className="as-pn"><b>{ROLE_LB[r.role || ""] || r.role || "Vùng"}</b><span>{r.desc || ""}</span></span>
-                    {r.map_to && <span className="as-chip as-chip--ind">{r.map_to}</span>}
+                    <span className="as-pn"><b>{ROLE_LB[r.role || ""] || valStr(r.role) || "Vùng"}</b><span>{valStr(r.desc)}</span></span>
+                    {r.map_to && <span className="as-chip as-chip--ind">{valStr(r.map_to)}</span>}
                   </div>
                 ))}
               </div>
@@ -171,7 +181,7 @@ export function Step3({ job, busy, onRe }: { job: AsJob; busy: boolean; onRe(): 
   const items = job.items || [];
   const prods = job.products_json || [];
   const cnt = (s: string[]) => items.filter((i) => s.includes(i.ref_status || "")).length;
-  const need = job.analysis_json?.ref_need || "ref đúng loại tay/tư thế";
+  const need = refNeedStr(job.analysis_json?.ref_need) || "ref đúng loại tay/tư thế";
   return (
     <div>
       <div className="as-sech">
