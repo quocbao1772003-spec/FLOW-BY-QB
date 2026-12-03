@@ -68,7 +68,7 @@ create index if not exists ix_comp_brand on comp_ads(brand);
 
 _J_JSON = ("params_json", "analysis_json", "products_json", "progress_json")
 _J_COLS = {"kind", "source_key", "has_product", "status", "step", "cost_usd", "error", *_J_JSON}
-_I_JSON = ("qa_json", "copy_json")
+_I_JSON = ("qa_json", "copy_json", "parts_json")
 _I_COLS = {"product_handle", "ref_url", "ref_score", "ref_status", "status", "image_path", "qa_score", "reason", "cost_usd", *_I_JSON}
 _JOB_STATUS = {"draft", "queued", "running", "review", "done", "failed", "cancelled"}
 _ITEM_STATUS = {"pending", "gen", "qa", "ready", "approved", "rejected", "redo", "failed"}
@@ -87,6 +87,10 @@ def _db() -> sqlite3.Connection:
         c.execute("pragma journal_mode=wal")
         c.execute("pragma busy_timeout=30000")
         c.executescript(_SCHEMA)
+        try:  # 03/12: ảnh trung gian từng creative (mood/nền/cutout/ghép) cho bước 5
+            c.execute("alter table items add column parts_json text")
+        except sqlite3.OperationalError:
+            pass
         _tls.conn, _tls.path = c, str(DB_FILE)
     return c
 
@@ -141,6 +145,7 @@ def _item(r: sqlite3.Row) -> dict:
     for k in _I_JSON:
         d[k] = _loads(d.get(k))
     d["image"] = d["image_path"]
+    d["parts"] = d.get("parts_json") or []  # [{kind, path, label, ts}] -> ảnh qua /api/as/media/<path>
     return d
 
 
@@ -401,6 +406,52 @@ def item_patch(iid: str, body: ItemPatch) -> dict:
         sets.append("updated_at=?")
         p += [_now(), iid]
         _write(f"update items set {','.join(sets)} where id=?", p)
+    return _item(_get_item(iid))
+
+
+_PART_KINDS = {"mood1", "mood2", "mood3", "mood4", "bg", "cutout", "hand", "compose", "text"}
+
+
+@router.post("/items/{iid}/part")
+async def item_part(iid: str, kind: str = Form(...), label: Optional[str] = Form(None), file: UploadFile = File(...)) -> dict:
+    """Ảnh trung gian của 1 creative (runner gửi): kind mood1..3 | bg | cutout | hand | compose | text. Cùng kind -> thay ảnh cũ."""
+    it = _get_item(iid)
+    if kind not in _PART_KINDS:
+        raise HTTPException(422, "bad_kind")
+    data = await file.read()
+    if not data:
+        raise HTTPException(422, "empty_file")
+    ext = ".jpg" if data[:3] == b"\xff\xd8\xff" else ".png"
+    rel = f"{_safe(it['job_id'])}/parts/{_safe(iid)}_{_safe(kind)}_{int(time.time() * 1000)}{ext}"
+    f = _media_path(rel)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(data)
+    with _wlock:
+        db = _db()
+        row = db.execute("select parts_json from items where id=?", (iid,)).fetchone()
+        parts = _loads(row["parts_json"]) if row else None
+        parts = [x for x in (parts or []) if isinstance(x, dict)]
+        for x in [x for x in parts if x.get("kind") == kind]:
+            try:
+                _media_path(x["path"]).unlink(missing_ok=True)
+            except Exception:
+                pass
+        parts = [x for x in parts if x.get("kind") != kind] + [{"kind": kind, "path": rel, "label": label or kind, "ts": _now()}]
+        db.execute("update items set parts_json=?, updated_at=? where id=?", (_dumps(parts), _now(), iid))
+        db.commit()
+    return _item(_get_item(iid))
+
+
+@router.delete("/items/{iid}/parts")
+def item_parts_clear(iid: str) -> dict:
+    """Xoá ảnh trung gian cũ (runner gọi trước khi làm lại creative)."""
+    it = _get_item(iid)
+    for x in _loads(it["parts_json"]) or []:
+        try:
+            _media_path(x["path"]).unlink(missing_ok=True)
+        except Exception:
+            pass
+    _write("update items set parts_json=null, updated_at=? where id=?", (_now(), iid))
     return _item(_get_item(iid))
 
 

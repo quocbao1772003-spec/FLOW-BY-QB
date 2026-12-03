@@ -116,3 +116,19 @@ def test_brand(client, scale):
     client.post("/api/as/brand/file", data={"path": "brand-guideline.html"}, files={"file": ("g.html", b"<b>x</b>")})
     assert client.get("/api/as/brand/page").text == "<b>x</b>"
     assert client.post("/api/as/brand/file", data={"path": "../evil.txt"}, files={"file": ("e", b"x")}).status_code == 400
+
+
+def test_item_parts(client, scale):
+    j = client.post("/api/as/jobs", json={"kind": "scale", "source_key": "i:a"}).json()
+    iid = client.post(f"/api/as/jobs/{j['id']}/items", json=[{"idx": 0}]).json()["items"][0]["id"]
+    assert client.post(f"/api/as/items/{iid}/part", data={"kind": "nope"}, files={"file": ("x.png", b"\x89PNG", "image/png")}).status_code == 422
+    r = client.post(f"/api/as/items/{iid}/part", data={"kind": "mood1", "label": "Ảnh mood 1"}, files={"file": ("x.png", b"\x89PNG1", "image/png")}).json()
+    assert r["parts"][0]["kind"] == "mood1" and r["parts"][0]["label"] == "Ảnh mood 1"
+    p1 = r["parts"][0]["path"]
+    assert client.get(f"/api/as/media/{p1}").content == b"\x89PNG1"
+    r = client.post(f"/api/as/items/{iid}/part", data={"kind": "mood1"}, files={"file": ("x.png", b"\x89PNG2", "image/png")}).json()
+    r = client.post(f"/api/as/items/{iid}/part", data={"kind": "compose"}, files={"file": ("x.jpg", b"\xff\xd8\xffJ", "image/jpeg")}).json()
+    assert [x["kind"] for x in r["parts"]] == ["mood1", "compose"] and r["parts"][1]["path"].endswith(".jpg")
+    assert client.get(f"/api/as/media/{p1}").status_code == 404  # ảnh cũ cùng kind đã xoá
+    r = client.delete(f"/api/as/items/{iid}/parts").json()
+    assert r["parts"] == []
