@@ -1,0 +1,56 @@
+/* Token lề/khoảng cách dùng chung cho module Thư viện Ads (Thư viện, Template win, Insight, Chân dung KH,
+   Cấu trúc camp, Feed đối thủ, Scale, màn job, popup Clone, lightbox). Quy định: docs/design/ui-spacing.md
+   Chỉ khai báo trong phạm vi module (.al-page / .as-root / .as-wiz / .as-lbx / .as-modal) → không ảnh hưởng trang khác của Flowboard. */
+.al-page, .as-root, .as-wiz, .as-lbx, .as-modal, .af-modal {
+  /* Thang khoảng cách 4/8/12/16/24/32 — KHÔNG dùng giá trị lẻ (5,6,7,9,10,14,18,20…) cho padding/margin/gap */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* Control: 1 cỡ cao 40px (nhỏ 32px chỉ cho chip/tab/segmented). Chữ mọi control cách viền trái đúng 12px */
+  --ctl-h: 40px;
+  --ctl-h-sm: 32px;
+  --ctl-px: 12px;          /* padding trái/phải input, select, textarea, search */
+  --ctl-py-ta: 10px;       /* padding trên/dưới textarea: (40 - 13*1.5)/2 ≈ 10 → dòng đầu textarea thẳng với chữ input 40px */
+  --btn-px: 16px;          /* padding ngang nút */
+  --btn-px-sm: 12px;
+  --ctl-gap: 8px;          /* icon ↔ chữ trong nút/control */
+
+  /* Bo góc: control 10, thẻ/khối 14, modal 20 */
+  --r-ctl: 10px;
+  --r-card: 14px;
+  --r-modal: 20px;
+
+  /* Lề trong */
+  --card-p: 16px;          /* thẻ, khối, panel */
+  --card-p-sm: 12px;       /* thẻ nhỏ trong lưới (thân thẻ dưới ảnh) */
+  --modal-p: 24px;         /* modal desktop; mobile ≤767px dùng 16px */
+  --page-px: 24px;         /* lề trang desktop; mobile 16px */
+
+  /* Khoảng cách */
+  --field-gap: 8px;        /* nhãn → ô */
+  --form-gap: 16px;        /* giữa các trường trong form */
+  --stack-gap: 12px;       /* giữa các phần tử trong 1 khối */
+  --block-gap: 24px;       /* giữa các khối/section */
+  --grid-gap: 16px;        /* lưới thẻ desktop; mobile 12px */
+
+  /* Chữ */
+  --fs-xs: 11.5px;         /* chú thích, meta */
+  --fs-sm: 12.5px;         /* phụ, nhãn */
+  --fs-base: 13px;         /* nội dung, control */
+  --fs-md: 14px;           /* tiêu đề thẻ */
+  --fs-lg: 16px;           /* tiêu đề khối (h2) */
+  --lh-tight: 1.3;         /* tiêu đề, chữ 1 dòng */
+  --lh-base: 1.5;          /* đoạn văn, textarea */
+}
+@media (max-width: 767px) {
+  .al-page, .as-root, .as-wiz, .as-lbx, .as-modal, .af-modal {
+    --modal-p: 16px;
+    --page-px: 16px;
+    --grid-gap: 12px;
+    --block-gap: 16px;
+  }
+}
