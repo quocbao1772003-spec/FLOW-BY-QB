@@ -214,9 +214,11 @@ export function Step3({ job, busy, onRe }: { job: AsJob; busy: boolean; onRe(): 
 export function Step4({ camp, setCamp, saveCamp, busy, onRe, prompt, setPrompt }: { camp: AsCampaign; setCamp(p: Partial<AsCampaign>): void; saveCamp(): void; busy: boolean; onRe(): void; prompt: string; setPrompt(v: string): void }) {
   // webscan trả offers là object {title,type,summary,ends_at}: chỉ render chữ, giữ nguyên object khi lưu (runner đọc được cả 2 dạng).
   const lb = (o: unknown): string => (o && typeof o === "object" && !Array.isArray(o) ? valStr((o as Record<string, unknown>).summary || (o as Record<string, unknown>).title) : valStr(o));
-  const curOff = (camp.offers || []) as unknown[];
-  const offersAll = Array.from(new Map([...((camp.offers_all || []) as unknown[]), ...curOff].map((o) => [lb(o), o] as const)).entries()).filter(([k]) => k);
-  const heads = (camp.headlines && camp.headlines.length ? camp.headlines : camp.headline ? [camp.headline] : camp.headline_ideas || []).map(valStr).filter(Boolean);
+  // Luật Handora: free ship chỉ từ $69 -> không đưa vào ưu đãi ACTIVE / headline trống mốc (cùng regex BANNED của copywriter).
+  const FS = /free\s*ship/i, FS_OK = /free shipping (?:over|on orders over|for orders over) \$/i;
+  const curOff = ((camp.offers || []) as unknown[]).filter((o) => !FS.test(lb(o)));
+  const offersAll = Array.from(new Map([...((camp.offers_all || []) as unknown[]), ...curOff].map((o) => [lb(o), o] as const)).entries()).filter(([k]) => k && !FS.test(k));
+  const heads = (camp.headlines && camp.headlines.length ? camp.headlines : camp.headline ? [camp.headline] : camp.headline_ideas || []).map(valStr).filter((h) => h && (!FS.test(h) || FS_OK.test(h)));
   const colName = camp.collection || (camp.collections || []).find((c) => c.handle === camp.collection_key)?.title || "";
   const src = camp.sources || {};
   const [add, setAdd] = useState("");

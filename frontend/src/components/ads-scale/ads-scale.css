@@ -206,8 +206,8 @@ fieldset.as-ro{border:0;padding:0;min-width:0}
 .as-chips button.chip{border:1px solid var(--border-alpha-1)}
 .as-chips button.chip.on{background:var(--ok-bg);color:var(--success);border-color:rgba(96,219,176,.5)}
 .as-hl{display:flex;align-items:center;gap:var(--sp-3);height:var(--ctl);padding:0 var(--ctl-px);border-radius:var(--r1);border:1.5px solid var(--border-alpha-1);font-size:13px;text-align:left;width:100%}
-.as-hl.on{border-color:var(--indigo-line);background:var(--indigo-tint)}
-.as-hl span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.as-hl.on,.as-hl.as-on{border-color:var(--indigo-line);background:var(--indigo-tint)}
+.as-hl>span:first-child{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .as-gt{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(5,minmax(0,1fr));align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--card-p);border-bottom:1px solid var(--border-alpha-0);min-height:56px}
 .as-gt:last-child{border-bottom:0}
