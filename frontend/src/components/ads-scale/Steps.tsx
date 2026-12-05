@@ -216,7 +216,8 @@ export function Step4({ camp, setCamp, saveCamp, busy, onRe, prompt, setPrompt }
   const lb = (o: unknown): string => (o && typeof o === "object" && !Array.isArray(o) ? valStr((o as Record<string, unknown>).summary || (o as Record<string, unknown>).title) : valStr(o));
   const curOff = (camp.offers || []) as unknown[];
   const offersAll = Array.from(new Map([...((camp.offers_all || []) as unknown[]), ...curOff].map((o) => [lb(o), o] as const)).entries()).filter(([k]) => k);
-  const heads = (camp.headlines && camp.headlines.length ? camp.headlines : camp.headline ? [camp.headline] : []).map(valStr).filter(Boolean);
+  const heads = (camp.headlines && camp.headlines.length ? camp.headlines : camp.headline ? [camp.headline] : camp.headline_ideas || []).map(valStr).filter(Boolean);
+  const colName = camp.collection || (camp.collections || []).find((c) => c.handle === camp.collection_key)?.title || "";
   const src = camp.sources || {};
   const [add, setAdd] = useState("");
   const toggle = (k: string, o: unknown) => { setCamp({ offers: (curOff.some((x) => lb(x) === k) ? curOff.filter((x) => lb(x) !== k) : [...curOff, o]) as string[] }); };
@@ -231,7 +232,7 @@ export function Step4({ camp, setCamp, saveCamp, busy, onRe, prompt, setPrompt }
       <div className="as-sech"><div><h2 className="as-h2">Thông tin chiến dịch</h2><p className="as-sub">AI điền sẵn từ dữ liệu thật. Mỗi trường có nguồn và có thể sửa.</p></div><span className="as-sp" /><button className="as-btn" disabled={busy} onClick={onRe}><AsIcon n="refresh" />Đọc lại web</button></div>
       <div className="as-card2">
         {fld("Trước mùa", src.season || "Lịch mùa Handora", row(camp.season, "season"))}
-        {fld("Collection chính", src.collection || "Shopify collection", row(camp.collection, "collection"))}
+        {fld("Collection chính", src.collection || "Shopify collection", row(colName, "collection"))}
         {fld("Ưu đãi đang ACTIVE", src.offers || "Shopify discount · active", (
           <div className="as-chips">
             {offersAll.map(([k, o]) => <button key={k} type="button" className={`as-chip${curOff.some((x) => lb(x) === k) ? " as-on" : ""}`} onClick={() => toggle(k, o)}>{k}</button>)}

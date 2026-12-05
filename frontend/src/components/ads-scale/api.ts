@@ -11,6 +11,9 @@ export interface AsCampaign {
   keys?: string[];
   headline?: string;
   headlines?: string[];
+  headline_ideas?: unknown[];
+  collection_key?: string;
+  collections?: Array<{ handle?: string; title?: string }>;
   message?: string;
   sources?: Record<string, string>;
 }
