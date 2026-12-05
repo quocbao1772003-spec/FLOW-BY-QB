@@ -212,16 +212,19 @@ export function Step3({ job, busy, onRe }: { job: AsJob; busy: boolean; onRe(): 
 }
 
 export function Step4({ camp, setCamp, saveCamp, busy, onRe, prompt, setPrompt }: { camp: AsCampaign; setCamp(p: Partial<AsCampaign>): void; saveCamp(): void; busy: boolean; onRe(): void; prompt: string; setPrompt(v: string): void }) {
-  const offersAll = Array.from(new Set([...(camp.offers_all || []), ...(camp.offers || [])]));
-  const heads = camp.headlines && camp.headlines.length ? camp.headlines : camp.headline ? [camp.headline] : [];
+  // webscan trả offers là object {title,type,summary,ends_at}: chỉ render chữ, giữ nguyên object khi lưu (runner đọc được cả 2 dạng).
+  const lb = (o: unknown): string => (o && typeof o === "object" && !Array.isArray(o) ? valStr((o as Record<string, unknown>).summary || (o as Record<string, unknown>).title) : valStr(o));
+  const curOff = (camp.offers || []) as unknown[];
+  const offersAll = Array.from(new Map([...((camp.offers_all || []) as unknown[]), ...curOff].map((o) => [lb(o), o] as const)).entries()).filter(([k]) => k);
+  const heads = (camp.headlines && camp.headlines.length ? camp.headlines : camp.headline ? [camp.headline] : []).map(valStr).filter(Boolean);
   const src = camp.sources || {};
   const [add, setAdd] = useState("");
-  const toggle = (o: string) => { const cur = camp.offers || []; setCamp({ offers: cur.includes(o) ? cur.filter((x) => x !== o) : [...cur, o] }); };
+  const toggle = (k: string, o: unknown) => { setCamp({ offers: (curOff.some((x) => lb(x) === k) ? curOff.filter((x) => lb(x) !== k) : [...curOff, o]) as string[] }); };
   const fld = (l: string, s: string, body: React.ReactNode) => (
     <div className="as-fld"><div className="as-fld__l">{l}</div><div className="as-fld__v">{body}<div className="as-fld__src"><span className="as-chip as-chip--src"><AsIcon n="link" size={12} />{s}</span></div></div></div>
   );
   const row = (v: string | undefined, k: keyof AsCampaign) => (
-    <div className="as-fld__row"><input className="as-inp" value={v || ""} onChange={(e) => setCamp({ [k]: e.target.value })} onBlur={saveCamp} /><span className="as-ibtn" aria-hidden="true"><AsIcon n="edit" size={16} /></span></div>
+    <div className="as-fld__row"><input className="as-inp" value={valStr(v)} onChange={(e) => setCamp({ [k]: e.target.value })} onBlur={saveCamp} /><span className="as-ibtn" aria-hidden="true"><AsIcon n="edit" size={16} /></span></div>
   );
   return (
     <div>
@@ -231,11 +234,11 @@ export function Step4({ camp, setCamp, saveCamp, busy, onRe, prompt, setPrompt }
         {fld("Collection chính", src.collection || "Shopify collection", row(camp.collection, "collection"))}
         {fld("Ưu đãi đang ACTIVE", src.offers || "Shopify discount · active", (
           <div className="as-chips">
-            {offersAll.map((o) => <button key={o} type="button" className={`as-chip${(camp.offers || []).includes(o) ? " as-on" : ""}`} onClick={() => toggle(o)}>{o}</button>)}
-            <input className="as-inp" style={{ width: 160, height: 32 }} placeholder="+ Thêm ưu đãi" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && add.trim()) { setCamp({ offers: [...(camp.offers || []), add.trim()], offers_all: [...offersAll, add.trim()] }); setAdd(""); } }} />
+            {offersAll.map(([k, o]) => <button key={k} type="button" className={`as-chip${curOff.some((x) => lb(x) === k) ? " as-on" : ""}`} onClick={() => toggle(k, o)}>{k}</button>)}
+            <input className="as-inp" style={{ width: 160, height: 32 }} placeholder="+ Thêm ưu đãi" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && add.trim()) { setCamp({ offers: [...curOff, add.trim()] as string[], offers_all: [...offersAll.map(([, o]) => o), add.trim()] as string[] }); setAdd(""); } }} />
           </div>
         ))}
-        {fld("Key bắt buộc", "Quy tắc creative Handora", <div className="as-chips">{(camp.keys && camp.keys.length ? camp.keys : ["BUY 2 GET 1 FREE", "Free size exchange 30 days"]).map((k) => <span key={k} className="as-chip as-chip--ind"><AsIcon n="lock" size={13} />{k}</span>)}</div>)}
+        {fld("Key bắt buộc", "Quy tắc creative Handora", <div className="as-chips">{(camp.keys && camp.keys.length ? camp.keys : ["BUY 2 GET 1 FREE", "Free size exchange 30 days"]).map(valStr).map((k) => <span key={k} className="as-chip as-chip--ind"><AsIcon n="lock" size={13} />{k}</span>)}</div>)}
         {fld("Headline gợi ý", "Claude · từ ưu đãi + key", (
           <>
             {heads.map((h) => <button key={h} type="button" className={`as-hl${camp.headline === h ? " as-on" : ""}`} onClick={() => setCamp({ headline: h })}><span>{h}</span><span className="as-rd" /></button>)}

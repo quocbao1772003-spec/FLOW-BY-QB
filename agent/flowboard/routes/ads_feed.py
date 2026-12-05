@@ -89,8 +89,25 @@ def compute_score(days: Any, versions: Any, reposts: Any, active: Any) -> tuple[
     return total, {"days": round(d, 1), "versions": round(v, 1), "reposts": round(r, 1), "active": a, "label": label}
 
 
+def _fix_days(d: dict) -> bool:
+    """Ad còn chạy mà days_running=0/thấp (runner cũ lấy end=start): tính lại tới hôm nay. True nếu đổi."""
+    try:
+        if d.get("active") and d.get("start_date"):
+            import datetime as _dt
+            n = (_dt.date.today() - _dt.date.fromisoformat(str(d["start_date"])[:10])).days
+            if n > int(d.get("days_running") or 0):
+                d["days_running"] = n
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def _row(r) -> dict:
     d = dict(r)
+    if _fix_days(d):
+        total, parts = compute_score(d.get("days_running"), d.get("versions"), d.get("reposts"), d.get("active"))
+        d["score"], d["score_json"] = total, json.dumps(parts, ensure_ascii=False)
     for k in _JSON_COLS:
         d[k] = _j(d.get(k))
     d["media_list"] = d.get("media_list") or []
@@ -332,6 +349,7 @@ def feed_import(ads: List[dict]) -> dict:
             cur.setdefault("first_seen", now)
             if not cur.get("w") and cur.get("thumb_path"):
                 cur["w"], cur["h"] = _thumb_size(cur["thumb_path"])
+            _fix_days(cur)
             sc_, parts = compute_score(cur.get("days_running"), cur.get("versions"), cur.get("reposts"), cur.get("active"))
             cur["score"], cur["score_json"], cur["win_signal"] = sc_, json.dumps(parts, ensure_ascii=False), int(sc_ >= 60)
             cur["updated_at"] = now
