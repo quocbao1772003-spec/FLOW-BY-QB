@@ -298,7 +298,9 @@ def facets() -> dict:
     return {"brand": f("brand"), "type": f("type"), "kind": f("ad_kind"), "season": f("season"),
             "total": db.execute("select count(*) from comp_ads").fetchone()[0],
             "last_update": db.execute("select max(updated_at) from comp_ads").fetchone()[0],
-            "competitors": db.execute("select count(*) from competitors where active=1").fetchone()[0]}
+            "competitors": db.execute("select count(*) from competitors where active=1").fetchone()[0],
+            "active": [{"key": int(r[0] or 0), "n": r[1]} for r in db.execute(
+                "select coalesce(active,0), count(*) from comp_ads group by 1")]}
 
 
 def _feed_rel(p: Optional[str]) -> Optional[str]:

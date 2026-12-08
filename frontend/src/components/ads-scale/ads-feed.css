@@ -142,3 +142,10 @@
 .af-big{gap:var(--sp-1)}
 .af-big span{line-height:var(--lh-tight)}
 @media (max-width:767px){.af-big{align-items:center;gap:var(--sp-2)}}
+
+/* tab trạng thái trên thanh công cụ feed */
+.af-stseg{flex:0 0 auto}
+.af-stseg button{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.af-stseg em{font-style:normal;font-size:11.5px;color:var(--fg-3);font-variant-numeric:tabular-nums}
+.af-stseg button.as-on em{color:var(--fg-1)}
+@media (max-width:767px){.af-stseg{order:-1;flex:1 1 100%}.af-stseg button{flex:1;justify-content:center}}

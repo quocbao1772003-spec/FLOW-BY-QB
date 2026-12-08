@@ -160,12 +160,20 @@ export function CompetitorFeed() {
     }
   }, []);
 
-  const nAct = (brand?.length ? 1 : 0) + (types.length ? 1 : 0) + (kind ? 1 : 0) + (season ? 1 : 0) + (active !== undefined ? 1 : 0) + (win ? 1 : 0) + (d0 || d1 ? 1 : 0);
+  const stN = (k: number) => fac?.active ? (fac.active.find((x) => x.key === k)?.n ?? 0) : undefined;
+  const nAct = (brand?.length ? 1 : 0) + (types.length ? 1 : 0) + (kind ? 1 : 0) + (season ? 1 : 0) + (win ? 1 : 0) + (d0 || d1 ? 1 : 0);
   return (
     <div className="as-root as-page">
       <div className="af-top">
         <AsIcon n="refresh" size={15} />
-        <span>Cập nhật lần cuối <b>{fac?.last_update ? fd(fac.last_update) : "—"}</b> · tự động hằng ngày</span>
+        <span>{data && <><b>{data.total.toLocaleString("vi-VN")}</b> ad · </>}Cập nhật <b>{fac?.last_update ? fd(fac.last_update) : "—"}</b> · tự động hằng ngày</span>
+        <div className="as-seg2 af-stseg" role="tablist" aria-label="Trạng thái ad">
+          {([[undefined, "Tất cả", fac?.total], [1, "Đang chạy", stN(1)], [0, "Đã tắt", stN(0)]] as const).map(([v, l, n]) => (
+            <button key={l} type="button" role="tab" aria-selected={active === v} className={active === v ? "as-on" : ""} onClick={() => setActive(v)}>
+              {l}{n != null && <em>{n.toLocaleString("vi-VN")}</em>}
+            </button>
+          ))}
+        </div>
         <span className="as-sp" />
         <label className="af-search"><AsIcon n="search" size={15} /><input className="as-inp" value={qtext} onChange={(e) => setQtext(e.target.value)} placeholder="Tìm trong nội dung" aria-label="Tìm trong nội dung" /></label>
         <label className="af-sel" title="Sắp xếp">
@@ -189,11 +197,7 @@ export function CompetitorFeed() {
           <Group title="Loại" items={fac?.kind || []} on={kind ? [kind] : []} onPick={(k) => setKind(kind === k ? undefined : k)} lb={(k) => TYPE_LB[k] || k} />
           <Group title="Mùa" items={fac?.season || []} on={season ? [season] : []} onPick={(k) => setSeason(season === k ? undefined : k)} lb={sl} />
           <div className="as-ff__g">
-            <div className="as-ff__h">Trạng thái</div>
-            <div className="as-seg2">
-              <button type="button" className={active === 1 ? "as-on" : ""} onClick={() => setActive(active === 1 ? undefined : 1)}>Đang chạy</button>
-              <button type="button" className={active === 0 ? "as-on" : ""} onClick={() => setActive(active === 0 ? undefined : 0)}>Đã tắt</button>
-            </div>
+            <div className="as-ff__h">Hiệu quả</div>
             <button type="button" className={`as-opt${win ? " as-on on" : ""}`} onClick={() => setWin(!win)}><span className="as-opt__box" /><span className="as-opt__lb">Chỉ ad hiệu quả (≥60)</span></button>
           </div>
           <div className="as-ff__g">
@@ -207,7 +211,6 @@ export function CompetitorFeed() {
         <div>
           {data === null && !err && <div className="as-empty">Đang tải…</div>}
           {data && data.items.length === 0 && <div className="as-empty">Không có ad khớp bộ lọc. Feed được cập nhật mỗi ngày bởi runner.</div>}
-          {data && <div className="af-top" style={{ marginBottom: 12 }}><span><b>{data.total}</b> ad</span></div>}
           {data && data.items.length > 0 && (
             <Masonry items={data.items} render={(a) => <Card key={a.id} a={a} busy={busy === a.id} onOpen={() => setDetail(a)} onClone={() => void clone(a)} />} />
           )}

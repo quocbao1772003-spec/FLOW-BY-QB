@@ -18,6 +18,7 @@ export interface AfAd {
 export interface AfFacets {
   brand: { key: string; n: number }[]; type: { key: string; n: number }[]; kind: { key: string; n: number }[];
   season: { key: string; n: number }[]; total: number; last_update: string | null; competitors: number;
+  active?: { key: number; n: number }[];
 }
 export type AfSort = "newest" | "score" | "days" | "versions";
 export interface AfQuery {
