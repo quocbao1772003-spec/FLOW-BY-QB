@@ -32,6 +32,7 @@ from flowboard.routes import ads_library as ads_library_route
 from flowboard.routes import ads_scale as ads_scale_route
 from flowboard.routes import ads_feed as ads_feed_route
 from flowboard.routes import openai_image as openai_image_route
+from flowboard.routes import codex_image as codex_image_route
 from flowboard.services.flow_client import account_pool, flow_client
 from flowboard.services.ws_server import run_ws_server
 from flowboard.worker.processor import clear_deploy_drain, get_worker, reset_image_project_session
@@ -55,10 +56,19 @@ def _recover_orphan_running_requests() -> int:
     from datetime import datetime, timezone
     from sqlmodel import select as _select
 
+    from flowboard.services import codex_image
+
     touched = 0
     with get_session() as s:
         rows = s.exec(_select(Request).where(Request.status == "running")).all()
         for r in rows:
+            if codex_image.has_active_job(r.id):
+                # Waiting on the Codex queue (DB-backed): requeue so the
+                # worker re-attaches to the same job instead of failing.
+                r.status = "queued"
+                s.add(r)
+                touched += 1
+                continue
             r.status = "failed"
             r.error = "agent_restart_lost"
             r.finished_at = datetime.now(timezone.utc)
@@ -75,6 +85,7 @@ def _requeue_pending_requests(worker) -> int:
     back in the queue, oldest first."""
     from datetime import datetime, timedelta, timezone
     from sqlmodel import select as _select
+    from flowboard.services import codex_image
 
     # Only recent ones: a row stuck for hours (lost by an old restart) must
     # not suddenly spend credits nobody is waiting for.
@@ -89,7 +100,7 @@ def _requeue_pending_requests(worker) -> int:
             created = r.created_at
             if created is not None and created.tzinfo is None:
                 created = created.replace(tzinfo=timezone.utc)
-            if created is None or created >= cutoff:
+            if created is None or created >= cutoff or codex_image.has_active_job(r.id):
                 ids.append(r.id)
             else:
                 r.status = "failed"
@@ -297,6 +308,7 @@ app.include_router(ads_library_route.router)
 app.include_router(ads_scale_route.router)
 app.include_router(ads_feed_route.router)
 app.include_router(openai_image_route.router)
+app.include_router(codex_image_route.router)
 
 
 from fastapi import WebSocket as _WebSocket  # noqa: E402

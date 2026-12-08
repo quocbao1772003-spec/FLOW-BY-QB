@@ -26,6 +26,11 @@ KEY = "sk-proj-TESTKEY0000000000000000abcd"
 def run(coro):
     return asyncio.run(coro)
 
+@pytest.fixture(autouse=True)
+def _api_backend(monkeypatch):
+    # Owner 08/12: Codex is the default backend; these tests cover the API path.
+    monkeypatch.setenv("FLOWBOARD_OPENAI_IMAGE_BACKEND", "api")
+
 class Mock:
     """Records requests; answers with a canned (status, json) per path."""
 

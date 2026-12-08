@@ -1086,6 +1086,14 @@ class WorkerController:
             except asyncio.TimeoutError:
                 continue
             uid, lane = _request_info(rid)
+            if lane is None:
+                # GPT Image jobs (Codex queue, Owner 08/12) can wait a long
+                # time for the ChatGPT plan's limit: never hold the user's
+                # lock or this loop — the Codex queue serialises them itself.
+                task = asyncio.create_task(self._process_one(rid))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+                continue
             if uid is None:
                 await self._process_one(rid)
                 continue

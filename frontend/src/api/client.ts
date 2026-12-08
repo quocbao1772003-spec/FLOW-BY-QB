@@ -1148,6 +1148,44 @@ export interface OpenAiImageStatus {
   models: OpenAiModelInfo[];
   modelsSource: "account" | "fallback";
   isAdmin: boolean;
+  /** Owner 08/12: "codex" = images made by Codex (ChatGPT plan) on the main PC; "api" = paid API. */
+  backend?: "codex" | "api";
+  codex?: CodexQueueStatus | null;
+}
+
+export interface CodexQueueJob {
+  id: number;
+  request_id: number | null;
+  status: "queued" | "running" | "done" | "failed" | "canceled";
+  edit: boolean;
+  size: string;
+  attempts: number;
+  next_try_at: string | null;
+  error_kind: string;
+  last_error: string;
+  created_at: string | null;
+  seconds: number | null;
+}
+
+export interface CodexQueueStatus {
+  backend: "codex" | "api";
+  worker_online: boolean;
+  worker_last_seen: Record<string, string | null>;
+  queued: number;
+  running: number;
+  waiting_retry: number;
+  done_24h: number;
+  avg_seconds_24h: number | null;
+  jobs: CodexQueueJob[];
+  recent: CodexQueueJob[];
+}
+
+export function getCodexQueue(): Promise<CodexQueueStatus> {
+  return api<CodexQueueStatus>("/api/codex-image");
+}
+
+export function codexRetryNow(): Promise<{ cleared: number }> {
+  return api<{ cleared: number }>("/api/codex-image/retry-now", { method: "POST" });
 }
 
 export interface OpenAiTestResult {

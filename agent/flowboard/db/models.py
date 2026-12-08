@@ -351,3 +351,32 @@ class KanbanComment(SQLModel, table=True):
     is_agent: bool = False
     text: str = ""
     created_at: datetime = Field(default_factory=_utcnow)
+
+
+class CodexJob(SQLModel, table=True):
+    """Image job for the Codex (ChatGPT subscription) worker — Owner 08/12/2026:
+    every GPT Image job runs on the Codex CLI of the main PC instead of the paid
+    OpenAI API. The server only queues; the worker on the main PC claims jobs
+    one at a time (POST /api/codex-image/claim), runs ``codex exec`` and posts
+    the PNG back. Rows live in the DB so a deploy/restart never loses a job."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    request_id: Optional[int] = Field(default=None, index=True)
+    status: str = Field(default="queued", index=True)  # queued | running | done | failed | canceled
+    prompt: str = ""
+    size: str = ""                      # wanted WxH (worker resizes/crops)
+    n: int = 1
+    inputs: list = Field(default_factory=list, sa_column=Column(JSON))  # media ids; [0] = edit source when edit
+    mask: Optional[str] = None
+    is_edit: bool = False
+    model: str = ""                     # GPT model the caller picked (info only)
+    attempts: int = 0
+    next_try_at: Optional[datetime] = None
+    lease_until: Optional[datetime] = None
+    last_error: str = ""
+    error_kind: str = ""                # quota | error | blocked | timeout
+    media_ids: list = Field(default_factory=list, sa_column=Column(JSON))
+    worker: str = ""
+    seconds: Optional[int] = None
+    created_at: datetime = Field(default_factory=_utcnow)
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None

@@ -151,10 +151,17 @@ def fallback_models() -> list[dict]:
 
 def status(viewer: Optional[int]) -> dict:
     """Never returns a key — only ••••1234, who added it, status."""
+    from flowboard.services import codex_image
+
     keys = openai_keys.views(viewer)
     live = openai_keys.pool_model_ids(is_image_model_id)
+    codex = codex_image.backend() == "codex"
     return {
-        "configured": any(k["status"] not in openai_keys.DEAD for k in keys),
+        # Codex backend (Owner 08/12): no API key needed, the main PC's
+        # ChatGPT subscription makes the images.
+        "backend": codex_image.backend(),
+        "codex": codex_image.status() if codex else None,
+        "configured": codex or any(k["status"] not in openai_keys.DEAD for k in keys),
         "keys": keys,
         "models": models_for(live) if live else fallback_models(),
         "modelsSource": "account" if live else "fallback",
@@ -289,6 +296,11 @@ async def _load_media(media_id: str) -> tuple[bytes, str]:
 
 async def _post(key: str, path: str, *, json: Optional[dict] = None,
                 data: Optional[dict] = None, files: Optional[list] = None) -> dict:
+    from flowboard.services import codex_image
+
+    if codex_image.backend() != "api":  # Owner 08/12: paid image API locked
+        raise OpenAIImageError("OPENAI_API_DISABLED: API tạo ảnh OpenAI đang khoá (dùng Codex). "
+                               "Bật lại: FLOWBOARD_OPENAI_IMAGE_BACKEND=api.")
     try:
         async with _client(300.0) as c:
             r = await c.post(f"{API_BASE}{path}", headers={"Authorization": f"Bearer {key}"},
@@ -306,7 +318,20 @@ async def run(params: dict, *, edit_source: Optional[str] = None) -> tuple[dict,
     """Run one gen/edit job. ``params`` is the worker's request params.
     Image inputs: ``edit_source`` (first) + ``ref_media_ids`` → /edits;
     none → /generations. Optional ``mask_media_id`` applies to the first
-    image. Returns the worker's ``(result, error)`` shape."""
+    image. Returns the worker's ``(result, error)`` shape.
+
+    Owner 08/12/2026: by default the job goes to the Codex queue
+    (services/codex_image.py, ChatGPT subscription); the paid API below only
+    runs when FLOWBOARD_OPENAI_IMAGE_BACKEND=api."""
+    from flowboard.services import codex_image
+
+    if codex_image.backend() == "codex":
+        body_common = _common(params)
+        if not body_common["prompt"]:
+            return {}, "missing_prompt"
+        refs = [m for m in (params.get("ref_media_ids") or []) if isinstance(m, str) and m]
+        inputs = ([edit_source] if edit_source else []) + [m for m in refs if m != edit_source]
+        return await codex_image.run(params, inputs[:MAX_EDIT_IMAGES], body_common)
     keys = openai_keys.usable()
     if not keys:
         if openai_keys.any_key():

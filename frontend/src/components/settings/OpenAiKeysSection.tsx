@@ -10,6 +10,7 @@ import {
 } from "../../api/client";
 import { useOpenAiKeyStore } from "../../store/openaiKey";
 import { IconSpinner } from "../../canvas/icons";
+import { CodexQueuePanel } from "./CodexQueuePanel";
 
 /**
  * Settings › OpenAI API — the shared key pool.
@@ -154,9 +155,11 @@ export function OpenAiKeysSection() {
   return (
     <div className="settings-panel__section">
       <div className="settings-panel__label">OpenAI API</div>
+      {st?.backend === "codex" && <CodexQueuePanel isAdmin={!!st.isAdmin} />}
       <div className="settings-panel__hint openai-keys__intro">
-        Kho key dùng chung cho cả team. Key quản trị viên thêm là key chính (dùng trước);
-        key bạn thêm được gộp vào kho. Hết credit hoặc lỗi thì tự chuyển sang key kế tiếp.
+        {st?.backend === "codex"
+          ? "API trả phí đang khoá (Owner 08/12). Key bên dưới chỉ giữ lại để bật lại khi cần, không dùng để tạo ảnh."
+          : "Kho key dùng chung cho cả team. Key quản trị viên thêm là key chính (dùng trước); key bạn thêm được gộp vào kho. Hết credit hoặc lỗi thì tự chuyển sang key kế tiếp."}
       </div>
 
       {keys.length > 0 && (
