@@ -481,13 +481,42 @@ def _node_media(node_id: int) -> Optional[str]:
     return m[0] if m else None
 
 
-async def _edit(card_id: int, photo_id: int, src: str, white: str, prompt: str, user_id: Optional[int]) -> str:
-    """One edit_image request, waited on. Returns the raw media id."""
+# Owner 09/12: product photos = Nano Banana 3 only (no quiet fallback), square 2k.
+NB3_PARAMS: dict[str, Any] = {"image_resolution": "2k", "thinking_level": "medium", "strict_model": True}
+_MODEL_LABELS = {"BELUGA_THINKING_MED": "Nano Banana 3", "BELUGA_THINKING_LOW": "Nano Banana 3",
+                 "BELUGA_THINKING_HIGH": "Nano Banana 3", "BELUGA": "Nano Banana 2.1", "NARWHAL": "Nano Banana 2",
+                 "HARBOR_SEAL": "Nano Banana 2 Lite", "GEM_PIX_2": "Nano Banana Pro"}
+
+
+def model_label(tag: str) -> str:
+    """'Nano Banana 3 (BELUGA_THINKING_MED)'; unknown when an old extension did not report it."""
+    if not tag:
+        return "Nano Banana (extension chưa báo model)"
+    return f"{_MODEL_LABELS.get(tag, tag)} ({tag})"
+
+
+def _note_model(card_id: int, key: str, label: str) -> None:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        if c is None:
+            return
+        meta = dict(c.photoset or {})
+        models = dict(meta.get("models") or {})
+        models[key] = label
+        meta["models"] = models
+        c.photoset = meta
+        s.add(c)
+        s.commit()
+
+
+async def _edit(card_id: int, photo_id: int, src: str, white: str, prompt: str, user_id: Optional[int]) -> tuple[str, str]:
+    """One edit_image request, waited on. Returns (raw media id, model that really rendered it)."""
     from flowboard.worker.processor import get_worker
 
     params: dict[str, Any] = {
         "prompt": prompt, "source_media_id": src, "ref_media_ids": [white],
         "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": MODEL,
+        **NB3_PARAMS,
         "_kanban_photoset": card_id, "_kanban_photoset_photo": photo_id,
     }
     if user_id is not None:
@@ -509,7 +538,9 @@ async def _edit(card_id: int, photo_id: int, src: str, white: str, prompt: str, 
             mids = [m for m in (res.get("media_ids") or []) if isinstance(m, str) and m]
             if not mids:
                 raise RuntimeError("no_media_returned")
-            return mids[0]
+            ents = [e for e in (res.get("media_entries") or []) if isinstance(e, dict)]
+            used = next((e.get("model_used") for e in ents if e.get("media_id") == mids[0] and e.get("model_used")), "")
+            return mids[0], model_label(used)
         if st in ("failed", "timeout", "canceled"):
             raise RuntimeError(f"{st}: {(err or '')[:200]}")
         if time.time() - t0 > 1500:
@@ -591,7 +622,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                 _set_meta(card_id, status="running", step=f"Tạo ảnh {i}/{total} · {label[2:]}"
                           + (f" (thử lại {attempt})" if attempt else ""), current=key)
                 try:
-                    raw_mid = await _edit(card_id, pid, src, white, prompt, user_id)
+                    raw_mid, used_model = await _edit(card_id, pid, src, white, prompt, user_id)
                     break
                 except Exception as exc:  # noqa: BLE001
                     last_err = str(exc)[:200]
@@ -620,7 +651,8 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
             with get_session() as s:
                 p = s.get(KanbanPhoto, pid)
                 hist = list(p.history or [])
-                hist.append({"media_id": raw_mid, "at": kb.iso(kb.now()), "note": "Ảnh thô Nano Banana"})
+                hist.append({"media_id": raw_mid, "at": kb.iso(kb.now()), "note": f"Ảnh thô {used_model}",
+                             "model": used_model})
                 if clean_mid != raw_mid:
                     hist.append({"media_id": clean_mid, "at": kb.iso(kb.now()), "note": "Đã làm sạch: " + note})
                 p.history = hist
@@ -634,7 +666,8 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
             qa = await qa_photo(str(clean_path.resolve()), str(white_path.resolve()), row) if clean_path else {"ok": None}
             qa_txt = ("AI soát: đạt" if qa.get("ok") else f"AI soát: nghi lỗi — {qa.get('issues')}" if qa.get("ok") is False
                       else "AI soát: không chạy được")
-            _comment(card_id, f"Ảnh {label}: xong ({note}). {qa_txt}.")
+            _comment(card_id, f"Ảnh {label}: xong bằng {used_model} ({note}). {qa_txt}.")
+            _note_model(card_id, key, used_model)
         with get_session() as s:
             ps = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id)).all()
             failed = [p for p in ps if p.status == "failed"]
@@ -710,7 +743,7 @@ def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, 
     uid = users.current_user_id.get()
     labels = [{"text": collection_name, "color": ""}] if collection_name else []
     desc = (f"Tạo từ popup Thẻ mới: ảnh nền trắng → 3 tay (nhẫn bạc, nhẫn vàng, cận) → tay da đen → hộp, "
-            f"bộ ref chính thức, Nano Banana 3 (tự lùi 2.1 nếu Google chưa mở), xoá ✦/nhãn AI. Dáng {shape}.")
+            f"bộ ref chính thức, Nano Banana 3 (1:1, 2k, suy nghĩ medium; không tự lùi model), xoá ✦/nhãn AI. Dáng {shape}.")
     if ai_guessed:
         desc += " AI tự đoán: " + ", ".join(ai_guessed) + " (xem ảnh nền trắng, Owner chưa sửa)."
     if shape != "almond":
@@ -793,7 +826,7 @@ def summary(c: KanbanCard) -> Optional[dict]:
         return None
     return {k: m.get(k) for k in ("status", "step", "name", "shape", "collection_key", "collection_name",
                                   "folder", "files", "started_at", "finished_at", "error", "thumb",
-                                  "ai_guessed")}
+                                  "ai_guessed", "models")}
 
 
 # ── Lane a: Canva thumbnail (Owner 09/12/2026) ────────────────────────────

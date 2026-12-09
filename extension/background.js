@@ -1396,6 +1396,9 @@ async function boqGenerateInPage(cfg) {
         && /^[A-Z][A-Z0-9_]{2,40}$/.test(item[seedIndex + 2])) {
       item[seedIndex + 2] = cfg.modelTag;
       if (typeof item[seedIndex + 1] === 'number') item[seedIndex + 1] = cfg.aspect || 1;
+      // Fields 15 (thinking level) and 18 (1k/2k) — Nano Banana 3 only.
+      if (cfg.thinking) item[seedIndex + 11] = cfg.thinking;
+      if (cfg.resolution) item[seedIndex + 14] = cfg.resolution;
     }
     for (const p of P.group) setAt(inner, p, cfg.groupId || uuid());
     for (const p of P.uuids) setAt(inner, p, uuid());
@@ -1420,7 +1423,10 @@ async function boqGenerateInPage(cfg) {
     inner = [
       null,
       [[null, null, inputs, cfg.seed, cfg.aspect || 1, cfg.modelTag, null, ctx,
-        [[[cfg.prompt]]], null, null, null, null, uuid()]],
+        [[[cfg.prompt]]], null, null, null, null, uuid()]
+        // Fields 15 (thinking level) and 18 (1k/2k) — Nano Banana 3 only.
+        .concat(cfg.thinking || cfg.resolution
+          ? [cfg.thinking || null, null, null, cfg.resolution || null] : [])],
       1,
       ctx,
       // Trailing slot is a BATCH id, not a per-request id: the app's own
@@ -1893,6 +1899,8 @@ async function boqRunOneNow(tabId, projectId, prompt, mediaInputs, groupId, opts
       inputTypes: job.types || [],
       assetId:    job.assetId || null,
       aspect:     job.aspect || 1,
+      thinking:   job.thinking || null,
+      resolution: job.resolution || null,
       surfaceId:  BOQ_SURFACE_ID,
     }],
   });
@@ -1950,12 +1958,19 @@ async function boqRunOneWithFallback(tabId, projectId, prompt, mediaInputs, grou
 // to a few guesses — a wrong guess is rejected for free and the chain moves on.
 // Nano Banana Pro (GEM_PIX_2) was withdrawn (MODEL_ACCESS_DENIED) — kept last.
 const BOQ_NB3 = 'NANO_BANANA_3';
-// Flow's 12/2026 bundle lists PAPER_VOLCANO_VERTEX (enum 41) after BELUGA — the
-// newest codename, so PAPER_VOLCANO is the best guess for Nano Banana 3.
-const BOQ_NB3_GUESSES = ['PAPER_VOLCANO', 'PAPER_VOLCANO_VERTEX', 'GEM_PIX_3'];
+// Nano Banana 3 = Flow model id "paper_volcano", usage key BELUGA_THINKING_MED
+// (read from Flow's own MODEL_CONFIG rpc HTrJv on 09/12/2026; the reply echoes
+// model enum 38). Thinking level and 1k/2k ride in their own request fields
+// (15 and 18), the usage key stays BELUGA_THINKING_MED for every level.
+const BOQ_NB3_TAG = 'BELUGA_THINKING_MED';
+const BOQ_NB3_GUESSES = [BOQ_NB3_TAG];
+const BOQ_THINKING = { minimal: 1, low: 2, medium: 3, med: 3, high: 4 };
+const BOQ_RESOLUTION = { '1k': 1, '2k': 2 };
 const BOQ_IMAGE_MODEL_CHAIN = [BOQ_NB3, 'BELUGA', 'NARWHAL', 'HARBOR_SEAL', 'GEM_PIX_2'];
-const BOQ_KNOWN_IMAGE_TAGS = ['GEM_PIX_2', 'BELUGA', 'NARWHAL', 'HARBOR_SEAL'];
-const BOQ_MODEL_LABEL = { NANO_BANANA_3: 'Nano Banana 3', GEM_PIX_2: 'Nano Banana Pro', BELUGA: 'Nano Banana 2.1',
+const BOQ_KNOWN_IMAGE_TAGS = ['GEM_PIX_2', 'BELUGA', 'NARWHAL', 'HARBOR_SEAL',
+                              'BELUGA_THINKING_LOW', 'BELUGA_THINKING_MED', 'BELUGA_THINKING_HIGH'];
+const BOQ_MODEL_LABEL = { NANO_BANANA_3: 'Nano Banana 3', BELUGA_THINKING_MED: 'Nano Banana 3',
+                          GEM_PIX_2: 'Nano Banana Pro', BELUGA: 'Nano Banana 2.1',
                           NARWHAL: 'Nano Banana 2', HARBOR_SEAL: 'Nano Banana 2 Lite' };
 
 // Model tags the Flow app itself was seen sending (tag -> last seen ms). If
@@ -2000,14 +2015,14 @@ function boqNewestUnknownTag() {
   return unknown[0] || null;
 }
 function boqResolveModelTag(model) {
-  if (model === BOQ_NB3) return boqNewestUnknownTag() || model;
+  if (model === BOQ_NB3) return BOQ_NB3_TAG;
   return model;
 }
 /** Wire tags to try for one requested model, in order. */
 function boqExpandModel(model) {
   if (model !== BOQ_NB3) return [model];
   const seen = boqNewestUnknownTag();
-  return seen ? [seen] : BOQ_NB3_GUESSES.slice();
+  return BOQ_NB3_GUESSES.concat(seen && BOQ_NB3_GUESSES.indexOf(seen) === -1 ? [seen] : []);
 }
 const BOQ_QUOTA_RECHECK_MS = 30 * 60 * 1000;  // retry a spent model after 30 min (refusals are free)
 const boqSpentModels = {};                    // model -> timestamp it was refused
@@ -2043,7 +2058,7 @@ async function boqRunWithModelFallback(tabId, projectId, prompt, mediaInputs, gr
   }
   const preferred = (job && job.model) || BOQ_IMAGE_MODEL_TAG;
   const chain = [];
-  for (const m of [preferred].concat(BOQ_IMAGE_MODEL_CHAIN)) {
+  for (const m of [preferred].concat(job && job.strictModel ? [] : BOQ_IMAGE_MODEL_CHAIN)) {
     for (const t of boqExpandModel(m)) if (chain.indexOf(t) === -1) chain.push(t);
   }
   const now = Date.now();
@@ -2432,19 +2447,29 @@ async function handleBatchGenerateImagesViaBoq(msg) {
       const inputs = raw.map((inp) => inp.name);
       const types = raw.map((inp) => (inp.imageInputType === 'IMAGE_INPUT_TYPE_BASE_IMAGE' ? 2 : 1));
       const baseIdx = types.indexOf(2);
+      // Flow's aspect enum (bundle 12/2026): 1 1:1, 2 9:16, 3 16:9, 4 3:4, 5 4:3,
+      // 6 2:3, 7 3:2, 8 4:5, 9 5:4, 10 21:9, 11 1:4, 12 4:1, 13 1:8, 14 8:1.
       const ASPECTS = {
         IMAGE_ASPECT_RATIO_SQUARE: 1, IMAGE_ASPECT_RATIO_PORTRAIT: 2, IMAGE_ASPECT_RATIO_LANDSCAPE: 3,
         IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR: 4, IMAGE_ASPECT_RATIO_PORTRAIT_FOUR_THREE: 4,
-        IMAGE_ASPECT_RATIO_LANDSCAPE_FOUR_THREE: 5,
+        IMAGE_ASPECT_RATIO_LANDSCAPE_FOUR_THREE: 5, IMAGE_ASPECT_RATIO_PORTRAIT_TWO_THREE: 6,
+        IMAGE_ASPECT_RATIO_LANDSCAPE_THREE_TWO: 7, IMAGE_ASPECT_RATIO_PORTRAIT_FOUR_FIVE: 8,
+        IMAGE_ASPECT_RATIO_LANDSCAPE_FIVE_FOUR: 9, IMAGE_ASPECT_RATIO_LANDSCAPE_TWENTY_ONE_NINE: 10,
+        IMAGE_ASPECT_RATIO_PORTRAIT_ONE_FOUR: 11, IMAGE_ASPECT_RATIO_LANDSCAPE_FOUR_ONE: 12,
+        IMAGE_ASPECT_RATIO_PORTRAIT_ONE_EIGHT: 13, IMAGE_ASPECT_RATIO_LANDSCAPE_EIGHT_ONE: 14,
       };
-      const MODELS = BOQ_KNOWN_IMAGE_TAGS;
+      const MODELS = BOQ_KNOWN_IMAGE_TAGS.concat([BOQ_NB3]);
       const model = (it && MODELS.indexOf(it.imageModelName) !== -1) ? it.imageModelName : null;
+      const isNb3 = !model || model === BOQ_NB3 || /^BELUGA_THINKING_/.test(model);
+      const thinking = isNb3 ? (BOQ_THINKING[String((it && it.thinkingLevel) || '').toLowerCase()] || null) : null;
+      const resolution = isNb3 ? (BOQ_RESOLUTION[String((it && it.imageResolution) || '').toLowerCase()] || null) : null;
       return {
         prompt, inputs,
         job: {
           types, model,
           assetId: baseIdx === -1 ? null : inputs[baseIdx],
           aspect: (it && ASPECTS[it.imageAspectRatio]) || 1,
+          thinking, resolution, strictModel: !!(it && it.strictModel),
         },
       };
     })
@@ -2497,7 +2522,8 @@ async function handleBatchGenerateImagesViaBoq(msg) {
         boqMarkFailure((r && r.error) || 'UNKNOWN');
         return fail(502, 'BOQ_' + ((r && r.error) || 'UNKNOWN') + detail);
       }
-      media.push({ name: r.mediaId, image: { generatedImage: { fifeUrl: r.url } } });
+      media.push({ name: r.mediaId, image: { generatedImage: { fifeUrl: r.url } },
+                   modelUsed: r.modelUsed || null, modelLabel: boqModelLabel(r.modelUsed || '') || null });
       if (r.fallbackFrom && !fallbackNote) {
         fallbackNote = boqModelLabel(r.fallbackFrom) + (r.fallbackQuota ? ' đã hết lượt hôm nay' : ' chưa dùng được') + ' — ảnh này được tạo bằng '
           + boqModelLabel(r.modelUsed);

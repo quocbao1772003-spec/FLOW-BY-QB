@@ -269,6 +269,9 @@ async def _handle_gen_image(params: dict) -> tuple[dict, Optional[str]]:
             variant_count=variant_count,
             prompts=per_variant_prompts,
             image_model=image_model,
+            image_resolution=params.get("image_resolution"),
+            thinking_level=params.get("thinking_level"),
+            strict_model=bool(params.get("strict_model")),
         )
 
     # Keep original IDs for recovery: the synced IDs have no local files.
@@ -594,6 +597,9 @@ async def _handle_edit_image(params: dict) -> tuple[dict, Optional[str]]:
             aspect_ratio=aspect,
             paygate_tier=tier,
             image_model=image_model,
+            image_resolution=params.get("image_resolution"),
+            thinking_level=params.get("thinking_level"),
+            strict_model=bool(params.get("strict_model")),
         )
 
     resp = await _with_ref_recovery(

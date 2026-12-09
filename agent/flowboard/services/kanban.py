@@ -562,6 +562,7 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
             "prompt": plan["prompt"], "source_media_id": plan["source"],
             "ref_media_ids": [ref_media] if ref_media else [],
             "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": REGEN_MODEL,
+            "image_resolution": "2k", "thinking_level": "medium", "strict_model": True,
             "_kanban_photo_id": photo_id,
         }
         if user_id is not None:

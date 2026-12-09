@@ -358,3 +358,17 @@ def test_popup_empty_fields_are_filled_by_ai(client, monkeypatch):
     assert counts["SPR27 · Spring 2027"] == 1
     from flowboard.services import kanban_photoset as ps2
     assert ps2.board_for_collection(b["id"], "SPR27", "Spring 2027") == c["board_id"]
+
+
+def test_nb3_options_and_model_used():
+    """Owner 09/12: NB3 = usage key BELUGA_THINKING_MED + resolution/thinking fields; model per photo."""
+    from flowboard.services import flow_sdk as fs
+    from flowboard.services import kanban_photoset as ps
+
+    assert fs.nb3_options("2K", "Medium", True) == {"imageResolution": "2k", "thinkingLevel": "medium", "strictModel": True}
+    assert fs.nb3_options(None, "x") == {}
+    ents = fs.extract_media_entries({"data": {"media": [{"name": "m1", "image": {"generatedImage": {"fifeUrl": "u"}},
+                                                         "modelUsed": "BELUGA_THINKING_MED"}]}})
+    assert ents[0]["model_used"] == "BELUGA_THINKING_MED"
+    assert ps.model_label("BELUGA_THINKING_MED") == "Nano Banana 3 (BELUGA_THINKING_MED)"
+    assert ps.NB3_PARAMS["strict_model"] and ps.NB3_PARAMS["image_resolution"] == "2k"

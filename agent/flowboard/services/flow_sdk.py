@@ -86,9 +86,10 @@ def _media_get_url(media_id: str) -> str:
 # frontend Settings panel lets the user pick which one drives gen_image
 # + edit_image at request time. Update when Google rotates model names.
 IMAGE_MODELS: dict[str, str] = {
-    # Nano Banana 3 (12/2026). Its wire tag is not public: the extension (>=0.2.5)
-    # resolves this alias to the tag the Flow app itself sends, else to guesses,
-    # then falls down its chain (2.1 -> 2 -> 2 Lite).
+    # Nano Banana 3 (12/2026): Flow model id "paper_volcano", usage key
+    # BELUGA_THINKING_MED (MODEL_CONFIG rpc HTrJv, 09/12). The extension
+    # (>=0.2.11) maps this alias to that key and sends thinking level + 1k/2k;
+    # without strict_model it falls down its chain (2.1 -> 2 -> 2 Lite).
     "NANO_BANANA_3": "NANO_BANANA_3",
     # Withdrawn by Google 12/2026 (MODEL_ACCESS_DENIED); kept for old nodes.
     "NANO_BANANA_PRO": "GEM_PIX_2",
@@ -834,6 +835,9 @@ class FlowSDK:
         character_media_ids: Optional[list[str]] = None,  # legacy alias
         prompts: Optional[list[str]] = None,
         image_model: Optional[str] = None,
+        image_resolution: Optional[str] = None,
+        thinking_level: Optional[str] = None,
+        strict_model: bool = False,
     ) -> dict[str, Any]:
         """Generate ``variant_count`` images (1-4). When ``ref_media_ids`` is
         provided, every request item is augmented with ``imageInputs`` so Flow
@@ -885,6 +889,7 @@ class FlowSDK:
             }
             if image_inputs is not None:
                 item["imageInputs"] = list(image_inputs)
+            item.update(nb3_options(image_resolution, thinking_level, strict_model))
             requests_arr.append(item)
 
         body = {
@@ -921,6 +926,9 @@ class FlowSDK:
         aspect_ratio: str = "IMAGE_ASPECT_RATIO_LANDSCAPE",
         paygate_tier: Optional[str] = None,
         image_model: Optional[str] = None,
+        image_resolution: Optional[str] = None,
+        thinking_level: Optional[str] = None,
+        strict_model: bool = False,
     ) -> dict[str, Any]:
         """Refine an existing image with an optional list of reference media.
 
@@ -952,6 +960,7 @@ class FlowSDK:
             "imageModelName": model_name,
             "imageInputs": image_inputs,
         }
+        request_item.update(nb3_options(image_resolution, thinking_level, strict_model))
         body = {
             "clientContext": ctx,
             "mediaGenerationContext": {"batchId": str(uuid.uuid4())},
@@ -1328,7 +1337,31 @@ def extract_media_entries(resp: Any) -> list[dict[str, Any]]:
                 if isinstance(candidate, str):
                     url = candidate
             kind = "video"
-        out.append({"media_id": media_id, "url": url, "mediaType": kind})
+        e: dict[str, Any] = {"media_id": media_id, "url": url, "mediaType": kind}
+        if m.get("modelUsed"):  # extension >= 0.2.11: the model tag that really rendered it
+            e["model_used"] = m.get("modelUsed")
+            e["model_label"] = m.get("modelLabel") or m.get("modelUsed")
+        out.append(e)
+    return out
+
+
+IMAGE_RESOLUTIONS = ("1k", "2k")
+THINKING_LEVELS = ("low", "medium", "high")
+
+
+def nb3_options(image_resolution: Optional[str], thinking_level: Optional[str],
+                strict_model: bool = False) -> dict[str, Any]:
+    """Extra request-item fields for Nano Banana 3 (resolution, thinking level)
+    and the no-fallback switch; the extension ignores them for other models."""
+    out: dict[str, Any] = {}
+    r = (image_resolution or "").lower()
+    if r in IMAGE_RESOLUTIONS:
+        out["imageResolution"] = r
+    t = (thinking_level or "").lower()
+    if t in THINKING_LEVELS:
+        out["thinkingLevel"] = t
+    if strict_model:
+        out["strictModel"] = True
     return out
 
 
