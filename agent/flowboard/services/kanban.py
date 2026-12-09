@@ -279,8 +279,8 @@ def _refresh_photo(s, p: KanbanPhoto) -> bool:
     req = s.get(Request, p.request_id)
     if req is None or req.status in ("queued", "running"):
         return False
-    if p.id in _LADDER:  # _clean_result is about to resend with a softer prompt
-        return False
+    if p.id in _LADDER and req.status == "failed" and "UNSAFE" in str(req.error or "").upper():
+        return False  # _clean_result is about to resend with a softer prompt
     rej = dict(p.reject or {})
     if req.status == "done":
         mids = [m for m in ((req.result or {}).get("media_ids") or []) if isinstance(m, str) and m]
@@ -373,6 +373,9 @@ def _sync_cards(s, cards: list, by_auto: dict, photos_by_card: dict) -> bool:
             key = "complete"
         elif counts["regenerating"]:
             key = "running"
+        elif (c.auto_key == "running" and counts["pending"]
+              and (c.photoset or {}).get("status") not in ("running", "queued")):
+            key = "done"  # 09/12: regeneration finished -> back to Cho duyet (was stuck in Dang tao anh)
         else:
             g = gen_state(s, c.node_id)
             if g and g["status"] in ("running", "done", "failed"):
