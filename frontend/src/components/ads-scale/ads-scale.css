@@ -453,7 +453,9 @@ button.as-gcr:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}
 .as-twin__note.as-bad{color:var(--error)}
 .as-twin__mini{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--indigo)}
 .as-twin__mini.as-bad{color:var(--error)}
-@media (max-width:640px){.as-rc--twin{grid-column:1/-1}}
+.as-twin__h{overflow:hidden}
+.as-twin__lb{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:640px){.as-rc--twin{grid-column:1/-1}.as-twin__okt{display:none}.as-twin__lb{font-size:11px}}
 .as-gtwin{grid-column:1/-1;max-width:600px;padding:var(--sp-2) 0 var(--sp-1);border-radius:var(--r2);overflow:hidden}
 .as-gtwin .as-twin{border:1px solid var(--border-alpha-1);border-radius:var(--r2);overflow:hidden}
 .as-gtwin .as-rc__img{position:relative;aspect-ratio:4/5;background:var(--tile-bg)}

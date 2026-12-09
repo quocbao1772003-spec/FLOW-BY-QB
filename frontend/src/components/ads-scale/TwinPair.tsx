@@ -100,7 +100,7 @@ export function TwinPair({ it, job, onItem, onOpen, gptChips }: { it: AsItem; jo
       </section>
       <section className="as-twin__c" aria-label="Bản tự chỉnh (NB3 lớp)">
         <header className="as-twin__h"><span className="as-twin__lb as-twin__lb--nb">Bản tự chỉnh (NB3 lớp)</span>
-          {tw?.status === "done" && (tw.hand_swapped ? <span className="as-twin__ok" title="Ảnh SP đã thay bằng ảnh tay đeo thật"><AsIcon n="check" size={12} />Ảnh tay thật</span> : null)}
+          {tw?.status === "done" && (tw.hand_swapped ? <span className="as-twin__ok" title="Ảnh SP đã thay bằng ảnh tay đeo thật"><AsIcon n="check" size={12} /><span className="as-twin__okt">Ảnh tay thật</span></span> : null)}
         </header>
         <div className="as-rc__img">
           {tw?.status === "done" ? (
