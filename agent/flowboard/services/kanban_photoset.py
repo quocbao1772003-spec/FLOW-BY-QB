@@ -245,6 +245,9 @@ def name_errors(name: str) -> list[str]:
     return errs
 
 
+TEST_PREFIX = "TST"  # codes for sample cards — never a real Shopify SKU
+
+
 def code_parts(code: str) -> Optional[tuple[str, str, int]]:
     m = re.fullmatch(r"([A-Z]{2,4})_([A-Z0-9]{2,10})_(\d{1,3})", (code or "").strip().upper())
     return (m.group(1), m.group(2), int(m.group(3))) if m else None
@@ -260,6 +263,8 @@ def collections() -> list[dict]:
         if not p:
             continue
         pre, coll, n = p
+        if pre == TEST_PREFIX:  # sample/test cards never steer real codes
+            continue
         d = seen.setdefault(coll, {"key": coll, "name": "", "prefix": pre, "max": 0, "count": 0, "_last": 0})
         d["count"] += 1
         d["max"] = max(d["max"], n)
