@@ -15,6 +15,10 @@ const LOCAL_CALLBACK_URL = 'http://127.0.0.1:8101/api/ext/callback';
 let AGENT_WS_URL  = LOCAL_WS_URL;
 let CALLBACK_URL  = LOCAL_CALLBACK_URL;
 let bridgeConfig  = { serverUrl: '', pairToken: '' };
+// Default server for a fresh install; the popup pre-fills it until the user
+// saves something (an empty saved value still means "app on this machine").
+const DEFAULT_SERVER_URL = 'https://flowboard.flowytb.app';
+let bridgeConfigSaved = false;
 
 function normalizeServerUrl(raw) {
   let u = String(raw || '').trim();
@@ -40,7 +44,7 @@ function applyBridgeConfig(cfg) {
 }
 
 const bridgeConfigReady = chrome.storage.local.get(['serverUrl', 'pairToken'])
-  .then(applyBridgeConfig)
+  .then((cfg) => { bridgeConfigSaved = !!cfg && 'serverUrl' in cfg; applyBridgeConfig(cfg); })
   .catch(() => applyBridgeConfig({}));
 
 let ws               = null;
@@ -286,7 +290,9 @@ function connectToAgent(force = false) {
     }
   };
 
+  const thisSocket = ws;
   ws.onmessage = async ({ data }) => {
+    if (ws !== thisSocket) return;
     try {
       const msg = JSON.parse(data);
 
@@ -366,6 +372,9 @@ function connectToAgent(force = false) {
   };
 
   ws.onclose = () => {
+    // A socket replaced by SET_SERVER closes late: it must not mark the new,
+    // already-accepted socket offline or schedule a second reconnect.
+    if (ws !== thisSocket) return;
     bridgeAccepted = false;
     callbackSecret = null;
     setState('off');
@@ -373,9 +382,12 @@ function connectToAgent(force = false) {
   };
 
   ws.onerror = () => {
+    if (ws !== thisSocket) return;
     // Chrome reports the transport failure itself; don't duplicate it with
     // an opaque Event object in the extension error list.
-    metrics.lastError = 'Không kết nối được app local. Hãy mở MO-APP.bat (cổng 9223).';
+    metrics.lastError = (typeof bridgeConfig !== 'undefined' && bridgeConfig.serverUrl)
+      ? 'Không kết nối được server Flowboard ' + bridgeConfig.serverUrl + ' (kiểm tra mã ghép nối / mạng).'
+      : 'Không kết nối được app local. Hãy mở MO-APP.bat (cổng 9223).';
     chrome.storage.local.set({ metrics });
     setState('off');
   };
@@ -2727,6 +2739,8 @@ chrome.runtime.onMessage.addListener((msg, _, reply) => {
       flowKeyPresent:  !!flowKey,
       manualDisconnect,
       serverUrl:       bridgeConfig.serverUrl,
+      serverSaved:     bridgeConfigSaved,
+      defaultServerUrl: DEFAULT_SERVER_URL,
       paired:          !!bridgeConfig.pairToken,
       tokenAge:        metrics.tokenCapturedAt ? Date.now() - metrics.tokenCapturedAt : null,
       metrics: {
@@ -2743,15 +2757,21 @@ chrome.runtime.onMessage.addListener((msg, _, reply) => {
   if (msg.type === 'SET_SERVER') {
     const cfg = { serverUrl: normalizeServerUrl(msg.serverUrl), pairToken: String(msg.pairToken || '').trim() };
     if (!cfg.pairToken && msg.keepToken) cfg.pairToken = bridgeConfig.pairToken;
-    chrome.storage.local.set(cfg).then(() => {
+    // Wait for the startup config read first: on a freshly woken worker it
+    // could otherwise resolve after this save and re-apply the old server.
+    bridgeConfigReady.then(() => chrome.storage.local.set(cfg)).then(() => {
+      bridgeConfigSaved = true;
       applyBridgeConfig(cfg);
       metrics.lastError = null;
       manualDisconnect = false;
       reconnectAttempts = 0;
       reconnectAt = 0;
       chrome.alarms.clear('reconnect');
-      try { ws?.close(); } catch (e) { /* ignore */ }
+      const old = ws;
       ws = null;
+      bridgeAccepted = false;
+      callbackSecret = null;
+      try { old?.close(); } catch (e) { /* ignore */ }
       connectToAgent(true);
       reply({ ok: true, serverUrl: cfg.serverUrl });
     });
