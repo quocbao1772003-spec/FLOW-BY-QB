@@ -613,7 +613,8 @@ class CommentIn(BaseModel):
 
 @router.post("/cards/{ref}/comments")
 def add_comment(ref: str, body: CommentIn):
-    c0 = kb.find_card(ref, body.board_id)
+    # Owner 09/12: anyone who can see a card may comment on it
+    c0 = kb.find_card(ref, body.board_id, view=True)
     with get_session() as s:
         x = KanbanComment(card_id=c0.id, author=(body.author or kb.actor_name())[:80],
                           is_agent=body.is_agent, text=body.text.strip())
@@ -633,7 +634,10 @@ def delete_comment(comment_id: int):
         x = s.get(KanbanComment, comment_id)
         if x is None:
             raise HTTPException(404, "comment not found")
-        kb.require_card(x.card_id)
+        card = kb.require_card(x.card_id, view=True)
+        own = x.author == kb.actor_name() and not x.is_agent
+        if not own:  # someone else's comment: board owner / admin only
+            kb.require_board(card.board_id)
         s.delete(x)
         s.commit()
     return {"ok": True}

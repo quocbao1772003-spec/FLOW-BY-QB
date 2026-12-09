@@ -164,7 +164,15 @@ def test_everyone_sees_all_boards_edit_stays_with_owner(client):
     assert client.get("/api/kanban/cards/S1").status_code == 200
     # … but editing stays with the board owner / admin
     assert client.patch("/api/kanban/cards/A1", json={"title": "hack"}).status_code == 403
-    assert client.post("/api/kanban/cards/S1/comments", json={"text": "hi"}).status_code == 403
+    # comments stay open to everyone (Owner 09/12), own comment can be removed, others' cannot
+    mine = client.post("/api/kanban/cards/A1/comments", json={"text": "u2 hỏi"})
+    assert mine.status_code == 200
+    admin_cmt = c["comments"][0]["id"]
+    assert client.delete(f"/api/kanban/comments/{admin_cmt}").status_code == 403
+    assert client.delete(f"/api/kanban/comments/{mine.json()['id']}").status_code == 200
+    assert client.post("/api/kanban/cards/A1/move", json={"list": "Chờ duyệt"}).status_code == 403
+    assert client.delete("/api/kanban/cards/A1").status_code == 403
+    assert client.post("/api/kanban/cards/A1/photos", json={"label": "x", "media_id": "m-1"}).status_code == 403
     assert client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "S2"}).status_code == 403
     assert client.delete(f"/api/kanban/boards/{b['id']}").status_code == 403
     login("u1", "pw-user-1")

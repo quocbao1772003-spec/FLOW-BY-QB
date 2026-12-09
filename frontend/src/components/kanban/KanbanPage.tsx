@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconClose, IconPlus, IconTrash, IconUpload, IconExternal } from "../../canvas/icons";
 import { mediaUrl, uploadImageLocal } from "../../api/client";
 import { useBoardStore } from "../../store/board";
@@ -10,6 +10,21 @@ import {
 } from "./api";
 import { NewCardDialog } from "./NewCardDialog";
 import "./kanban.css";
+
+// Owner 09/12: on a board this account may only view, every edit control is locked
+// (the API answers 403 anyway). Controls marked data-ro-ok stay live: close,
+// photo navigation, opening the node, and the comment box (anyone may comment).
+function useReadOnly(ref: React.RefObject<HTMLElement | null>, ro: boolean) {
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root || !ro) return;
+    root.querySelectorAll<HTMLElement>("button, input, select, textarea").forEach((el) => {
+      if (el.closest("[data-ro-ok]")) return;
+      (el as HTMLButtonElement).disabled = true;
+      el.title = "Chỉ xem — bảng của người khác";
+    });
+  });
+}
 
 // Kanban (Owner 02/12/2026) — Trello-style board. Layout follows the mockup
 // Owner approved (docs/design/kanban, v2). Cards tied to a Flowboard node
@@ -310,7 +325,7 @@ export function KanbanPage() {
 
       {err && <div className="page__empty" style={{ color: "#f66950" }}>{err}</div>}
       {board && ro && (
-        <div className="kb-ro">Chỉ xem — bảng của {board.owner_name ?? "người khác"}. Chỉ người tạo bảng hoặc admin được sửa, kéo thẻ, bình luận.</div>
+        <div className="kb-ro">Chỉ xem — bảng của {board.owner_name ?? "người khác"}. Chỉ người tạo bảng hoặc admin được sửa, xoá, kéo thẻ, đổi/duyệt ảnh — bạn vẫn bình luận được.</div>
       )}
 
       {boards && boards.length === 0 && (
@@ -520,6 +535,9 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
   const [newCheck, setNewCheck] = useState("");
   const [comment, setComment] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const ro = board.can_edit === false;
+  const boxRef = useRef<HTMLDivElement>(null);
+  useReadOnly(boxRef, ro);
   const setView = useViewStore((s) => s.setView);
   const switchBoard = useBoardStore((s) => s.switchBoard);
 
@@ -601,7 +619,7 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
 
   return (
     <div className="tpl-dialog__backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="tpl-dialog kb-detail" role="dialog" aria-label={c.title}>
+      <div className="tpl-dialog kb-detail" role="dialog" aria-label={c.title} ref={boxRef}>
         <div className="kb-detail__head">
           <div style={{ flex: 1, minWidth: 0 }}>
             <input
@@ -613,9 +631,10 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
             <div className="kb-detail__sub">
               {c.code ? `${c.code} · ` : ""}cột <b style={{ color: "var(--fg-2)" }}>{list?.name}</b>
               {c.created_by ? ` · tạo bởi ${c.created_by}` : ""}
+              {ro ? ` · chỉ xem (bảng của ${board.owner_name ?? "người khác"}), vẫn bình luận được` : ""}
             </div>
           </div>
-          <button type="button" className="kb-x" onClick={onClose} aria-label="Đóng"><IconClose size={14} /></button>
+          <span data-ro-ok><button type="button" className="kb-x" onClick={onClose} aria-label="Đóng"><IconClose size={14} /></button></span>
         </div>
 
         <div className="kb-detail__grid">
@@ -773,7 +792,7 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                   </div>
                 </div>
               ))}
-              <input className="kb-input" placeholder="Viết bình luận, Enter để gửi…" value={comment} onChange={(e) => setComment(e.target.value)}
+              <input data-ro-ok className="kb-input" placeholder="Viết bình luận, Enter để gửi…" value={comment} onChange={(e) => setComment(e.target.value)}
                 onKeyDown={async (e) => {
                   if (e.key === "Enter" && comment.trim()) { await kb.comment(cardId, comment.trim()); setComment(""); void load(); onChanged(); }
                 }} />
@@ -803,7 +822,7 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                 ))}
                 <div className="kb-flow__rule" style={{ color: "#f66950" }}><Ic d={P.zap} />Từ chối ảnh → AI phân tích + tạo lại</div>
                 {c.gen?.flow_board_id && (
-                  <button type="button" className="accounts-btn" style={{ gap: 6 }} onClick={() => void openNode()}>
+                  <button type="button" data-ro-ok className="accounts-btn" style={{ gap: 6 }} onClick={() => void openNode()}>
                     <IconExternal size={12} /> Mở Flow trên canvas
                   </button>
                 )}
@@ -882,17 +901,19 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
       </div>
 
       {lb !== null && photos[lb] && (
-        <PhotoViewer photos={photos} index={lb} code={c.code} onIndex={setLb} onClose={() => setLb(null)}
+        <PhotoViewer ro={ro} photos={photos} index={lb} code={c.code} onIndex={setLb} onClose={() => setLb(null)}
           onChanged={() => { void load(); onChanged(); }} onPhoto={putPhoto} />
       )}
     </div>
   );
 }
 
-function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged, onPhoto }: {
-  photos: KbPhoto[]; index: number; code: string | null; onIndex(i: number): void; onClose(): void; onChanged(): void;
+function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChanged, onPhoto }: {
+  ro?: boolean; photos: KbPhoto[]; index: number; code: string | null; onIndex(i: number): void; onClose(): void; onChanged(): void;
   onPhoto(p: KbPhoto): void;
 }) {
+  const lbRef = useRef<HTMLDivElement>(null);
+  useReadOnly(lbRef, ro);
   const p = photos[index];
   const [chips, setChips] = useState<string[]>([]);
   const [reason, setReason] = useState("");
@@ -937,13 +958,13 @@ function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged, onPhoto
 
   const canReview = !p.is_reference && p.status !== "regenerating";
   return (
-    <div className="kb-lb" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="kb-lb" ref={lbRef} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="kb-lb__stage">
         {p.media_id && <img src={mediaUrl(p.media_id)} alt="" />}
-        <button type="button" className="kb-lb__nav" style={{ left: 16 }} onClick={() => onIndex((index - 1 + photos.length) % photos.length)} aria-label="Ảnh trước">
+        <button type="button" data-ro-ok className="kb-lb__nav" style={{ left: 16 }} onClick={() => onIndex((index - 1 + photos.length) % photos.length)} aria-label="Ảnh trước">
           <Ic d={P.left} size={16} />
         </button>
-        <button type="button" className="kb-lb__nav" style={{ right: 16 }} onClick={() => onIndex((index + 1) % photos.length)} aria-label="Ảnh sau">
+        <button type="button" data-ro-ok className="kb-lb__nav" style={{ right: 16 }} onClick={() => onIndex((index + 1) % photos.length)} aria-label="Ảnh sau">
           <Ic d={P.right} size={16} />
         </button>
         <div className="kb-lb__strip">
@@ -957,7 +978,7 @@ function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged, onPhoto
       <div className="kb-lb__side">
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <h3>Ảnh {index + 1}/{photos.length}{p.label ? ` · ${p.label}` : ""}</h3>
-          <button type="button" className="kb-x" onClick={onClose} aria-label="Đóng"><IconClose size={14} /></button>
+          <button type="button" data-ro-ok className="kb-x" onClick={onClose} aria-label="Đóng"><IconClose size={14} /></button>
         </div>
         <div className="kb-detail__sub" style={{ margin: 0 }}>
           {code ? `${code} · ` : ""}{p.is_reference ? "Ảnh chuẩn (AI so với ảnh này khi tạo lại)" : PH_TAG[p.status][0]}
