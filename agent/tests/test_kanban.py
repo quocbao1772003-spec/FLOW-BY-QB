@@ -29,7 +29,7 @@ def test_board_default_lists_and_upsert_by_code(client):
                                                "labels": ["Tết 2027"], "checklist": ["Chọn base", "QA"],
                                                "assignees": ["Ý tưởng"], "due": "2026-12-04"}).json()
     assert c["created"] and c["list_id"] == b["lists"][0]["id"]
-    assert c["labels"][0]["text"] == "Tết 2027" and c["checklist"][1] == {"text": "QA", "done": False}
+    assert c["labels"][0]["text"] == "Tết 2027" and {k: c["checklist"][1][k] for k in ("text", "done")} == {"text": "QA", "done": False}
     # same code again → update, not duplicate
     c2 = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "QB_LNY27_14", "title": "Jade Fan v2"}).json()
     assert not c2["created"] and c2["id"] == c["id"] and c2["title"] == "Jade Fan v2"
@@ -136,7 +136,7 @@ def test_comments_and_delete(client):
     assert client.delete(f"/api/kanban/boards/{b['id']}").json()["ok"]
 
 
-def test_everyone_sees_all_boards_edit_stays_with_owner(client):
+def test_everyone_edits_everything_but_deletes_only_own(client):
     a = svc.create_user("admin", "pw-admin-1", "admin")
     u1 = svc.create_user("u1", "pw-user-1", "staff")
     u2 = svc.create_user("u2", "pw-user-2", "staff")
@@ -147,41 +147,56 @@ def test_everyone_sees_all_boards_edit_stays_with_owner(client):
 
     login("admin", "pw-admin-1")
     ab = _board(client)
-    client.post("/api/kanban/cards", json={"board_id": ab["id"], "code": "A1", "checklist": ["x"]})
+    client.post("/api/kanban/cards", json={"board_id": ab["id"], "code": "A1", "checklist": ["x"],
+                                           "photos": [{"label": "Tay", "media_id": "adm-1"}]})
     client.post("/api/kanban/cards/A1/comments", json={"text": "admin note"})
     login("u1", "pw-user-1")
     b = _board(client)
     client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "S1"})
     login("u2", "pw-user-2")
-    # Owner 09/12: every account SEES every board, card, comment, checklist …
+    # Owner 09/12 (final): everyone sees and edits every board and card …
     seen = {x["id"]: x for x in client.get("/api/kanban/boards").json()}
     assert set(seen) == {ab["id"], b["id"]} and seen[ab["id"]]["owner_name"] == "admin"
-    assert seen[b["id"]]["can_edit"] is False
-    full = client.get(f"/api/kanban/boards/{ab['id']}").json()
-    assert full["can_edit"] is False and full["owner_name"] == "admin" and full["cards"][0]["code"] == "A1"
+    assert seen[ab["id"]]["can_edit"] is True and seen[ab["id"]]["can_delete"] is False
     c = client.get("/api/kanban/cards/A1").json()
-    assert c["checklist"][0]["text"] == "x" and c["comments"][0]["text"] == "admin note"
-    assert client.get("/api/kanban/cards/S1").status_code == 200
-    # … but editing stays with the board owner / admin
-    assert client.patch("/api/kanban/cards/A1", json={"title": "hack"}).status_code == 403
-    # comments stay open to everyone (Owner 09/12), own comment can be removed, others' cannot
-    mine = client.post("/api/kanban/cards/A1/comments", json={"text": "u2 hỏi"})
-    assert mine.status_code == 200
-    admin_cmt = c["comments"][0]["id"]
-    assert client.delete(f"/api/kanban/comments/{admin_cmt}").status_code == 403
-    assert client.delete(f"/api/kanban/comments/{mine.json()['id']}").status_code == 200
-    assert client.post("/api/kanban/cards/A1/move", json={"list": "Chờ duyệt"}).status_code == 403
+    assert c["can_delete"] is False and c["photos"][0]["can_delete"] is False
+    assert c["comments"][0]["can_delete"] is False and c["checklist"][0]["can_delete"] is False
+    assert client.patch("/api/kanban/cards/A1", json={"title": "u2 sửa"}).status_code == 200
+    assert client.post("/api/kanban/cards/A1/move", json={"list": "Chờ duyệt"}).status_code == 200
+    pid = c["photos"][0]["id"]
+    assert client.post(f"/api/kanban/photos/{pid}/approve").status_code == 200
+    assert client.post("/api/kanban/cards", json={"board_id": ab["id"], "code": "U2A"}).status_code == 200
+    # checklist: add own item, keep admin's, cannot drop admin's
+    assert client.patch("/api/kanban/cards/A1", json={"checklist": [{"text": "x", "done": True}, "mine"]}).status_code == 200
+    assert client.patch("/api/kanban/cards/A1", json={"checklist": ["mine"]}).status_code == 403
+    assert client.patch("/api/kanban/cards/A1", json={"checklist": ["x"]}).status_code == 200  # own item removed
+    # own photo / comment may be removed, admin's may not
+    mp = client.post("/api/kanban/cards/A1/photos", json={"label": "u2", "media_id": "u2-1"}).json()
+    mine = client.post("/api/kanban/cards/A1/comments", json={"text": "u2 hỏi"}).json()
+    assert client.delete(f"/api/kanban/photos/{pid}").status_code == 403
+    assert client.delete(f"/api/kanban/comments/{c['comments'][0]['id']}").status_code == 403
     assert client.delete("/api/kanban/cards/A1").status_code == 403
-    assert client.post("/api/kanban/cards/A1/photos", json={"label": "x", "media_id": "m-1"}).status_code == 403
-    assert client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "S2"}).status_code == 403
-    assert client.delete(f"/api/kanban/boards/{b['id']}").status_code == 403
+    assert client.delete(f"/api/kanban/boards/{ab['id']}").status_code == 403
+    assert client.delete(f"/api/kanban/boards/{b['id']}").status_code == 403  # u1's board
+    assert client.delete(f"/api/kanban/photos/{mp['id']}").status_code == 200
+    assert client.delete(f"/api/kanban/comments/{mine['id']}").status_code == 200
+    assert client.delete("/api/kanban/cards/U2A").json()["ok"]
+    # history: who changed what
+    acts = client.get("/api/kanban/cards/A1").json()["activity"]
+    whats = [x["what"] for x in acts]
+    assert any(w.startswith("sửa title") for w in whats) and any("duyệt ảnh" in w for w in whats)
+    assert any(w.startswith("chuyển sang cột") for w in whats) and all(x["by"] == "u2" for x in acts)
+    # creator deletes own card + board
     login("u1", "pw-user-1")
-    assert client.get(f"/api/kanban/boards/{b['id']}").json()["can_edit"] is True
-    assert client.patch("/api/kanban/cards/S1", json={"title": "ok"}).status_code == 200
+    assert client.get("/api/kanban/cards/S1").json()["can_delete"] is True
+    assert client.delete("/api/kanban/cards/S1").json()["ok"]
+    # admin may delete staff items (Owner has not decided — allowed for now)
+    login("u2", "pw-user-2")
+    client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "S3"})
     login("admin", "pw-admin-1")
-    assert client.get(f"/api/kanban/boards/{b['id']}").status_code == 200
-    assert client.patch("/api/kanban/cards/S1", json={"title": "admin ok"}).status_code == 200
-    assert len(client.get("/api/kanban/boards?all=true").json()) == 2
+    assert client.get("/api/kanban/cards/S3").json()["can_delete"] is True
+    assert client.delete("/api/kanban/cards/S3").json()["ok"]
+    assert client.delete(f"/api/kanban/boards/{b['id']}").json()["ok"]
     del a, u1, u2
 
 
@@ -399,3 +414,28 @@ def test_nb3_options_and_model_used():
     assert ents[0]["model_used"] == "BELUGA_THINKING_MED"
     assert ps.model_label("BELUGA_THINKING_MED") == "Nano Banana 3 (BELUGA_THINKING_MED)"
     assert ps.NB3_PARAMS["strict_model"] and ps.NB3_PARAMS["image_resolution"] == "2k"
+
+
+def test_nb3_jobs_skip_accounts_on_old_extension():
+    from flowboard.worker.processor import _nb3_unfit_accounts
+
+    class C:
+        def __init__(self, key, ver):
+            self.key, self._extension_version = key, ver
+
+    class Pool:
+        def __init__(self, cs):
+            self.cs = cs
+
+        def connected_clients(self):
+            return self.cs
+
+        def key_of(self, c):
+            return c.key
+
+    pool = Pool([C("new@x", "0.2.11"), C("old@x", "0.2.0")])
+    assert _nb3_unfit_accounts(pool, "gen_image", {}) == ["old@x"]
+    assert _nb3_unfit_accounts(pool, "edit_image", {"image_model": "NANO_BANANA_3"}) == ["old@x"]
+    assert _nb3_unfit_accounts(pool, "gen_image", {"image_model": "NANO_BANANA_2"}) == []
+    assert _nb3_unfit_accounts(pool, "gen_video", {}) == []
+    assert _nb3_unfit_accounts(Pool([C("old@x", "0.2.0")]), "gen_image", {}) == []

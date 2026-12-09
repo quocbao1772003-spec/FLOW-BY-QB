@@ -326,6 +326,9 @@ class KanbanCard(SQLModel, table=True):
     # Owner 09/12: product-photo-set job started from the "Thẻ mới" popup
     # (services/kanban_photoset.py): {status,name,shape,collection,step,design,photos,...}
     photoset: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    # Owner 09/12: who made it (delete = creator only) + who changed what
+    created_by_user_id: Optional[int] = None
+    activity: list = Field(default_factory=list, sa_column=Column(JSON))   # [{at, by, what}]
     created_by: str = ""
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)
@@ -334,6 +337,7 @@ class KanbanCard(SQLModel, table=True):
 class KanbanPhoto(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     card_id: int = Field(foreign_key="kanbancard.id", index=True)
+    created_by_user_id: Optional[int] = None
     pos: float = 0.0
     label: str = ""
     media_id: Optional[str] = None
@@ -350,6 +354,7 @@ class KanbanPhoto(SQLModel, table=True):
 class KanbanComment(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     card_id: int = Field(foreign_key="kanbancard.id", index=True)
+    user_id: Optional[int] = None
     author: str = ""
     is_agent: bool = False
     text: str = ""

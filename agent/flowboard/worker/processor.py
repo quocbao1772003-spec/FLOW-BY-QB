@@ -1277,6 +1277,34 @@ def _is_offline_error(err) -> bool:
     return "extension_disconnected" in e or "extension_not_connected" in e
 
 
+NB3_MIN_EXTENSION = (0, 2, 11)
+
+
+def _ver(v) -> tuple:
+    try:
+        return tuple(int(x) for x in str(v or "").split(".")[:3])
+    except ValueError:
+        return ()
+
+
+def _nb3_unfit_accounts(account_pool, req_type: str, params: dict) -> list[str]:
+    """Image jobs on Nano Banana 3 (the default model) need extension >= 0.2.11;
+    accounts on an older extension are skipped while a newer one is connected
+    (a staff job balanced onto an old account failed with NOT_FOUND, 09/12)."""
+    if "image" not in (req_type or ""):
+        return []
+    from flowboard.services.flow_sdk import DEFAULT_IMAGE_MODEL_KEY
+    model = (params.get("image_model") or DEFAULT_IMAGE_MODEL_KEY)
+    if str(model).upper() != "NANO_BANANA_3":
+        return []
+    conn = account_pool.connected_clients()
+    old = [account_pool.key_of(c) for c in conn
+           if _ver(getattr(c, "_extension_version", None)) < NB3_MIN_EXTENSION]
+    if len(old) >= len(conn):  # nothing newer connected: keep old behaviour
+        return []
+    return [k for k in old if k]
+
+
 async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tuple[dict, Optional[str]]:
     from flowboard.services import account_projects
     from flowboard.services.account_pool import is_quota_error
@@ -1290,7 +1318,8 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
         # Music / Flow-video-tab jobs pick (and lock) their account inside
         # their own service (flow_music / flow_video_ui), same balancer.
         return await handler(dict(params))
-    client = account_pool.pick_client("flow") or account_pool.current()
+    unfit = _nb3_unfit_accounts(account_pool, req_type, params)
+    client = account_pool.pick_client("flow", exclude=unfit) or account_pool.current()
     tried: list[str] = []
     switched: list[dict] = []
     while True:
@@ -1314,7 +1343,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
                 try:
                     if not client.connected:
                         # Lost while waiting — move this user to another account.
-                        alt = account_pool.pick_client("flow", exclude=tried + [key])
+                        alt = account_pool.pick_client("flow", exclude=tried + [key] + unfit)
                         if alt is not None and alt is not client:
                             tried.append(key)
                             client = alt
@@ -1339,7 +1368,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
             and len(tried) < 3
         ):
             tried.append(key)
-            nxt = account_pool.pick_client("flow", exclude=tried, rotating=True)
+            nxt = account_pool.pick_client("flow", exclude=tried + unfit, rotating=True)
             if nxt is not None:
                 nkey = account_pool.key_of(nxt)
                 logger.info("account %s lost its extension — retrying on %s", key, nkey)
@@ -1358,7 +1387,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
             # use the model (PUBLIC_ERROR_MODEL_ACCESS_DENIED) failed every
             # Kanban regeneration. Run the job on another account instead.
             tried.append(key)
-            nxt = account_pool.pick_client("flow", exclude=tried, rotating=True)
+            nxt = account_pool.pick_client("flow", exclude=tried + unfit, rotating=True)
             if nxt is not None:
                 nkey = account_pool.key_of(nxt)
                 logger.info("account %s has no access to the model — retrying on %s", key, nkey)
@@ -1376,7 +1405,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
         ):
             account_pool.mark_exhausted(client, err)
             tried.append(key)
-            nxt = account_pool.pick_client("flow", exclude=tried, rotating=True)
+            nxt = account_pool.pick_client("flow", exclude=tried + unfit, rotating=True)
             if nxt is not None:
                 nkey = account_pool.key_of(nxt)
                 logger.info("account %s out of quota — retrying on %s", key, nkey)

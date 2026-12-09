@@ -302,14 +302,14 @@ export function KanbanPage() {
               {(boards ?? []).map((b) => (
                 <button key={b.id} type="button" className={`kb-menu__it${b.id === boardId ? " kb-menu__it--on" : ""}`}
                   onClick={() => { setBoardId(b.id); setMenu(false); }}>
-                  <span>{b.name}{b.can_edit === false && b.owner_name ? <span className="kb-menu__owner"> · {b.owner_name}</span> : null}</span>
+                  <span>{b.name}{b.owner_name ? <span className="kb-menu__owner"> · {b.owner_name}</span> : null}</span>
                   <span className="kb-col__count">{b.card_count}</span>
                 </button>
               ))}
               <div className="kb-menu__sep" />
               <button type="button" className="kb-menu__it" onClick={() => void newBoard()}><IconPlus size={12} /> Bảng mới</button>
               {board && !ro && <button type="button" className="kb-menu__it" onClick={() => void renameBoard()}>Đổi tên bảng</button>}
-              {board && !ro && <button type="button" className="kb-menu__it kb-menu__it--bad" onClick={() => void deleteBoard()}>Xoá bảng</button>}
+              {board && !ro && board.can_delete !== false && <button type="button" className="kb-menu__it kb-menu__it--bad" onClick={() => void deleteBoard()}>Xoá bảng</button>}
             </div>
           )}
         </div>
@@ -324,9 +324,6 @@ export function KanbanPage() {
       </div>
 
       {err && <div className="page__empty" style={{ color: "#f66950" }}>{err}</div>}
-      {board && ro && (
-        <div className="kb-ro">Chỉ xem — bảng của {board.owner_name ?? "người khác"}. Chỉ người tạo bảng hoặc admin được sửa, xoá, kéo thẻ, đổi/duyệt ảnh — bạn vẫn bình luận được.</div>
-      )}
 
       {boards && boards.length === 0 && (
         <div className="page__empty">
@@ -367,7 +364,7 @@ export function KanbanPage() {
                 }}
                 onDrop={(e) => { e.preventDefault(); void onDrop(l.id); }}
               >
-                <ListHead list={l} count={cards.length} onChanged={loadBoard} />
+                <ListHead list={l} count={cards.length} canDelete={board.can_delete !== false} onChanged={loadBoard} />
                 <div className="kb-col__body">
                   {cards.map((c, i) => (
                     <FragmentWithGhost key={c.id} show={over && drag?.index === i && drag.card !== c.id}>
@@ -440,7 +437,7 @@ function FragmentWithGhost({ show, children }: { show: boolean; children: ReactN
   );
 }
 
-function ListHead({ list, count, onChanged }: { list: KbBoard["lists"][number]; count: number; onChanged(): void }) {
+function ListHead({ list, count, canDelete = true, onChanged }: { list: KbBoard["lists"][number]; count: number; canDelete?: boolean; onChanged(): void }) {
   const [menu, setMenu] = useState(false);
   async function rename() {
     const name = window.prompt("Đổi tên cột", list.name);
@@ -483,8 +480,8 @@ function ListHead({ list, count, onChanged }: { list: KbBoard["lists"][number]; 
               {k ? <><Ic d={P.zap} />{AUTO_LABEL[k]}</> : "Không tự chuyển"}
             </button>
           ))}
-          <div className="kb-menu__sep" />
-          <button type="button" className="kb-menu__it kb-menu__it--bad" onClick={() => void del()}>Xoá cột</button>
+          {canDelete && <div className="kb-menu__sep" />}
+          {canDelete && <button type="button" className="kb-menu__it kb-menu__it--bad" onClick={() => void del()}>Xoá cột</button>}
         </div>
       )}
     </div>
@@ -631,7 +628,6 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
             <div className="kb-detail__sub">
               {c.code ? `${c.code} · ` : ""}cột <b style={{ color: "var(--fg-2)" }}>{list?.name}</b>
               {c.created_by ? ` · tạo bởi ${c.created_by}` : ""}
-              {ro ? ` · chỉ xem (bảng của ${board.owner_name ?? "người khác"}), vẫn bình luận được` : ""}
             </div>
           </div>
           <span data-ro-ok><button type="button" className="kb-x" onClick={onClose} aria-label="Đóng"><IconClose size={14} /></button></span>
@@ -770,9 +766,11 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                     {x.done && <Ic d={P.tick} style={{ color: "#fff" }} />}
                   </button>
                   <span>{x.text}</span>
-                  <button type="button" className="kb-mini" title="Xoá" onClick={() => void patch({ checklist: c.checklist.filter((_, j) => j !== i) })}>
-                    <IconTrash size={12} />
-                  </button>
+                  {x.can_delete !== false && (
+                    <button type="button" className="kb-mini" title="Xoá" onClick={() => void patch({ checklist: c.checklist.filter((_, j) => j !== i) })}>
+                      <IconTrash size={12} />
+                    </button>
+                  )}
                 </div>
               ))}
               <input className="kb-input" placeholder="Thêm việc, Enter để lưu…" value={newCheck} onChange={(e) => setNewCheck(e.target.value)}
@@ -790,6 +788,12 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                     <div className="kb-cmt__n">{m.author}<small>{fmtTime(m.created_at)}</small></div>
                     <div className="kb-cmt__t">{m.text}</div>
                   </div>
+                  {m.can_delete && (
+                    <button type="button" className="kb-mini" title="Xoá bình luận"
+                      onClick={async () => { if (window.confirm("Xoá bình luận này?")) { await kb.deleteComment(m.id); void load(); onChanged(); } }}>
+                      <IconTrash size={12} />
+                    </button>
+                  )}
                 </div>
               ))}
               <input data-ro-ok className="kb-input" placeholder="Viết bình luận, Enter để gửi…" value={comment} onChange={(e) => setComment(e.target.value)}
@@ -797,6 +801,15 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                   if (e.key === "Enter" && comment.trim()) { await kb.comment(cardId, comment.trim()); setComment(""); void load(); onChanged(); }
                 }} />
             </div>
+
+            {(c.activity ?? []).length > 0 && (
+              <div className="kb-sec">
+                <div className="kb-sec__t">Lịch sử sửa</div>
+                {[...(c.activity ?? [])].reverse().slice(0, 30).map((a, i) => (
+                  <div key={i} className="kb-act"><b>{a.by}</b> {a.what}<small>{fmtTime(a.at)}</small></div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="kb-side">
@@ -892,10 +905,12 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
               <div className="kb-api">{`PATCH /api/kanban/cards/${c.code || c.id}\nMCP: kanban_upsert_card`}</div>
             </div>
 
-            <button type="button" className="accounts-btn" style={{ color: "#f66950" }}
-              onClick={async () => { if (window.confirm("Xoá thẻ này?")) { await kb.deleteCard(c.id); onChanged(); onClose(); } }}>
-              Xoá thẻ
-            </button>
+            {c.can_delete !== false && (
+              <button type="button" className="accounts-btn" style={{ color: "#f66950" }}
+                onClick={async () => { if (window.confirm("Xoá thẻ này?")) { await kb.deleteCard(c.id); onChanged(); onClose(); } }}>
+                Xoá thẻ
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1032,10 +1047,12 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
             ))}
           </>
         )}
-        <button type="button" className="accounts-btn" style={{ color: "#f66950", marginTop: "auto" }}
-          onClick={async () => { if (window.confirm("Xoá ảnh này khỏi thẻ?")) { await kb.deletePhoto(p.id); onChanged(); onClose(); } }}>
-          Xoá ảnh khỏi thẻ
-        </button>
+        {p.can_delete !== false && (
+          <button type="button" className="accounts-btn" style={{ color: "#f66950", marginTop: "auto" }}
+            onClick={async () => { if (window.confirm("Xoá ảnh này khỏi thẻ?")) { await kb.deletePhoto(p.id); onChanged(); onClose(); } }}>
+            Xoá ảnh khỏi thẻ
+          </button>
+        )}
       </div>
     </div>
   );

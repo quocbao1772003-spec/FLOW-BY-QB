@@ -1,7 +1,7 @@
 // Kanban REST client (agent/flowboard/routes/kanban.py).
 
 export interface KbLabel { text: string; color: string }
-export interface KbCheck { text: string; done: boolean }
+export interface KbCheck { text: string; done: boolean; by?: number; can_delete?: boolean }
 export interface KbGen {
   status: "running" | "done" | "failed" | "idle" | "missing";
   node_id: number;
@@ -31,8 +31,10 @@ export interface KbPhoto {
   reject: { reason?: string; chips?: string[]; by?: string; at?: string; analysis?: string; prompt?: string; error?: string };
   history: { media_id: string; at: string; note: string }[];
   updated_at: string | null;
+  can_delete?: boolean;
 }
-export interface KbComment { id: number; author: string; is_agent: boolean; text: string; created_at: string | null }
+export interface KbComment { id: number; author: string; is_agent: boolean; text: string; created_at: string | null; can_delete?: boolean }
+export interface KbActivity { at: string; by: string; what: string }
 export interface KbCounts { total: number; approved: number; pending: number; rejected: number; regenerating: number; failed: number }
 export interface KbCard {
   id: number;
@@ -57,6 +59,8 @@ export interface KbCard {
   photos?: KbPhoto[];
   comments?: KbComment[];
   photoset?: KbPhotoset | null;
+  can_delete?: boolean;
+  activity?: KbActivity[];
 }
 export interface KbPhotoset {
   status: "queued" | "running" | "done" | "partial" | "failed";
@@ -85,8 +89,8 @@ export interface KbThumb {
 }
 export interface KbCollection { key: string; name: string; prefix: string; max: number; count: number; next_code: string }
 export interface KbList { id: number; name: string; pos: number; auto_status: string | null }
-export interface KbBoard { id: number; name: string; owner_user_id: number | null; flow_board_id: number | null; owner_name?: string; can_edit?: boolean; lists: KbList[]; cards: KbCard[] }
-export interface KbBoardSummary { id: number; name: string; owner_user_id: number | null; owner_name?: string; can_edit?: boolean; card_count: number }
+export interface KbBoard { id: number; name: string; owner_user_id: number | null; flow_board_id: number | null; owner_name?: string; can_edit?: boolean; can_delete?: boolean; lists: KbList[]; cards: KbCard[] }
+export interface KbBoardSummary { id: number; name: string; owner_user_id: number | null; owner_name?: string; can_edit?: boolean; can_delete?: boolean; card_count: number }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/kanban${path}`, {
@@ -123,6 +127,7 @@ export const kb = {
   updateCard: (id: number, patch: Record<string, unknown>) => call<KbCard>("PATCH", `/cards/${id}`, patch),
   moveCard: (id: number, list: number, index: number) => call<KbCard>("POST", `/cards/${id}/move`, { list, index }),
   deleteCard: (id: number) => call<{ ok: boolean }>("DELETE", `/cards/${id}`),
+  deleteComment: (id: number) => call<{ ok: boolean }>("DELETE", `/comments/${id}`),
   comment: (id: number, text: string) => call<KbComment>("POST", `/cards/${id}/comments`, { text }),
   addPhoto: (id: number, label: string, media_id: string) => call<KbPhoto>("POST", `/cards/${id}/photos`, { label, media_id }),
   approve: (photoId: number) => call<KbPhoto>("POST", `/photos/${photoId}/approve`),

@@ -709,7 +709,7 @@ def board_for_collection(board_id: int, key: str, name: str) -> int:
     key, name = (key or "").strip().upper(), (name or "").strip()
     if not key:
         return board_id
-    boards = kb.editable_boards()  # only boards this account may add cards to
+    boards = kb.visible_boards()  # Owner 09/12: one shared board per collection for everyone
     def named(b) -> bool:
         n = (b.name or "").lower()
         return key.lower() in re.split(r"[^a-z0-9]+", n) or (len(name) >= 4 and name.lower() in n)
@@ -755,6 +755,7 @@ def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, 
                 or s.exec(select(KanbanList).where(KanbanList.board_id == board_id).order_by(KanbanList.pos)).first()
             list_id = l.id
         c = KanbanCard(board_id=board_id, list_id=list_id, pos=kb._end_pos(s, list_id), code=code, title=name,
+                       created_by_user_id=uid,
                        description=desc, labels=labels, created_by=kb.actor_name(),
                        checklist=[{"text": "Tạo đủ 5 ảnh SP", "done": False}, {"text": "Owner duyệt bộ ảnh", "done": False},
                                   {"text": "Up Shopify", "done": False}])
@@ -762,13 +763,13 @@ def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, 
         s.commit()
         s.refresh(c)
         ids: dict[str, int] = {}
-        w = KanbanPhoto(card_id=c.id, pos=1.0, label=WHITE_LABEL, media_id=white_media, status="approved",
+        w = KanbanPhoto(card_id=c.id, created_by_user_id=uid, pos=1.0, label=WHITE_LABEL, media_id=white_media, status="approved",
                         is_reference=True, history=[{"media_id": white_media, "at": kb.iso(kb.now()), "note": "Ảnh gốc"}])
         s.add(w)
         s.flush()
         ids["white"] = w.id
         for i, (key, _ref, _row, label, _suf, _a) in enumerate(SHOTS, 2):
-            p = KanbanPhoto(card_id=c.id, pos=float(i), label=label, status="regenerating")
+            p = KanbanPhoto(card_id=c.id, created_by_user_id=uid, pos=float(i), label=label, status="regenerating")
             s.add(p)
             s.flush()
             ids[key] = p.id

@@ -73,14 +73,84 @@ def actor_name() -> str:
 
 
 def can_open(board: Optional[KanbanBoard]) -> bool:
-    if board is None:
-        return False
+    """Owner 09/12 (final): every signed-in account may create, edit, move and
+    approve on every board — one shared set of boards on the admin's resources.
+    Deleting is separate: only what you created (see ``can_delete``)."""
+    return can_view(board)
+
+
+def my_id() -> Optional[int]:
+    u = me()
+    return u.id if u else None
+
+
+def is_admin() -> bool:
     if not users.auth_enabled():
         return True
     u = me()
-    if u is None:
-        return False
-    return u.role == "admin" or board.owner_user_id == u.id
+    return bool(u and u.role == "admin")
+
+
+def _user_ids_by_name() -> dict[str, int]:
+    from flowboard.db.models import User
+
+    with get_session() as s:
+        rows = s.exec(select(User)).all()
+    out: dict[str, int] = {}
+    for u in rows:
+        for n in (u.username, u.display_name):
+            if n:
+                out.setdefault(n.strip().lower(), u.id)
+    return out
+
+
+def card_owner_id(c: KanbanCard, names: Optional[dict] = None) -> Optional[int]:
+    """Creator of a card; older cards only stored the name (``created_by``)."""
+    if c.created_by_user_id is not None:
+        return c.created_by_user_id
+    uid = ((c.photoset or {}).get("user_id"))
+    if isinstance(uid, int):
+        return uid
+    names = _user_ids_by_name() if names is None else names
+    return names.get((c.created_by or "").strip().lower())
+
+
+def can_delete(owner_id: Optional[int]) -> bool:
+    """Owner 09/12: nobody deletes what someone else made. Admin may (not decided by Owner yet)."""
+    if is_admin():
+        return True
+    me_id = my_id()
+    return me_id is not None and owner_id == me_id
+
+
+def require_delete(owner_id: Optional[int], what: str) -> None:
+    if not can_delete(owner_id):
+        raise HTTPException(403, f"Không xoá được {what} do người khác tạo — chỉ người tạo được xoá")
+
+
+def photo_owner_id(p: KanbanPhoto, card_owner: Optional[int]) -> Optional[int]:
+    return p.created_by_user_id if p.created_by_user_id is not None else card_owner
+
+
+def comment_owner_id(x: KanbanComment, card_owner: Optional[int], names: Optional[dict] = None) -> Optional[int]:
+    if x.user_id is not None:
+        return x.user_id
+    if x.is_agent:  # system notes on a card belong to the card's creator
+        return card_owner
+    names = _user_ids_by_name() if names is None else names
+    return names.get((x.author or "").strip().lower())
+
+
+def check_owner_id(item: dict, card_owner: Optional[int]) -> Optional[int]:
+    by = item.get("by") if isinstance(item, dict) else None
+    return by if isinstance(by, int) else card_owner
+
+
+def log(c: KanbanCard, what: str) -> None:
+    """Append to the card's activity log (who changed what); caller commits."""
+    act = list(c.activity or [])
+    act.append({"at": iso(now()), "by": actor_name(), "by_id": my_id(), "what": what[:300]})
+    c.activity = act[-200:]
 
 
 def can_view(board: Optional[KanbanBoard]) -> bool:
@@ -385,11 +455,17 @@ def card_out(s, c: KanbanCard, full: bool = False) -> dict:
         "photoset": _photoset_summary(c),
         "created_at": iso(c.created_at), "updated_at": iso(c.updated_at),
     }
+    names = _user_ids_by_name() if full else None
+    owner = card_owner_id(c, names) if full else None
     if full:
-        out["photos"] = [photo_out(p) for p in photos]
+        out["can_delete"] = can_delete(owner)
+        out["photos"] = [dict(photo_out(p), can_delete=can_delete(photo_owner_id(p, owner))) for p in photos]
         cm = s.exec(select(KanbanComment).where(KanbanComment.card_id == c.id).order_by(KanbanComment.id)).all()
         out["comments"] = [{"id": x.id, "author": x.author, "is_agent": x.is_agent, "text": x.text,
-                            "created_at": iso(x.created_at)} for x in cm]
+                            "created_at": iso(x.created_at),
+                            "can_delete": can_delete(comment_owner_id(x, owner, names))} for x in cm]
+        out["checklist"] = [dict(it, can_delete=can_delete(check_owner_id(it, owner))) for it in (c.checklist or [])]
+        out["activity"] = list(c.activity or [])[-50:]
     return out
 
 
@@ -402,6 +478,7 @@ def board_out(board_id: int) -> dict:
         return {
             "id": b.id, "name": b.name, "owner_user_id": b.owner_user_id, "flow_board_id": b.flow_board_id,
             "owner_name": owner_name(b.owner_user_id), "can_edit": can_open(b),
+            "can_delete": can_delete(b.owner_user_id),
             "lists": [{"id": l.id, "name": l.name, "pos": l.pos, "auto_status": l.auto_status} for l in lists],
             "cards": [card_out(s, c) for c in cards],
         }

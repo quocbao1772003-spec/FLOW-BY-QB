@@ -5,6 +5,7 @@ can upsert/move cards without remembering ids.
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, List, Optional
 
@@ -19,6 +20,8 @@ from flowboard.db.models import (
 from flowboard.services import access
 from flowboard.services import kanban as kb
 from flowboard.services import kanban_photoset as ps
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/kanban", tags=["kanban"])
 
@@ -68,6 +71,7 @@ def list_boards(all: bool = False):
             n = len(s.exec(select(KanbanCard.id).where(KanbanCard.board_id == b.id)).all())
             out.append({"id": b.id, "name": b.name, "owner_user_id": b.owner_user_id,
                         "owner_name": kb.owner_name(b.owner_user_id), "can_edit": kb.can_open(b),
+                        "can_delete": kb.can_delete(b.owner_user_id),
                         "card_count": n, "created_at": kb.iso(b.created_at)})
     return out
 
@@ -114,7 +118,9 @@ def update_board(board_id: int, body: BoardUpdate):
 
 @router.delete("/boards/{board_id}")
 def delete_board(board_id: int):
-    kb.require_board(board_id)
+    b0 = kb.require_board(board_id)
+    kb.require_delete(b0.owner_user_id, "bảng")
+    logger.info("kanban: %s deletes board %s (%s)", kb.actor_name(), board_id, b0.name)
     with get_session() as s:
         cards = s.exec(select(KanbanCard).where(KanbanCard.board_id == board_id)).all()
         for c in cards:
@@ -192,7 +198,8 @@ def delete_list(list_id: int):
         l = s.get(KanbanList, list_id)
         if l is None:
             raise HTTPException(404, "list not found")
-        kb.require_board(l.board_id)
+        b0 = kb.require_board(l.board_id)
+        kb.require_delete(b0.owner_user_id, "cột")
         if s.exec(select(KanbanCard.id).where(KanbanCard.list_id == list_id)).first():
             raise HTTPException(409, "Cột còn thẻ, chuyển thẻ đi trước khi xoá")
         s.delete(l)
@@ -242,7 +249,36 @@ def _norm_check(v: list) -> list:
         if isinstance(x, str) and x.strip():
             out.append({"text": x.strip(), "done": False})
         elif isinstance(x, dict) and str(x.get("text") or "").strip():
-            out.append({"text": str(x["text"]).strip(), "done": bool(x.get("done"))})
+            it = {"text": str(x["text"]).strip(), "done": bool(x.get("done"))}
+            if isinstance(x.get("by"), int):
+                it["by"] = x["by"]
+            out.append(it)
+    return out
+
+
+def _merge_checklist(c: KanbanCard, new: list) -> list:
+    """New checklist from the client: items keep their creator; items that
+    disappear must be the caller's own (Owner 09/12: delete = creator only)."""
+    old = list(c.checklist or [])
+    owner = kb.card_owner_id(c)
+    pool = {}
+    for it in old:
+        pool.setdefault(it.get("text"), []).append(it)
+    out = []
+    for it in new:
+        prev = pool.get(it["text"]) or []
+        if prev:
+            it.setdefault("by", prev.pop(0).get("by"))
+            if it.get("by") is None:
+                it.pop("by")
+        else:
+            it["by"] = kb.my_id()
+            if it["by"] is None:
+                it.pop("by")
+        out.append(it)
+    for left in pool.values():
+        for it in left:
+            kb.require_delete(kb.check_owner_id(it, owner), "mục checklist")
     return out
 
 
@@ -258,7 +294,7 @@ def _apply(s, c: KanbanCard, body: CardUpsert) -> None:
     if body.assignees is not None:
         c.assignees = [a.strip() for a in body.assignees if isinstance(a, str) and a.strip()]
     if body.checklist is not None:
-        c.checklist = _norm_check(body.checklist)
+        c.checklist = _merge_checklist(c, _norm_check(body.checklist))
     if body.node_id is not None:
         _check_node(body.node_id or None)
         c.node_id = body.node_id or None
@@ -274,7 +310,10 @@ def _apply(s, c: KanbanCard, body: CardUpsert) -> None:
 
 
 def _set_photos(s, card_id: int, photos: list[PhotoIn]) -> None:
+    card = s.get(KanbanCard, card_id)
+    owner = kb.card_owner_id(card) if card else None
     for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id)).all():
+        kb.require_delete(kb.photo_owner_id(p, owner), "ảnh")
         s.delete(p)
     s.flush()
     for i, p in enumerate(photos):
@@ -290,7 +329,7 @@ def _add_photo(s, card_id: int, p: PhotoIn, pos: float) -> KanbanPhoto:
     status = p.status if p.status in ("pending", "approved", "rejected", "regenerating", "failed") else (
         "approved" if p.is_reference else "pending")
     row = KanbanPhoto(card_id=card_id, pos=pos, label=p.label, media_id=media, node_id=p.node_id,
-                      status=status, is_reference=p.is_reference,
+                      status=status, is_reference=p.is_reference, created_by_user_id=kb.my_id(),
                       history=[{"media_id": media, "at": kb.iso(kb.now()), "note": "Ảnh gốc"}] if media else [])
     s.add(row)
     return row
@@ -318,7 +357,7 @@ def upsert_card(body: CardUpsert):
                 if l is None:
                     raise HTTPException(409, "board has no list")
             c = KanbanCard(board_id=body.board_id, list_id=l.id, pos=kb._end_pos(s, l.id),
-                           created_by=kb.actor_name())
+                           created_by=kb.actor_name(), created_by_user_id=kb.my_id())
             body = body.model_copy(update={"list_ref": None})
         _apply(s, c, body)
         if not c.title:
@@ -351,6 +390,10 @@ def update_card(ref: str, body: CardUpsert):
     with get_session() as s:
         c = s.get(KanbanCard, c0.id)
         _apply(s, c, body)
+        changed = [f for f in ("title", "description", "labels", "assignees", "due", "checklist", "node_id", "list_ref", "photos")
+                   if getattr(body, f, None) is not None]
+        if changed:
+            kb.log(c, "sửa " + ", ".join(changed))
         s.add(c)
         if body.photos is not None:
             _set_photos(s, c.id, body.photos)
@@ -380,6 +423,8 @@ def move_card(ref: str, body: MoveBody):
         for i, x in enumerate(others):
             x.pos = float(i + 1)
             s.add(x)
+        if c.list_id != l.id:
+            kb.log(c, f"chuyển sang cột {l.name}")
         c.list_id = l.id
         c.updated_at = kb.now()
         s.add(c)
@@ -391,6 +436,8 @@ def move_card(ref: str, body: MoveBody):
 @router.delete("/cards/{ref}")
 def delete_card(ref: str, board_id: Optional[int] = None):
     c0 = kb.find_card(ref, board_id)
+    kb.require_delete(kb.card_owner_id(c0), "thẻ")
+    logger.info("kanban: %s deletes card %s (%s)", kb.actor_name(), c0.id, c0.code)
     with get_session() as s:
         for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c0.id)).all():
             s.delete(p)
@@ -616,7 +663,7 @@ def add_comment(ref: str, body: CommentIn):
     # Owner 09/12: anyone who can see a card may comment on it
     c0 = kb.find_card(ref, body.board_id, view=True)
     with get_session() as s:
-        x = KanbanComment(card_id=c0.id, author=(body.author or kb.actor_name())[:80],
+        x = KanbanComment(card_id=c0.id, user_id=kb.my_id(), author=(body.author or kb.actor_name())[:80],
                           is_agent=body.is_agent, text=body.text.strip())
         s.add(x)
         c = s.get(KanbanCard, c0.id)
@@ -635,9 +682,7 @@ def delete_comment(comment_id: int):
         if x is None:
             raise HTTPException(404, "comment not found")
         card = kb.require_card(x.card_id, view=True)
-        own = x.author == kb.actor_name() and not x.is_agent
-        if not own:  # someone else's comment: board owner / admin only
-            kb.require_board(card.board_id)
+        kb.require_delete(kb.comment_owner_id(x, kb.card_owner_id(card)), "bình luận")
         s.delete(x)
         s.commit()
     return {"ok": True}
@@ -657,6 +702,9 @@ def add_photo(ref: str, body: PhotoAdd):
     with get_session() as s:
         rows = s.exec(select(KanbanPhoto.pos).where(KanbanPhoto.card_id == c0.id)).all()
         p = _add_photo(s, c0.id, body, (max(rows) + 1.0) if rows else 1.0)
+        c = s.get(KanbanCard, c0.id)
+        kb.log(c, f"thêm ảnh {body.label or ''}".strip())
+        s.add(c)
         s.commit()
         s.refresh(p)
         return kb.photo_out(p)
@@ -688,8 +736,11 @@ def update_photo(photo_id: int, body: PhotoUpdate):
         if body.pos is not None:
             p.pos = body.pos
         if body.media_id:
+            c = s.get(KanbanCard, p.card_id)
+            kb.log(c, f"thay ảnh {p.label or p.id}")
+            s.add(c)
             hist = list(p.history or [])
-            hist.append({"media_id": body.media_id, "at": kb.iso(kb.now()), "note": "Thay ảnh"})
+            hist.append({"media_id": body.media_id, "at": kb.iso(kb.now()), "note": f"Thay ảnh ({kb.actor_name()})"})
             p.history = hist
             p.media_id = body.media_id
             p.status = "pending"
@@ -709,8 +760,12 @@ def update_photo(photo_id: int, body: PhotoUpdate):
 
 @router.delete("/photos/{photo_id}")
 def delete_photo(photo_id: int):
-    _photo(photo_id)
+    p0 = _photo(photo_id)
     with get_session() as s:
+        card = s.get(KanbanCard, p0.card_id)
+        kb.require_delete(kb.photo_owner_id(p0, kb.card_owner_id(card)), "ảnh")
+        kb.log(card, f"xoá ảnh {p0.label or p0.id}")
+        s.add(card)
         s.delete(s.get(KanbanPhoto, photo_id))
         s.commit()
     return {"ok": True}
@@ -724,6 +779,9 @@ def approve_photo(photo_id: int):
         p.status = "approved"
         p.updated_at = kb.now()
         s.add(p)
+        card0 = s.get(KanbanCard, p.card_id)
+        kb.log(card0, f"duyệt ảnh {p.label or p.id}")
+        s.add(card0)
         s.commit()
         s.refresh(p)
         card = s.get(KanbanCard, p.card_id)
@@ -751,6 +809,9 @@ async def reject_photo(photo_id: int, body: RejectBody):
         p = s.get(KanbanPhoto, photo_id)
         p.reject = {"reason": body.reason.strip(), "chips": body.chips, "by": kb.actor_name(),
                     "at": kb.iso(kb.now())}
+        card0 = s.get(KanbanCard, p.card_id)
+        kb.log(card0, f"từ chối ảnh {p.label or p.id}")
+        s.add(card0)
         p.status = "regenerating" if body.regenerate else "rejected"
         p.request_id = None
         p.updated_at = kb.now()

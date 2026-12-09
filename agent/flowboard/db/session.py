@@ -68,6 +68,15 @@ def init_db() -> None:
             if "photoset" not in kc_cols:
                 conn.exec_driver_sql("ALTER TABLE kanbancard ADD COLUMN photoset JSON")
                 conn.commit()
+            # Owner 09/12: creator ids (delete = creator only) + activity log
+            for col, ddl in (("created_by_user_id", "INTEGER"), ("activity", "JSON")):
+                if col not in kc_cols:
+                    conn.exec_driver_sql(f"ALTER TABLE kanbancard ADD COLUMN {col} {ddl}")
+                    conn.commit()
+        for table, col in (("kanbanphoto", "created_by_user_id"), ("kanbancomment", "user_id")):
+            if insp.has_table(table) and col not in {c["name"] for c in insp.get_columns(table)}:
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {col} INTEGER")
+                conn.commit()
 
     SQLModel.metadata.create_all(engine)
 
