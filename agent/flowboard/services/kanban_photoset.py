@@ -913,6 +913,7 @@ def retry_failed(card_id: int) -> int:
             if p is not None and p.status == "failed":
                 p.status = "regenerating"
                 p.reject = {}
+                p.request_id = None  # else sync_board pulls the OLD request's result back into the photo
                 s.add(p)
                 n += 1
         meta = dict(c.photoset or {})
