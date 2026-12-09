@@ -42,7 +42,7 @@ DEFAULT_LISTS = [
     ("Ý tưởng", None), ("Đang tạo ảnh", "running"), ("Chờ duyệt", "done"),
     ("Đã duyệt", None), ("Ảnh sản phẩm", None), ("Hoàn thành", "complete"),
 ]
-REGEN_MODEL = "NANO_BANANA_PRO"
+REGEN_MODEL = "NANO_BANANA_3"
 
 
 def now() -> datetime:
@@ -206,11 +206,56 @@ def _refresh_photo(s, p: KanbanPhoto) -> bool:
             rej["error"] = "no_media_returned"
     else:
         p.status = "failed"
-        rej["error"] = req.error or req.status
+        rej["error"] = friendly_error(req.error or req.status)
     p.reject = rej
     p.updated_at = now()
     s.add(p)
     return True
+
+
+def friendly_error(err: str) -> str:
+    """Owner 09/12: raw Google errors ('BOQ_RPC_7_PERMISSION_DENIED — )]}'…') told him nothing."""
+    e = str(err or "")
+    u = e.upper()
+    if "MODEL_ACCESS_DENIED" in u or "PERMISSION_DENIED" in u:
+        msg = "Tài khoản Flow không được dùng model Nano Banana Pro (gói Google/extension cũ)"
+    elif "QUOTA" in u or "RESOURCE_EXHAUSTED" in u:
+        msg = "Tài khoản Flow hết lượt tạo ảnh hôm nay"
+    elif "UNUSUAL_ACTIVITY" in u:
+        msg = "Google tạm chặn vì tạo dồn dập, thử lại sau ít phút"
+    elif "EXTENSION" in u or "NOT_CONNECTED" in u:
+        msg = "Extension Flow mất kết nối"
+    elif "RESTART" in u or "LOST" in u:
+        msg = "Máy chủ khởi động lại giữa chừng"
+    elif "TIMEOUT" in u:
+        msg = "Quá thời gian chờ Google trả ảnh"
+    else:
+        return e[:200]
+    return f"{msg} — bấm Thử lại. ({e[:60]})"
+
+
+def resume_regenerations() -> int:
+    """After a restart/deploy: photos left 'regenerating' (job lost with the
+    old process) are started again instead of spinning forever."""
+    todo = []
+    with get_session() as s:
+        for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.status == "regenerating")).all():
+            c = s.get(KanbanCard, p.card_id)
+            if c is None or (c.photoset or {}).get("photos", {}).get("white") is not None and not p.reject:
+                continue  # photo-set shots: kanban_photoset.resume_all() owns them
+            req = s.get(Request, p.request_id) if p.request_id else None
+            if req is not None and req.status in ("queued", "running", "done"):
+                continue
+            if req is not None and not any(k in (req.error or "") for k in ("restart", "lost")):
+                continue  # a real failure: _refresh_photo shows it
+            p.request_id = None
+            s.add(p)
+            todo.append(p.id)
+        s.commit()
+    loop = asyncio.get_event_loop()
+    for pid in todo:
+        loop.create_task(regenerate_photo(pid, None))
+    return len(todo)
 
 
 def _photo_counts(photos: list[KanbanPhoto]) -> dict:

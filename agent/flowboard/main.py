@@ -135,7 +135,9 @@ async def lifespan(app: FastAPI):
     try:  # Kanban "Thẻ mới" photo sets cut off by a deploy/restart carry on.
         from flowboard.services import kanban_photoset
 
-        resumed = kanban_photoset.resume_all()
+        from flowboard.services import kanban as _kb
+
+        resumed = kanban_photoset.resume_all() + _kb.resume_regenerations()
         if resumed:
             logger.info("resumed %d kanban photo-set job(s)", resumed)
     except Exception:  # noqa: BLE001

@@ -46,7 +46,7 @@ from flowboard.services import users
 
 logger = logging.getLogger(__name__)
 
-MODEL = "NANO_BANANA_PRO"
+MODEL = "NANO_BANANA_3"
 SETS_DIR = STORAGE_DIR / "product_sets"
 SHAPES = ("almond", "square", "coffin", "stiletto", "oval", "round")
 
@@ -479,7 +479,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                 with get_session() as s:
                     p = s.get(KanbanPhoto, pid)
                     p.status = "failed"
-                    p.reject = {"error": last_err}
+                    p.reject = {"error": kb.friendly_error(last_err)}
                     p.updated_at = kb.now()
                     s.add(p)
                     s.commit()

@@ -530,6 +530,26 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
     return () => window.removeEventListener("keydown", k);
   }, [lb, onClose]);
 
+  const [doing, setDoing] = useState<Set<number>>(new Set());
+  function putPhoto(np: KbPhoto) {
+    setC((cc) => (cc ? { ...cc, photos: (cc.photos ?? []).map((x) => (x.id === np.id ? np : x)) } : cc));
+  }
+  // Owner 09/12: "bấm 1 lần chưa ăn" — every photo action locks its button,
+  // shows the new state at once, then refreshes card + board.
+  async function act(id: number, fn: () => Promise<KbPhoto>) {
+    if (doing.has(id)) return;
+    setDoing((d) => new Set(d).add(id));
+    try {
+      putPhoto(await fn());
+      await load();
+      onChanged();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDoing((d) => { const n = new Set(d); n.delete(id); return n; });
+    }
+  }
+
   async function patch(p: Record<string, unknown>) {
     const out = await kb.updateCard(cardId, p);
     setC(out);
@@ -625,7 +645,7 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                       <span className={`kb-ph__tag ${tag[1]}`}><Ic d={tag[2]} />{tag[0]}</span>
                       {p.status === "pending" && !p.is_reference && (
                         <span className="kb-ph__acts" onClick={(e) => e.stopPropagation()}>
-                          <button type="button" title="Duyệt ảnh này" onClick={async () => { await kb.approve(p.id); void load(); onChanged(); }}>
+                          <button type="button" title="Duyệt ảnh này" disabled={doing.has(p.id)} onClick={() => void act(p.id, () => kb.approve(p.id))}>
                             <Ic d={P.tick} style={{ color: "#60dbb0" }} />
                           </button>
                           <button type="button" title="Từ chối, yêu cầu làm lại" onClick={() => setLb(i)}>
@@ -671,7 +691,9 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                           : p.status === "approved" ? <>Đã duyệt bản mới</> : <>Đã từ chối</>}
                         {p.status === "failed" && (
                           <button type="button" className="accounts-btn" style={{ marginLeft: "auto", height: 26 }}
-                            onClick={async () => { await kb.regenerate(p.id); void load(); }}>Thử lại</button>
+                            disabled={doing.has(p.id)} onClick={() => void act(p.id, () => kb.regenerate(p.id))}>
+                            {doing.has(p.id) ? "Đang gửi…" : "Thử lại"}
+                          </button>
                         )}
                         {run && <span className="kb-gen__pct">lần {p.history.length}</span>}
                       </div>
@@ -834,14 +856,15 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
 
       {lb !== null && photos[lb] && (
         <PhotoViewer photos={photos} index={lb} code={c.code} onIndex={setLb} onClose={() => setLb(null)}
-          onChanged={() => { void load(); onChanged(); }} />
+          onChanged={() => { void load(); onChanged(); }} onPhoto={putPhoto} />
       )}
     </div>
   );
 }
 
-function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged }: {
+function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged, onPhoto }: {
   photos: KbPhoto[]; index: number; code: string | null; onIndex(i: number): void; onClose(): void; onChanged(): void;
+  onPhoto(p: KbPhoto): void;
 }) {
   const p = photos[index];
   const [chips, setChips] = useState<string[]>([]);
@@ -863,7 +886,7 @@ function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged }: {
     if (!chips.length && !reason.trim()) return;
     setBusy(true);
     try {
-      await kb.reject(p.id, reason.trim(), chips);
+      onPhoto(await kb.reject(p.id, reason.trim(), chips));
       onChanged();
       onIndex((index + 1) % photos.length);
     } catch (e) {
@@ -876,8 +899,10 @@ function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged }: {
   async function approve() {
     setBusy(true);
     try {
-      await kb.approve(p.id);
+      onPhoto(await kb.approve(p.id));
       onChanged();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -930,7 +955,7 @@ function PhotoViewer({ photos, index, code, onIndex, onClose, onChanged }: {
                 {p.status === "approved" ? "Đã duyệt" : "Duyệt ảnh này"}
               </button>
               <button type="button" className="accounts-btn kb-btn-bad" disabled={busy || (!chips.length && !reason.trim())} onClick={() => void reject()}>
-                <Ic d={P.x} /> Từ chối · tạo lại
+                <Ic d={P.x} /> {busy ? "Đang gửi…" : "Từ chối · tạo lại"}
               </button>
             </div>
           </>

@@ -618,6 +618,8 @@ async def reject_photo(photo_id: int, body: RejectBody):
         raise HTTPException(422, "Cần ghi lý do từ chối")
     if not p0.media_id:
         raise HTTPException(409, "Ảnh chưa có file để tạo lại")
+    if p0.status == "regenerating":
+        raise HTTPException(409, "Ảnh này đang được tạo lại, chờ kết quả rồi duyệt tiếp")
     with get_session() as s:
         p = s.get(KanbanPhoto, photo_id)
         p.reject = {"reason": body.reason.strip(), "chips": body.chips, "by": kb.actor_name(),
@@ -641,6 +643,8 @@ async def regenerate_photo(photo_id: int):
     p0 = _photo(photo_id)
     if not (p0.reject or {}).get("reason") and not (p0.reject or {}).get("chips"):
         raise HTTPException(409, "Chưa có lý do từ chối")
+    if p0.status == "regenerating":
+        raise HTTPException(409, "Ảnh này đang được tạo lại")
     with get_session() as s:
         p = s.get(KanbanPhoto, photo_id)
         p.status = "regenerating"

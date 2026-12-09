@@ -1259,9 +1259,16 @@ def release_account_lock() -> None:
     if fn is not None:
         fn()
 
+def _is_access_denied(err) -> bool:
+    e = str(err or "").upper()
+    return "MODEL_ACCESS_DENIED" in e or "RPC_7_PERMISSION_DENIED" in e
+
+
 def _is_offline_error(err) -> bool:
     e = str(err or "")
-    return e.startswith("extension_disconnected") or e == "extension_not_connected"
+    # Also when it surfaces wrapped, e.g. "NEW_IMAGE_PROJECT_FAILED: extension_disconnected"
+    # (Owner 09/12: such regenerations failed instead of moving to another account).
+    return "extension_disconnected" in e or "extension_not_connected" in e
 
 
 async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tuple[dict, Optional[str]]:
@@ -1334,6 +1341,27 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
                 account_pool.record_switch(key, nkey, str(err))
                 client = nxt
                 continue
+        if (
+            err
+            and key
+            and req_type in _ROTATING_TYPES
+            and _is_access_denied(err)
+            and len(tried) < 3
+        ):
+            # Owner 09/12: an account whose Google plan / old extension can't
+            # use the model (PUBLIC_ERROR_MODEL_ACCESS_DENIED) failed every
+            # Kanban regeneration. Run the job on another account instead.
+            tried.append(key)
+            nxt = account_pool.pick_client("flow", exclude=tried, rotating=True)
+            if nxt is not None:
+                nkey = account_pool.key_of(nxt)
+                logger.info("account %s has no access to the model — retrying on %s", key, nkey)
+                switched.append({"from": key, "to": nkey, "reason": str(err)[:160]})
+                account_pool.record_switch(key, nkey, str(err))
+                client = nxt
+                continue
+            err = (f"MODEL_ACCESS_DENIED: tài khoản Flow {key} không được dùng model này "
+                   f"(gói Google hoặc extension cũ) và không còn tài khoản khác — {err}")[:400]
         if (
             err
             and key

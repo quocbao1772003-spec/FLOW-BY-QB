@@ -86,6 +86,11 @@ def _media_get_url(media_id: str) -> str:
 # frontend Settings panel lets the user pick which one drives gen_image
 # + edit_image at request time. Update when Google rotates model names.
 IMAGE_MODELS: dict[str, str] = {
+    # Nano Banana 3 (12/2026). Its wire tag is not public: the extension (>=0.2.5)
+    # resolves this alias to the tag the Flow app itself sends, else to guesses,
+    # then falls down its chain (2.1 -> 2 -> 2 Lite).
+    "NANO_BANANA_3": "NANO_BANANA_3",
+    # Withdrawn by Google 12/2026 (MODEL_ACCESS_DENIED); kept for old nodes.
     "NANO_BANANA_PRO": "GEM_PIX_2",
     # Nano Banana 2.1 (Oct 2026). Flow's model catalog lists it as
     # "beluga_display" (cf. "narwhal_display" for NARWHAL); the extension
@@ -94,7 +99,7 @@ IMAGE_MODELS: dict[str, str] = {
     "NANO_BANANA_2": "NARWHAL",
     "NANO_BANANA_2_LITE": "HARBOR_SEAL",
 }
-DEFAULT_IMAGE_MODEL_KEY = "NANO_BANANA_PRO"
+DEFAULT_IMAGE_MODEL_KEY = "NANO_BANANA_3"
 
 
 def resolve_image_model(key: Optional[str]) -> str:

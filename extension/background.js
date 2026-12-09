@@ -1286,7 +1286,7 @@ const BOQ_SITE_KEY       = '6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV';
 // with different values (859710828 / 2087997909), and both were echoed
 // verbatim in the response. Hard-coding it would make every variant of a
 // prompt render identically.
-const BOQ_IMAGE_MODEL_TAG = 'NARWHAL';
+const BOQ_IMAGE_MODEL_TAG = 'NANO_BANANA_3';
 const boqSeed = () => Math.floor(Math.random() * 2147483647);
 const BOQ_SURFACE_ID      = 22;
 const BOQ_MAX_VARIANTS    = 4;
@@ -1936,9 +1936,16 @@ async function boqRunOneWithFallback(tabId, projectId, prompt, mediaInputs, grou
 // Fallback order when the chosen model is out of quota: best quality first.
 // BELUGA = Nano Banana 2.1 (Flow's model catalog lists it as "beluga_display",
 // the same way NARWHAL shows as "narwhal_display"); HARBOR_SEAL = 2 Lite.
-const BOQ_IMAGE_MODEL_CHAIN = ['GEM_PIX_2', 'BELUGA', 'NARWHAL', 'HARBOR_SEAL'];
+// NANO_BANANA_3 is an alias: Google has not published its wire tag. It
+// resolves to the newest unfamiliar tag the Flow app was seen sending (the
+// first image made with Nano Banana 3 in the Flow tab teaches it), otherwise
+// to a few guesses — a wrong guess is rejected for free and the chain moves on.
+// Nano Banana Pro (GEM_PIX_2) was withdrawn (MODEL_ACCESS_DENIED) — kept last.
+const BOQ_NB3 = 'NANO_BANANA_3';
+const BOQ_NB3_GUESSES = ['GEM_PIX_3', 'NANO_BANANA_3', 'ORCA'];
+const BOQ_IMAGE_MODEL_CHAIN = [BOQ_NB3, 'BELUGA', 'NARWHAL', 'HARBOR_SEAL', 'GEM_PIX_2'];
 const BOQ_KNOWN_IMAGE_TAGS = ['GEM_PIX_2', 'BELUGA', 'NARWHAL', 'HARBOR_SEAL'];
-const BOQ_MODEL_LABEL = { GEM_PIX_2: 'Nano Banana Pro', BELUGA: 'Nano Banana 2.1',
+const BOQ_MODEL_LABEL = { NANO_BANANA_3: 'Nano Banana 3', GEM_PIX_2: 'Nano Banana Pro', BELUGA: 'Nano Banana 2.1',
                           NARWHAL: 'Nano Banana 2', HARBOR_SEAL: 'Nano Banana 2 Lite' };
 
 // Model tags the Flow app itself was seen sending (tag -> last seen ms). If
@@ -1976,12 +1983,21 @@ function boqNoteModelTag(inner) {
 /** The tag to actually send for a requested model. Only BELUGA (2.1) is an
  *  inference; if the Flow app was never seen sending it but was seen sending
  *  some other unfamiliar tag, that one is the new model. */
-function boqResolveModelTag(model) {
-  if (model !== 'BELUGA' || boqSeenModelTags.BELUGA) return model;
+function boqNewestUnknownTag() {
   const unknown = Object.keys(boqSeenModelTags)
-    .filter((t) => BOQ_KNOWN_IMAGE_TAGS.indexOf(t) === -1)
+    .filter((t) => BOQ_KNOWN_IMAGE_TAGS.indexOf(t) === -1 && t !== BOQ_NB3)
     .sort((a, b) => boqSeenModelTags[b] - boqSeenModelTags[a]);
-  return unknown[0] || model;
+  return unknown[0] || null;
+}
+function boqResolveModelTag(model) {
+  if (model === BOQ_NB3) return boqNewestUnknownTag() || model;
+  return model;
+}
+/** Wire tags to try for one requested model, in order. */
+function boqExpandModel(model) {
+  if (model !== BOQ_NB3) return [model];
+  const seen = boqNewestUnknownTag();
+  return seen ? [seen] : BOQ_NB3_GUESSES.slice();
 }
 const BOQ_QUOTA_RECHECK_MS = 30 * 60 * 1000;  // retry a spent model after 30 min (refusals are free)
 const boqSpentModels = {};                    // model -> timestamp it was refused
@@ -2016,7 +2032,10 @@ async function boqRunWithModelFallback(tabId, projectId, prompt, mediaInputs, gr
     return { error: 'ACCOUNT_NOT_DETECTED', head: 'Mở tab project Flow đã đăng nhập rồi bấm Scan extension.' };
   }
   const preferred = (job && job.model) || BOQ_IMAGE_MODEL_TAG;
-  const chain = [preferred].concat(BOQ_IMAGE_MODEL_CHAIN.filter((m) => m !== preferred));
+  const chain = [];
+  for (const m of [preferred].concat(BOQ_IMAGE_MODEL_CHAIN)) {
+    for (const t of boqExpandModel(m)) if (chain.indexOf(t) === -1) chain.push(t);
+  }
   const now = Date.now();
   const fresh = chain.filter((m) => !(boqSpentModels[m] && now - boqSpentModels[m] < BOQ_QUOTA_RECHECK_MS));
   // Everything recently spent: probe them all again anyway — a refusal costs nothing.
@@ -2026,7 +2045,7 @@ async function boqRunWithModelFallback(tabId, projectId, prompt, mediaInputs, gr
   let rejected = null;
   for (const model of order) {
     const r = await boqRunOneWithFallback(tabId, projectId, prompt, mediaInputs, groupId,
-                                          Object.assign({}, job, { model: boqResolveModelTag(model) }));
+                                          Object.assign({}, job, { model: model }));
     if (r && r.reason === 'PUBLIC_ERROR_UNUSUAL_ACTIVITY') return r;
     // A stand-in model this account can't use (rejected outright, no credits
     // spent) — just move on to the next one.
@@ -2045,7 +2064,7 @@ async function boqRunWithModelFallback(tabId, projectId, prompt, mediaInputs, gr
       if (r && !r.error) {
         if (model in boqSpentModels) { delete boqSpentModels[model]; boqSaveSpent(); }
         r.modelUsed = model;
-        if (model !== preferred) r.fallbackFrom = preferred;
+        if (boqExpandModel(preferred).indexOf(model) === -1) r.fallbackFrom = preferred;
       }
       return r;
     }
