@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { IconClose, IconPlus, IconTrash, IconUpload, IconExternal } from "../../canvas/icons";
 import { mediaUrl, uploadImageLocal } from "../../api/client";
 import { useBoardStore } from "../../store/board";
@@ -933,7 +933,47 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
   const [chips, setChips] = useState<string[]>([]);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setChips([]); setReason(""); }, [p.id]);
+  useEffect(() => { setChips([]); setReason(""); setFix(null); }, [p.id]);
+  // "Sửa móng này" (Owner 09/12): box 1 nail on the photo → pick the matching flat-lay nail → NB3 region edit
+  type Box = { x: number; y: number; w: number; h: number };
+  const [fix, setFix] = useState<null | { sel: Box | null; pick: { row: number; col: number } | null; note: string }>(null);
+  const [picker, setPicker] = useState<null | { media_id: string; cells: { row: number; col: number; x: number; y: number; w: number; h: number }[] }>(null);
+  const [pickErr, setPickErr] = useState("");
+  const imgRef = useRef<HTMLImageElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const [, force] = useState(0);
+  useEffect(() => {
+    if (!fix || picker) return;
+    kb.nailPicker(p.card_id).then(setPicker).catch((e) => setPickErr(e instanceof Error ? e.message : String(e)));
+  }, [fix, picker, p.card_id]);
+  useEffect(() => {
+    const r = () => force((n) => n + 1);
+    window.addEventListener("resize", r);
+    return () => window.removeEventListener("resize", r);
+  }, []);
+  function relPt(e: RPointerEvent) {
+    const r = imgRef.current!.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+  }
+  const fixing = p.reject?.fix?.status === "running";
+  async function sendFix() {
+    if (!fix?.sel || !fix.pick) return;
+    setBusy(true);
+    try {
+      onPhoto(await kb.fixNail(p.id, { ...fix.sel, ...fix.pick, note: fix.note }));
+      setFix(null);
+      onChanged();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const im = imgRef.current;
+  const selStyle = fix?.sel && im ? {
+    left: im.offsetLeft + fix.sel.x * im.offsetWidth, top: im.offsetTop + fix.sel.y * im.offsetHeight,
+    width: fix.sel.w * im.offsetWidth, height: fix.sel.h * im.offsetHeight,
+  } : null;
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "TEXTAREA") return;
@@ -975,7 +1015,16 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
   return (
     <div className="kb-lb" ref={lbRef} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="kb-lb__stage">
-        {p.media_id && <img src={mediaUrl(p.media_id)} alt="" />}
+        {p.media_id && <img ref={imgRef} src={mediaUrl(p.media_id)} alt="" draggable={false} onLoad={() => force((n) => n + 1)}
+          className={fix ? "kb-fix-img" : undefined}
+          onPointerDown={(e) => { if (!fix) return; e.preventDefault(); (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = relPt(e); setFix({ ...fix, sel: null }); }}
+          onPointerMove={(e) => {
+            if (!fix || !drag.current) return;
+            const a = drag.current, b = relPt(e);
+            setFix({ ...fix, sel: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) } });
+          }}
+          onPointerUp={() => { drag.current = null; if (fix?.sel && (fix.sel.w < 0.02 || fix.sel.h < 0.02)) setFix({ ...fix, sel: null }); }} />}
+        {selStyle && <div className="kb-fix-sel" style={selStyle} />}
         <button type="button" data-ro-ok className="kb-lb__nav" style={{ left: 16 }} onClick={() => onIndex((index - 1 + photos.length) % photos.length)} aria-label="Ảnh trước">
           <Ic d={P.left} size={16} />
         </button>
@@ -1022,6 +1071,49 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
               </button>
             </div>
           </>
+        )}
+        {!p.is_reference && p.media_id && p.status !== "regenerating" && !fixing && !fix && (
+          <button type="button" className="accounts-btn" onClick={() => setFix({ sel: null, pick: null, note: "" })}
+            title="Khoanh 1 móng trên ảnh → Nano Banana 3 sửa đúng vùng đó theo móng mẫu, phần còn lại giữ nguyên">
+            <Ic d={P.zap} /> Sửa móng này
+          </button>
+        )}
+        {fix && (
+          <div className="kb-rej kb-fix" style={{ borderColor: "var(--accent-tint)" }}>
+            <div className="kb-rej__h"><Ic d={P.zap} style={{ color: "var(--accent-0)" }} />Sửa móng này<small>Nano Banana 3</small></div>
+            <div className="kb-rej__ai">
+              1. Kéo chuột khoanh <b>1 móng</b> trên ảnh {fix.sel ? "✓" : ""}<br />
+              2. Bấm móng mẫu tương ứng trên ảnh nền trắng {fix.pick ? "✓" : ""}
+            </div>
+            {pickErr && <div className="kb-rej__ai" style={{ color: "#f66950" }}>{pickErr}</div>}
+            {picker && (
+              <div className="kb-fix-pick">
+                <img src={mediaUrl(picker.media_id)} alt="" draggable={false} />
+                {picker.cells.map((c) => (
+                  <button key={`${c.row}-${c.col}`} type="button" aria-label={`Móng ${c.row ? "dưới" : "trên"} ${c.col + 1}`}
+                    className={`kb-fix-cell${fix.pick?.row === c.row && fix.pick?.col === c.col ? " on" : ""}`}
+                    style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` }}
+                    onClick={() => setFix({ ...fix, pick: { row: c.row, col: c.col } })} />
+                ))}
+              </div>
+            )}
+            <textarea className="kb-ta" placeholder="Ghi chú thêm (không bắt buộc), vd: con bọ rùa phải ở đầu móng" value={fix.note}
+              onChange={(e) => setFix({ ...fix, note: e.target.value })} />
+            <div className="kb-btnrow">
+              <button type="button" className="accounts-btn" onClick={() => setFix(null)}>Huỷ</button>
+              <button type="button" className="accounts-btn kb-btn-fix" disabled={busy || !fix.sel || !fix.pick} onClick={() => void sendFix()}>
+                {busy ? "Đang gửi…" : "Sửa móng này"}
+              </button>
+            </div>
+          </div>
+        )}
+        {p.reject?.fix && !fix && (
+          <div className="kb-rej" style={{ borderColor: p.reject.fix.status === "failed" ? "#f66950" : "var(--accent-tint)" }}>
+            <div className="kb-rej__h"><Ic d={P.zap} style={{ color: "var(--accent-0)" }} />
+              {p.reject.fix.status === "running" ? "Đang sửa móng…" : p.reject.fix.status === "done" ? "Đã sửa móng" : "Sửa móng lỗi"}
+            </div>
+            {p.reject.fix.step && <div className="kb-rej__ai">{p.reject.fix.step}</div>}
+          </div>
         )}
         {p.status === "regenerating" && (
           <div className="kb-rej" style={{ borderColor: "var(--accent-tint)" }}>

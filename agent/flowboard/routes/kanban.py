@@ -843,3 +843,40 @@ async def regenerate_photo(photo_id: int):
         out = kb.photo_out(p)
     kb.start_regenerate(photo_id)
     return out
+
+
+# ── "Sửa móng này": region edit of one nail (Owner 09/12/2026) ────────────
+
+@router.get("/cards/{ref}/nail-picker")
+async def nail_picker(ref: str):
+    from flowboard.services import kanban_fixnail as fx
+
+    c0 = kb.find_card(ref, None, view=True)
+    try:
+        return await fx.picker(c0.id)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+class FixNailBody(BaseModel):
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(gt=0, le=1)
+    h: float = Field(gt=0, le=1)
+    row: int = Field(ge=0, le=1)
+    col: int = Field(ge=0, le=4)
+    note: str = ""
+
+
+@router.post("/photos/{photo_id}/fix-nail")
+async def fix_nail(photo_id: int, body: FixNailBody):
+    from flowboard.services import kanban_fixnail as fx
+
+    p0 = _photo(photo_id)
+    if not p0.media_id or p0.is_reference:
+        raise HTTPException(409, "Ảnh này không sửa móng được")
+    if p0.status == "regenerating" or ((p0.reject or {}).get("fix") or {}).get("status") == "running":
+        raise HTTPException(409, "Ảnh này đang được tạo lại / sửa, chờ xong rồi sửa tiếp")
+    fx.start(photo_id, {"x": body.x, "y": body.y, "w": body.w, "h": body.h}, body.row, body.col, body.note)
+    with get_session() as s:
+        return kb.photo_out(s.get(KanbanPhoto, photo_id))

@@ -138,7 +138,8 @@ async def lifespan(app: FastAPI):
 
         from flowboard.services import kanban as _kb
 
-        resumed = kanban_photoset.resume_all() + _kb.resume_regenerations()
+        from flowboard.services import kanban_fixnail as _fix
+        resumed = kanban_photoset.resume_all() + _kb.resume_regenerations() + _fix.resume_stale()
         if resumed:
             logger.info("resumed %d kanban photo-set job(s)", resumed)
     except Exception:  # noqa: BLE001

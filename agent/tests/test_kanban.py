@@ -302,7 +302,7 @@ def test_regen_plan_reuses_prompt_after_failure_and_detects_pose():
     p = SimpleNamespace(reject={"reason": "x", "prompt": "P", "source": "S", "error": "timeout", "mode": "edit"},
                         label="5 Tay da đen", media_id="M")
     plan = asyncio.run(kb._plan_regen(p, None, "W"))
-    assert plan == {"source": "S", "prompt": "P", "analysis": None, "mode": "edit"}
+    assert plan == {"source": "S", "prompt": "P", "analysis": None, "mode": "edit", "ref": None}
 
 
 def test_code_check_and_next_code_use_shopify_skus(client, monkeypatch):

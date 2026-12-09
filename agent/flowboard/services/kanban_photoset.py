@@ -17,9 +17,14 @@ scripts/lny27_finish.py) instead of a new pipeline:
    ``<storage>/product_sets/<CODE>/``;
 4. card: "Đang tạo ảnh" while running → "Chờ duyệt" when done.
 
-Fingers pointing UP (02, 03) get the design rotated 180° along the nail
-(never mirrored) + a dedicated THUMB sentence — the rules learnt in Owner
-review rounds (lessons 01–03/12).
+Fingers pointing UP (02, 03): the design must be rotated 180° along the nail
+(never mirrored). Asking the model to do that in its head failed (Owner 09/12
+"ngược design móng"): it copies the reference in image space, and the per-nail
+text said "top half / lower half". Now the code turns every nail of the
+flat-lay 180° in its own cell (``nail_orient``), the 02/03 shots get that
+tips-up reference + per-nail text written as cuticle / free edge, and after
+each shot a vision QA checks every nail's direction and re-runs the shot when
+one is upside down.
 """
 from __future__ import annotations
 
@@ -94,6 +99,37 @@ ORIENT_UP = ("The fingers point UP, so each nail's pointed free edge is at the T
 ORIENT_DN = ("The fingers curl toward the camera, so each nail's pointed free edge points DOWN-LEFT; keep the same "
              "up/down orientation as Image 1.")
 ORIENT = {"02": ORIENT_UP, "03": ORIENT_UP, "06": ORIENT_DN, "01": ORIENT_DN}
+# Used when the reference was already turned by code (nail_orient.turn_cells): nothing to rotate.
+ORIENT_UP_READY = ("The fingers point UP and the flat-lay nail image was prepared the same way: on every reference nail "
+                   "the pointed free edge is at the TOP and the cuticle end at the BOTTOM, exactly like the fingers. "
+                   "Copy each nail exactly as it appears in the flat-lay nail image - what is at the top of a reference "
+                   "nail goes at the fingertip end, what is at its bottom goes at the cuticle. Do not rotate, flip or "
+                   "mirror any design.")
+
+_POS_WORDS = [  # image words -> nail words (the design is read on a cuticle-up flat-lay)
+    (r"\b(?:top|upper) half\b", "cuticle half"), (r"\b(?:bottom|lower) half\b", "free-edge half"),
+    (r"\b(?:the )?(?:top|upper) (?:part|third|portion|area|section)\b", "the cuticle area"),
+    (r"\b(?:the )?(?:bottom|lower) (?:part|third|portion|area|section)\b", "the free-edge area"),
+    (r"\bnear the top\b", "near the cuticle"), (r"\bnear the bottom\b", "near the free edge"),
+    (r"\bat the top\b", "at the cuticle end"), (r"\bat the bottom\b", "at the free edge"),
+    (r"\bupper\b", "cuticle-side"), (r"\blower\b", "free-edge-side"),
+]
+
+
+def orient_text(t: str, turned: bool = False) -> str:
+    """Per-nail text without image words (top/bottom/upper/lower). ``turned`` = the reference nails
+    were rotated 180° for a fingers-up hand, so left and right swap as well (rotation, not mirror)."""
+    out = t or ""
+    for pat, new in _POS_WORDS:
+        out = re.sub(pat, new, out, flags=re.I)
+    if turned:
+        out = re.sub(r"\b(left|right)\b", lambda m: "right" if m.group(1).lower() == "left" else "left", out, flags=re.I)
+    return out
+
+
+def turned_shot(ref: str) -> bool:
+    """Shots whose fingers point UP: their reference is the flat-lay with every nail turned 180°."""
+    return ref in ("02", "03")
 
 
 def _nm(t: str) -> str:
@@ -110,12 +146,17 @@ def _shape_line(shape: str) -> str:
     return f"give every nail the same {shape} shape and length as the nails in Image 1 (natural, realistic)."
 
 
-def hand_prompt(name: str, shape: str, design: dict, ref: str, row: str) -> str:
-    n = design[row]
+def hand_prompt(name: str, shape: str, design: dict, ref: str, row: str, ready: bool = False,
+                extra: str = "") -> str:
+    """``ready`` = the flat-lay sent with this prompt was already turned for a fingers-up shot."""
+    turned = ready and turned_shot(ref)
+    n = [orient_text(x, turned) for x in design[row]]
+    orient = ORIENT_UP_READY if turned else ORIENT[ref]
     return _nm(
         f'Image 2 is the photo to edit: {SCENE[ref]} Image 1 shows the target press-on nails "{name}" ({shape}).\n'
         f"Only change the nails in Image 2 so they wear the {row} row of Image 1, thumb to pinky:\n"
-        f"thumb = {n[0]}; index = {n[1]}; middle = {n[2]}; ring = {n[3]}; pinky = {n[4]}.\n{READ[ref]}\n{ORIENT[ref]}\n"
+        f"thumb = {n[0]}; index = {n[1]}; middle = {n[2]}; ring = {n[3]}; pinky = {n[4]}.\n{READ[ref]}\n{orient}\n"
+        + (f"{extra}\n" if extra else "") +
         "THUMB: the thumb nail wears exactly nail 1 of Image 1, with the motif at the same end (cuticle or pointed tip) as in Image 1; do not flip it end-to-end.\n"
         "Copy each design faithfully from Image 1: same base colour, same motifs in the same places, same line work, same 3D elements, same amount of colour (a pale nail stays pale). Do not redesign, add, remove, simplify, mirror or swap designs between nails.\n"
         f"Keep the hand, pose, fingers, skin, rings, sleeve, background, framing and lighting of Image 2 unchanged; {_shape_line(shape)}\n"
@@ -137,14 +178,17 @@ def box_prompt(name: str) -> str:
 _DESIGN_SYSTEM = (
     "You describe press-on nail designs so an image-editing model can copy them onto a hand. "
     "The image is a flat-lay of ten press-on nails on a white background in two rows of five. On every nail the "
-    "CUTICLE end is at the TOP and the POINTED FREE EDGE is at the BOTTOM. In each row nail 1 (left, biggest) is the "
-    "thumb and nail 5 (right, smallest) is the pinky. For EACH nail write one short English description (12-35 words): "
-    "base colour and finish, then every motif and exactly where it sits (near the cuticle / in the middle / at the "
-    "pointed free edge / left or right side), 3D elements, crystals, pearls, gold or silver lines. Describe only what "
+    "CUTICLE end (wide, rounded) is normally at the TOP and the POINTED FREE EDGE at the BOTTOM - check it and report "
+    "it as \"tips\": \"down\" when the pointed free edges are at the bottom of the image, \"up\" when at the top. In each "
+    "row nail 1 (left, biggest) is the thumb and nail 5 (right, smallest) is the pinky. For EACH nail write one short "
+    "English description (12-35 words): base colour and finish, then every motif and exactly where it sits on the NAIL "
+    "(near the cuticle / mid-nail / at the pointed free edge / left or right side as seen in the image). Never use the "
+    "image words top, bottom, upper or lower for a position on a nail. Mention 3D elements, crystals, pearls, gold or "
+    "silver lines. Describe only what "
     "you see; never invent elements; a pale nail stays pale. Never write the words cat-eye, magnetic, velvet or chrome "
     "band: for a shimmer or glow finish write '<colour> fine shimmer finish with the same soft glow as Image 1, no "
     "diagonal band'. Reply with JSON only: "
-    '{"top": ["thumb", "index", "middle", "ring", "pinky"], "bottom": [same 5], '
+    '{"tips": "down"|"up", "top": ["thumb", "index", "middle", "ring", "pinky"], "bottom": [same 5], '
     '"summary_vi": "<1 câu tiếng Việt tóm tắt mẫu>"}'
 )
 
@@ -173,6 +217,7 @@ def _parse_design(text: str) -> Optional[dict]:
             return None
         out[row] = [re.sub(r"\s+", " ", x).strip().rstrip(".;") for x in v]
     out["summary_vi"] = str(d.get("summary_vi") or "").strip()
+    out["tips"] = "up" if str(d.get("tips") or "").strip().lower() == "up" else "down"
     return out
 
 
@@ -193,28 +238,76 @@ async def read_design(white_path: str, name: str) -> dict:
 
 _QA_SYSTEM = (
     "You QA an AI product photo of press-on nails for an online shop. Image 1 is the generated photo, Image 2 is the "
-    "approved flat-lay (cuticle at the top, pointed tip at the bottom; left = thumb). {what} Check: every nail wears "
-    "the right design in the right order; the thumb design is not flipped end-to-end; no element added, removed or "
+    "approved flat-lay. {ref_dir} Left = thumb. {what} Check: every nail wears "
+    "the right design in the right order; no element added, removed or "
     "mirrored; colours not shifted; no AI text/watermark/sparkle (the brand words \"Handora Nails\" on the "
-    "gold name ring or embossed on the box come from the official reference photos and are CORRECT — never flag them); skin looks real (texture on every finger). Reply JSON "
-    'only: {{"ok": true|false, "issues_vi": "<ngắn, tiếng Việt; rỗng nếu ok>"}}'
+    "gold name ring or embossed on the box come from the official reference photos and are CORRECT — never flag them); skin looks real (texture on every finger).\n"
+    "MOST IMPORTANT - the direction of every nail design. On each finger the cuticle end is where the nail meets the "
+    "skin and the free edge is the pointed end. A nail is FLIPPED when a motif that sits at the cuticle end of the "
+    "flat-lay nail sits at the free edge in the photo, or the other way round (e.g. a polka-dot or French tip that "
+    "belongs at the free edge appears at the cuticle). Check thumb, index, middle, ring and pinky one by one.\n"
+    'Reply JSON only: {{"flipped": [<names of fingers (thumb/index/middle/ring/pinky) whose design is upside down; '
+    'empty if none>], "ok": true|false, "issues_vi": "<ngắn, tiếng Việt; rỗng nếu ok>"}}'
 )
+_REF_CUT_UP = "On every flat-lay nail the cuticle end is at the TOP and the pointed free edge at the BOTTOM."
+_REF_TIP_UP = ("The flat-lay was turned to match upright fingers: on every flat-lay nail the pointed free edge is at "
+               "the TOP and the cuticle end at the BOTTOM.")
+FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 
 
-async def qa_photo(photo_path: str, white_path: str, row: Optional[str]) -> dict:
+async def qa_photo(photo_path: str, white_path: str, row: Optional[str], ref_turned: bool = False) -> dict:
+    """{ok, issues, flipped[]}; ``white_path`` is the reference AS SENT to that shot (turned or not)."""
     from flowboard.services.llm.registry import run_llm
 
-    what = ("The photo is a box holding both rows (top row = Image 2 top row)." if row is None
+    what = ("The photo is a box holding both rows (top row = Image 2 top row, cuticle end up)." if row is None
             else f"The hand must wear the {'TOP' if row == 'top' else 'BOTTOM'} row of Image 2, thumb to pinky.")
+    sysp = _QA_SYSTEM.format(what=what, ref_dir=_REF_TIP_UP if ref_turned else _REF_CUT_UP)
     try:
-        text = await run_llm("vision", "QA this photo.", system_prompt=_QA_SYSTEM.format(what=what),
+        text = await run_llm("vision", "QA this photo.", system_prompt=sysp,
                              attachments=[photo_path, white_path], timeout=150.0)
         m = re.search(r"\{.*\}", text or "", re.S)
         d = json.loads(m.group(0)) if m else {}
-        return {"ok": bool(d.get("ok")), "issues": str(d.get("issues_vi") or "").strip()}
+        fl = [str(x).lower() for x in (d.get("flipped") or []) if isinstance(x, (str, int))]
+        flipped = [f for f in FINGERS if any(f in x for x in fl)] if row else fl[:10]
+        issues = str(d.get("issues_vi") or "").strip()
+        if flipped and "ngược" not in issues.lower():
+            issues = (f"ngược design móng: {', '.join(flipped)}. " + issues).strip()
+        return {"ok": bool(d.get("ok")) and not flipped, "issues": issues, "flipped": flipped}
     except Exception as exc:  # noqa: BLE001
         logger.warning("photoset QA failed: %s", exc)
-        return {"ok": None, "issues": ""}
+        return {"ok": None, "issues": "", "flipped": []}
+
+
+async def shot_refs(card_id: int, white: str, white_path: Path, design: dict) -> dict:
+    """{'down': media id of the cuticle-up flat-lay, 'up': tips-up one or None} — built once per card."""
+    from flowboard.services import nail_orient
+
+    with get_session() as s:
+        meta = dict((s.get(KanbanCard, card_id).photoset or {}))
+    cached = meta.get("refs") or {}
+    if cached.get("src") == white and cached.get("down"):
+        return cached
+    raw = white_path.read_bytes()
+    out: dict[str, Any] = {"src": white, "down": white, "up": None}
+    try:
+        turned, info = await asyncio.to_thread(nail_orient.turn_cells, raw)
+        tmid = _save_local_media(turned)
+        if (design or {}).get("tips") == "up":  # flat-lay shot tip-up: the turned one is the cuticle-up ref
+            out.update(down=tmid, up=white)
+        else:
+            out.update(up=tmid)
+    except Exception as exc:  # noqa: BLE001 — keep the old (model-rotates) prompt
+        out["error"] = str(exc)[:200]
+        logger.warning("photoset turn_cells failed: %s", exc)
+    _set_meta(card_id, refs=out)
+    return out
+
+
+def ref_for_shot(refs: dict, ref: Optional[str]) -> tuple[str, bool]:
+    """(reference media for that shot, whether it is the turned tips-up one)."""
+    if ref is not None and turned_shot(ref) and refs.get("up"):
+        return refs["up"], True
+    return refs.get("down"), False
 
 
 # ── naming ────────────────────────────────────────────────────────────────
@@ -482,6 +575,7 @@ def _node_media(node_id: int) -> Optional[str]:
 
 
 # Owner 09/12: product photos = Nano Banana 3 only (no quiet fallback), square 2k.
+MAX_FLIP_RETRIES = int(os.getenv("FLOWBOARD_PHOTOSET_FLIP_RETRIES", "2"))
 NB3_PARAMS: dict[str, Any] = {"image_resolution": "2k", "thinking_level": "medium", "strict_model": True}
 _MODEL_LABELS = {"BELUGA_THINKING_MED": "Nano Banana 3", "BELUGA_THINKING_LOW": "Nano Banana 3",
                  "BELUGA_THINKING_HIGH": "Nano Banana 3", "BELUGA": "Nano Banana 2.1", "NARWHAL": "Nano Banana 2",
@@ -606,6 +700,10 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                              for r in ("top", "bottom") for i, t in enumerate(design[r]))
             _comment(card_id, f"AI đọc design ({design.get('summary_vi') or name}):\n{rows}")
         refs = ref_nodes()
+        orefs = await shot_refs(card_id, white, white_path, design)
+        if orefs.get("error"):
+            _comment(card_id, f"Không tách được lưới 2×5 móng để xoay sẵn ảnh mẫu ({orefs['error']}) — "
+                              "ảnh tay hướng lên dùng prompt xoay cũ, soi kỹ chiều móng.")
         total = len(SHOTS)
         for i, (key, ref, row, label, suffix, amin) in enumerate(SHOTS, 1):
             pid = ids.get(key)
@@ -616,18 +714,40 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
             src = _node_media(refs[ref])
             if not src:
                 raise RuntimeError(f"không thấy ảnh ref {ref} (node {refs[ref]})")
-            prompt = box_prompt(name) if row is None else hand_prompt(name, shape, design, ref, row)
-            raw_mid, last_err = None, ""
-            for attempt in range(3):
-                _set_meta(card_id, status="running", step=f"Tạo ảnh {i}/{total} · {label[2:]}"
-                          + (f" (thử lại {attempt})" if attempt else ""), current=key)
-                try:
-                    raw_mid, used_model = await _edit(card_id, pid, src, white, prompt, user_id)
+            ref_mid, ref_turned = ref_for_shot(orefs, ref)
+            ref_path = await _media_path(ref_mid) or white_path
+            extra, qa, raw_mid, last_err, best = "", {"ok": None}, None, "", None
+            for qa_round in range(MAX_FLIP_RETRIES + 1):
+                prompt = box_prompt(name) if row is None else hand_prompt(name, shape, design, ref, row,
+                                                                          ready=ref_turned, extra=extra)
+                raw_mid = None
+                for attempt in range(3):
+                    _set_meta(card_id, status="running", step=f"Tạo ảnh {i}/{total} · {label[2:]}"
+                              + (f" (tạo lại vì ngược móng {qa_round})" if qa_round else "")
+                              + (f" (thử lại {attempt})" if attempt else ""), current=key)
+                    try:
+                        raw_mid, used_model = await _edit(card_id, pid, src, ref_mid, prompt, user_id)
+                        break
+                    except Exception as exc:  # noqa: BLE001
+                        last_err = str(exc)[:200]
+                        logger.warning("photoset %s %s try %d: %s", code, key, attempt + 1, exc)
+                        await asyncio.sleep(20)
+                if raw_mid is None:
                     break
-                except Exception as exc:  # noqa: BLE001
-                    last_err = str(exc)[:200]
-                    logger.warning("photoset %s %s try %d: %s", code, key, attempt + 1, exc)
-                    await asyncio.sleep(20)
+                _set_meta(card_id, step=f"AI soát chiều móng ảnh {i}/{total} · {label[2:]}")
+                rp = await _media_path(raw_mid)
+                qa = await qa_photo(str(rp.resolve()), str(ref_path.resolve()), row, ref_turned) if rp else {"ok": None}
+                if best is None or (len(qa.get("flipped") or []) < len(best[2].get("flipped") or [])):
+                    best = (raw_mid, used_model, qa)
+                if not qa.get("flipped"):
+                    break
+                extra = ("IMPORTANT: a previous attempt put the design of the " + ", ".join(qa["flipped"])
+                         + " nail(s) upside down. On every finger the free-edge motifs of the flat-lay nail must sit "
+                         "at the fingertip end and the cuticle motifs where the nail meets the skin.")
+                _comment(card_id, f"Ảnh {label}: AI soát thấy ngược design móng ({', '.join(qa['flipped'])}) "
+                                  f"→ tự tạo lại ({qa_round + 1}/{MAX_FLIP_RETRIES}).")
+            if best is not None:
+                raw_mid, used_model, qa = best
             if raw_mid is None:
                 with get_session() as s:
                     p = s.get(KanbanPhoto, pid)
@@ -662,8 +782,6 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                 p.updated_at = kb.now()
                 s.add(p)
                 s.commit()
-            clean_path = await _media_path(clean_mid)
-            qa = await qa_photo(str(clean_path.resolve()), str(white_path.resolve()), row) if clean_path else {"ok": None}
             qa_txt = ("AI soát: đạt" if qa.get("ok") else f"AI soát: nghi lỗi — {qa.get('issues')}" if qa.get("ok") is False
                       else "AI soát: không chạy được")
             _comment(card_id, f"Ảnh {label}: xong bằng {used_model} ({note}). {qa_txt}.")

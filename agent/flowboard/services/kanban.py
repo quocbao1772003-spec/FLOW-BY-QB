@@ -564,15 +564,25 @@ async def _plan_regen(p: KanbanPhoto, card: Optional[KanbanCard], ref_media: Opt
     # "Thử lại" after a failed attempt: same plan again — re-analysing gave a
     # different (sometimes wrong) instruction each time.
     if rej.get("prompt") and rej.get("error") and rej.get("source"):
-        return {"source": rej["source"], "prompt": rej["prompt"], "analysis": None, "mode": rej.get("mode") or "edit"}
+        return {"source": rej["source"], "prompt": rej["prompt"], "analysis": None, "mode": rej.get("mode") or "edit",
+                "ref": rej.get("ref")}
     reason = " ".join([*(rej.get("chips") or []), rej.get("reason") or ""]).lower()
     shot = _shot_for(p.label)
+    from flowboard.services import kanban_photoset as ps
+    meta = dict((card.photoset if card else None) or {})
+    # Orientation-matched reference (Owner 09/12 "ngược design móng"): fingers-up shots get the
+    # flat-lay with every nail turned 180° by code, so no model has to rotate anything.
+    sref, turned = ref_media, False
+    if shot and ref_media and card is not None and meta.get("photos"):
+        wp = await ps._media_path(ref_media)
+        if wp is not None:
+            orefs = await ps.shot_refs(card.id, ref_media, wp, meta.get("design") or {})
+            sref, turned = ps.ref_for_shot(orefs, shot[1])
+            sref = sref or ref_media
     if shot and ref_media and any(w in reason for w in _POSE_WORDS):
-        from flowboard.services import kanban_photoset as ps
         key, ref, row, label, _suffix, _amin = shot
         src = ps._node_media(ps.ref_nodes()[ref])
         if src:
-            meta = dict((card.photoset if card else None) or {})
             name = meta.get("name") or (card.title if card else "") or "press-on nails"
             shape = meta.get("shape") or "almond"
             design = meta.get("design") or (_DESIGN_CACHE.get(card.id) if card else None)
@@ -581,12 +591,16 @@ async def _plan_regen(p: KanbanPhoto, card: Optional[KanbanCard], ref_media: Opt
                 design = await ps.read_design(str(wp.resolve()), name) if wp else ps._fallback_design()
                 if card:
                     _DESIGN_CACHE[card.id] = design
-            prompt = ps.box_prompt(name) if row is None else ps.hand_prompt(name, shape, design, ref, row)
-            return {"source": src, "prompt": prompt, "mode": "pose",
+            prompt = ps.box_prompt(name) if row is None else ps.hand_prompt(name, shape, design, ref, row, ready=turned)
+            return {"source": src, "prompt": prompt, "mode": "pose", "ref": sref,
                     "analysis": f"Lỗi về dáng tay → tạo lại từ ảnh dáng tay chuẩn (ref {ref}) + ảnh nền trắng, "
                                 "đúng quy trình bộ ảnh chính thức."}
-    res = await _analyse(p.media_id, ref_media, rej.get("reason", ""), rej.get("chips") or [], p.label or "")
-    return {"source": p.media_id, "prompt": res["prompt"], "analysis": res["analysis"], "mode": "edit"}
+    res = await _analyse(p.media_id, sref, rej.get("reason", ""), rej.get("chips") or [], p.label or "")
+    prompt = res["prompt"]
+    if turned:
+        prompt += (" The flat-lay nail image is already turned like the upright fingers: on each reference nail the "
+                   "pointed free edge is at the top. Copy every nail as it appears there; do not rotate or flip designs.")
+    return {"source": p.media_id, "prompt": prompt, "analysis": res["analysis"], "mode": "edit", "ref": sref}
 
 
 async def _clean_result(photo_id: int, rid: int, amin: float) -> None:
@@ -656,7 +670,7 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
         amin = shot[5] if shot else 0.10
         params: dict[str, Any] = {
             "prompt": plan["prompt"], "source_media_id": plan["source"],
-            "ref_media_ids": [ref_media] if ref_media else [],
+            "ref_media_ids": [plan.get("ref") or ref_media] if (plan.get("ref") or ref_media) else [],
             "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": REGEN_MODEL,
             "image_resolution": "2k", "thinking_level": "medium", "strict_model": True,
             "_kanban_photo_id": photo_id,
@@ -670,7 +684,7 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
             s.refresh(req)
             p = s.get(KanbanPhoto, photo_id)
             rej = dict(p.reject or {})
-            rej.update(prompt=plan["prompt"], source=plan["source"], mode=plan["mode"])
+            rej.update(prompt=plan["prompt"], source=plan["source"], mode=plan["mode"], ref=plan.get("ref"))
             rej.pop("error", None)
             if plan["analysis"]:
                 rej["analysis"] = plan["analysis"]

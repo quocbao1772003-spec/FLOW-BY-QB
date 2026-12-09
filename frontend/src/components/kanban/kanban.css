@@ -266,3 +266,12 @@ button.kb-label{border:none}
 .kb-act b { color: var(--fg-1); font-weight: 600; }
 .kb-act small { float: right; color: var(--fg-3); margin-left: 8px; }
 .kb-cmt > .kb-mini { margin-left: auto; align-self: flex-start; }
+/* "Sửa móng này" — region edit (Owner 09/12) */
+.kb-fix-img{cursor:crosshair;touch-action:none;user-select:none}
+.kb-fix-sel{position:absolute;border:2px dashed #ffd84d;background:rgba(255,216,77,.12);border-radius:6px;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
+.kb-fix-pick{position:relative;border-radius:8px;overflow:hidden;background:#fff;line-height:0}
+.kb-fix-pick>img{width:100%;display:block}
+.kb-fix-cell{position:absolute;border:1px solid rgba(0,0,0,.08);background:transparent;border-radius:6px;cursor:pointer;padding:0}
+.kb-fix-cell:hover{background:rgba(255,216,77,.18)}
+.kb-fix-cell.on{border:2px solid #f2b400;background:rgba(255,216,77,.25)}
+.kb-btn-fix{color:#1a1400;background:#ffd84d;border-color:#ffd84d;gap:6px}

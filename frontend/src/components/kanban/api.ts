@@ -28,7 +28,8 @@ export interface KbPhoto {
   is_reference: boolean;
   is_white?: boolean; // ảnh nền trắng (cover thẻ, đứng đầu danh sách)
   request_id: number | null;
-  reject: { reason?: string; chips?: string[]; by?: string; at?: string; analysis?: string; prompt?: string; error?: string };
+  reject: { reason?: string; chips?: string[]; by?: string; at?: string; analysis?: string; prompt?: string; error?: string;
+    fix?: { status: "running" | "done" | "failed"; step?: string; at?: string } };
   history: { media_id: string; at: string; note: string }[];
   updated_at: string | null;
   can_delete?: boolean;
@@ -134,6 +135,11 @@ export const kb = {
   reject: (photoId: number, reason: string, chips: string[]) =>
     call<KbPhoto>("POST", `/photos/${photoId}/reject`, { reason, chips, regenerate: true }),
   regenerate: (photoId: number) => call<KbPhoto>("POST", `/photos/${photoId}/regenerate`),
+  nailPicker: (cardRef: string | number) =>
+    call<{ media_id: string; cells: { row: number; col: number; x: number; y: number; w: number; h: number }[] }>(
+      "GET", `/cards/${encodeURIComponent(String(cardRef))}/nail-picker`),
+  fixNail: (photoId: number, body: { x: number; y: number; w: number; h: number; row: number; col: number; note?: string }) =>
+    call<KbPhoto>("POST", `/photos/${photoId}/fix-nail`, body),
   updatePhoto: (photoId: number, patch: Record<string, unknown>) => call<KbPhoto>("PATCH", `/photos/${photoId}`, patch),
   deletePhoto: (photoId: number) => call<{ ok: boolean }>("DELETE", `/photos/${photoId}`),
   collections: () => call<{ collections: KbCollection[]; shapes: string[] }>("GET", "/collections"),
