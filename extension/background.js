@@ -2233,6 +2233,27 @@ async function boqRawInPage(cfg) {
   const bl = W.cfb2h;
   const sid = W.FdrFJe;
   const hl = W.EP || 'en';
+  if (cfg.fetchUrl) {
+    // Layer PNGs live behind the signed-in Google session (lh3 …/asb/…):
+    // fetch them here and hand back base64.
+    try {
+      const u = new URL(cfg.fetchUrl);
+      if (!/(^|\.)(googleusercontent\.com|flow-content\.google)$/.test(u.hostname)) return { error: 'FETCH_HOST_NOT_ALLOWED' };
+      const res = await fetch(u.toString(), { credentials: 'include' });
+      if (!res.ok) return { error: 'FETCH_HTTP_' + res.status };
+      const blob = await res.blob();
+      if (blob.size > 40 * 1024 * 1024) return { error: 'FETCH_TOO_LARGE' };
+      const b64 = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+        fr.onerror = () => reject(fr.error);
+        fr.readAsDataURL(blob);
+      });
+      return { status: 200, mime: blob.type, base64: b64 };
+    } catch (e) {
+      return { error: 'FETCH_' + ((e && e.message) || 'FAILED') };
+    }
+  }
   if (!at || !bl) return { error: 'WIZ_DATA_MISSING' };
   if (typeof window.__flowboardMintCaptcha !== 'function') return { error: 'CAPTCHA_BRIDGE_RELOAD_REQUIRED' };
   let lastError = 'RAW_FAILED';
@@ -2300,7 +2321,7 @@ async function handleBoqRawViaBoq(msg) {
   };
   const projectId = body.projectId;
   if (!projectId) return fail(400, 'BOQ_NO_PROJECT_ID');
-  if (!/^[A-Za-z0-9]{4,12}$/.test(String(body.rpcId || ''))) return fail(400, 'BOQ_BAD_RPC_ID');
+  if (!body.fetchUrl && !/^[A-Za-z0-9]{4,12}$/.test(String(body.rpcId || ''))) return fail(400, 'BOQ_BAD_RPC_ID');
   setState('running');
   const tab = await boqFindProjectTab(projectId);
   if (!tab || tab.id == null) return fail(503, 'BOQ_NO_FLOW_TAB');
@@ -2315,7 +2336,7 @@ async function handleBoqRawViaBoq(msg) {
       args: [{
         projectId, rpcId: body.rpcId, inner: body.inner, actions: body.actions,
         assetId: body.assetId || null, needToken: body.needToken,
-        ctxProjectId: body.ctxProjectId,
+        ctxProjectId: body.ctxProjectId, fetchUrl: body.fetchUrl || null,
         endpoint: BOQ_ENDPOINT_PATH, siteKey: BOQ_SITE_KEY, surfaceId: BOQ_SURFACE_ID,
       }],
     });

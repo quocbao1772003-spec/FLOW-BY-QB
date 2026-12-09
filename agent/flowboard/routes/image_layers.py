@@ -30,8 +30,9 @@ RAW_URL = f"{FLOW_API_BASE}/v1/flow/boqRaw"
 
 
 class RawBody(BaseModel):
-    rpc_id: str = Field(pattern=r"^[A-Za-z0-9]{4,12}$")
-    inner: Any
+    rpc_id: str = Field(default="", pattern=r"^([A-Za-z0-9]{4,12})?$")
+    inner: Any = None
+    fetch_url: Optional[str] = None
     project_id: Optional[str] = None
     board_id: Optional[int] = None
     actions: Optional[list[str]] = None
@@ -110,12 +111,15 @@ async def raw_call(body: RawBody):
         "assetId": body.asset_id,
         "needToken": body.need_token,
         "ctxProjectId": body.ctx_project_id,
+        "fetchUrl": body.fetch_url,
     }
     resp = await flow_client.api_request(url=RAW_URL, method="POST", body=params,
                                          timeout=body.timeout)
     if not isinstance(resp, dict) or resp.get("error"):
         raise HTTPException(502, detail=resp)
     data = resp.get("data") or {}
+    if body.fetch_url:
+        return {"status": data.get("status"), "mime": data.get("mime"), "base64": data.get("base64")}
     text = data.get("text") or ""
     return {"status": data.get("status"), "action": data.get("action"),
             "project_id": project_id, "frames": parse_frames(text),
