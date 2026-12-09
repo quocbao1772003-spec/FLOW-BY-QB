@@ -736,7 +736,17 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                     break
                 _set_meta(card_id, step=f"AI soát chiều móng ảnh {i}/{total} · {label[2:]}")
                 rp = await _media_path(raw_mid)
-                qa = await qa_photo(str(rp.resolve()), str(ref_path.resolve()), row, ref_turned) if rp else {"ok": None}
+                qa_path = rp
+                if rp is not None:  # QA the photo the Owner will see: ✦ removed first (it is not an issue)
+                    try:
+                        png0, _n = await asyncio.to_thread(fin.clean, rp.read_bytes(), amin)
+                        qa_path = folder / f".qa_{key}.png"
+                        qa_path.write_bytes(png0)
+                    except Exception:  # noqa: BLE001
+                        qa_path = rp
+                qa = await qa_photo(str(qa_path.resolve()), str(ref_path.resolve()), row, ref_turned) if qa_path else {"ok": None}
+                if qa_path is not None and qa_path.name.startswith(".qa_"):
+                    qa_path.unlink(missing_ok=True)
                 if best is None or (len(qa.get("flipped") or []) < len(best[2].get("flipped") or [])):
                     best = (raw_mid, used_model, qa)
                 if not qa.get("flipped"):
