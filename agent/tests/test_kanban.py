@@ -416,7 +416,7 @@ def test_nb3_options_and_model_used():
     assert ps.NB3_PARAMS["strict_model"] and ps.NB3_PARAMS["image_resolution"] == "2k"
 
 
-def test_nb3_jobs_skip_accounts_on_old_extension():
+def test_image_jobs_skip_accounts_on_old_extension():
     from flowboard.worker.processor import _nb3_unfit_accounts
 
     class C:
@@ -436,6 +436,8 @@ def test_nb3_jobs_skip_accounts_on_old_extension():
     pool = Pool([C("new@x", "0.2.11"), C("old@x", "0.2.0")])
     assert _nb3_unfit_accounts(pool, "gen_image", {}) == ["old@x"]
     assert _nb3_unfit_accounts(pool, "edit_image", {"image_model": "NANO_BANANA_3"}) == ["old@x"]
-    assert _nb3_unfit_accounts(pool, "gen_image", {"image_model": "NANO_BANANA_2"}) == []
+    assert _nb3_unfit_accounts(pool, "gen_image", {"image_model": "NANO_BANANA_2"}) == ["old@x"]
+    from flowboard.worker.processor import _is_access_denied
+    assert _is_access_denied("BOQ_RPC_5_NOT_FOUND — )]}' 106 [[\"wrb.fr\",\"ogiZ0b\"")
     assert _nb3_unfit_accounts(pool, "gen_video", {}) == []
     assert _nb3_unfit_accounts(Pool([C("old@x", "0.2.0")]), "gen_image", {}) == []

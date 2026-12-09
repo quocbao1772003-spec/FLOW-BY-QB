@@ -1267,7 +1267,11 @@ def release_account_lock() -> None:
 
 def _is_access_denied(err) -> bool:
     e = str(err or "").upper()
-    return "MODEL_ACCESS_DENIED" in e or "RPC_7_PERMISSION_DENIED" in e
+    # BOQ_RPC_5_NOT_FOUND on the image RPC (ogiZ0b): the account's extension
+    # sent a model tag / project its Flow account doesn't have (09/12: every job
+    # of Phương Anh balanced onto an account still on extension 0.2.0).
+    return ("MODEL_ACCESS_DENIED" in e or "RPC_7_PERMISSION_DENIED" in e
+            or "RPC_5_NOT_FOUND" in e)
 
 
 def _is_offline_error(err) -> bool:
@@ -1288,14 +1292,10 @@ def _ver(v) -> tuple:
 
 
 def _nb3_unfit_accounts(account_pool, req_type: str, params: dict) -> list[str]:
-    """Image jobs on Nano Banana 3 (the default model) need extension >= 0.2.11;
-    accounts on an older extension are skipped while a newer one is connected
-    (a staff job balanced onto an old account failed with NOT_FOUND, 09/12)."""
+    """Image jobs need extension >= 0.2.11 (current model tags: NB3, 2.1, 2, 2 Lite).
+    Accounts on an older extension are skipped while a newer one is connected:
+    09/12 an account on 0.2.0 failed 19/19 jobs (any model) with BOQ_RPC_5_NOT_FOUND."""
     if "image" not in (req_type or ""):
-        return []
-    from flowboard.services.flow_sdk import DEFAULT_IMAGE_MODEL_KEY
-    model = (params.get("image_model") or DEFAULT_IMAGE_MODEL_KEY)
-    if str(model).upper() != "NANO_BANANA_3":
         return []
     conn = account_pool.connected_clients()
     old = [account_pool.key_of(c) for c in conn
@@ -1395,8 +1395,10 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
                 account_pool.record_switch(key, nkey, str(err))
                 client = nxt
                 continue
-            err = (f"MODEL_ACCESS_DENIED: tài khoản Flow {key} không được dùng model này "
-                   f"(gói Google hoặc extension cũ) và không còn tài khoản khác — {err}")[:400]
+            ver = getattr(client, "_extension_version", None) or "?"
+            err = (f"MODEL_ACCESS_DENIED: tài khoản Flow {key} (extension {ver}) không dùng được model "
+                   f"{params.get('image_model') or 'mặc định'} và không còn tài khoản khác. "
+                   f"Cập nhật extension lên bản mới nhất hoặc chọn Nano Banana 2.1 — {err}")[:400]
         if (
             err
             and key
