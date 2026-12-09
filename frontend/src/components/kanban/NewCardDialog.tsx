@@ -57,9 +57,9 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
     kb.collections().then((r) => {
       setColls(r.collections);
       // Default: the collection the current board's cards already use.
-      // Empty by default: AI picks the collection from the photo unless the user chooses one.
-      setColl("");
-    }).catch(() => setColl(""));
+      // Empty by default (initial state): AI picks the collection unless the user chooses one.
+      // Never reset coll here: this refetch can land after the AI already filled it.
+    }).catch(() => {});
   }, [boardName]);
 
   useEffect(() => {
@@ -107,7 +107,12 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
   }, [code]);
   const codeChecked = codeState?.code === code.trim().toUpperCase();
 
+  // Latest values for the async AI fill (the user may type while the AI looks).
+  const live = useRef({ name, coll, code, shape, colls });
+  live.current = { name, coll, code, shape, colls };
+
   function applySuggest(s: KbSuggest) {
+    const { name, coll, code, shape, colls } = live.current;
     const got = new Set<AiField>();
     if (!name.trim() && s.name) { setName(s.name); got.add("name"); }
     if (!coll && s.collection_key) {

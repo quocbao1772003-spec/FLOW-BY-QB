@@ -339,8 +339,9 @@ _SUGGEST_SYSTEM = (
     "Bluebell Mist, Jade Koi, Sakura Mist); letters only; never technical words (Cat-Eye, Cat Eye, Magnetic, "
     "French, Polka, 3D, Chrome, Ombre, Gel, Nails, Set); never a collection or season word alone.\n"
     "Collection: pick the existing collection whose season/motif fits best: {existing}. Only if none fits, invent "
-    "one: key = season code + 2-digit year ({seasons}; year {yy} unless the motif clearly belongs to the next "
-    "season), name = '<Season> 20YY'.\n"
+    "one: key = season code + 2-digit year ({seasons}), name = '<Season> 20YY'. Today is {today}: products are "
+    "made ahead, so use the year of the NEXT time that season comes (e.g. in December a spring set is the next "
+    "year's spring).\n"
     "Shape: judge from the free edge — pointed oval tip = almond, flat tip = square, flat tip with tapered sides = "
     "coffin, very sharp long point = stiletto, rounded wide tip = oval, short rounded = round."
 )
@@ -352,6 +353,20 @@ def _ai_name(name: str) -> str:
     return " ".join(w[:1].upper() + w[1:].lower() for w in name.split(" ")[:2])
 
 
+def _prefix_for_new(key: str, cols: list[dict]) -> str:
+    """A collection not on Kanban yet may already be on Shopify (PA_SPR27_01..08): reuse that prefix."""
+    from flowboard.services import shopify_sku
+
+    if not re.fullmatch(r"[A-Z0-9]{2,10}", key or ""):
+        return "PA"
+    best, n = "PA", 0
+    for pre in dict.fromkeys(["PA", "QB"] + [c["prefix"] for c in cols]):
+        got = len(shopify_sku.skus_with_stem(f"{pre}_{key}_") or {})
+        if got > n:
+            best, n = pre, got
+    return best
+
+
 async def suggest(image_path: str) -> dict:
     """AI look at the white photo -> {name, collection_key, collection_name, prefix, code, shape, why}.
     Fields it could not guess come back empty. The code skips Kanban + Shopify codes (next_code)."""
@@ -359,8 +374,7 @@ async def suggest(image_path: str) -> dict:
 
     cols = collections()
     existing = "; ".join(f"{c['key']} = {c['name'] or c['key']}" for c in cols) or "(none yet)"
-    yy = time.strftime("%y")
-    sysp = _SUGGEST_SYSTEM.format(existing=existing, seasons=_SEASONS, yy=yy)
+    sysp = _SUGGEST_SYSTEM.format(existing=existing, seasons=_SEASONS, today=time.strftime("%Y-%m-%d"))
     d: dict = {}
     for _ in range(2):
         try:
@@ -377,7 +391,7 @@ async def suggest(image_path: str) -> dict:
     key = re.sub(r"[^A-Z0-9]", "", str(d.get("collection_key", "")).upper())[:10]
     known = next((c for c in cols if c["key"] == key), None)
     cname = (known or {}).get("name") or str(d.get("collection_name") or "").strip()[:40]
-    prefix = (known or {}).get("prefix") or (cols[0]["prefix"] if cols else "PA")
+    prefix = (known or {}).get("prefix") or _prefix_for_new(key, cols)
     shape = str(d.get("shape", "")).strip().lower()
     if shape not in SHAPES:
         shape = ""
