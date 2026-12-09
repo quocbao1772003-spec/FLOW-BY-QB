@@ -167,3 +167,6 @@
   .le-rail__b{flex:1;min-width:56px;min-height:52px;padding:6px 2px!important}
   .le-foot{display:none}
 }
+.le-tx__h{display:flex;align-items:center;justify-content:space-between}
+.le-chip--bad{background:var(--error,#f66950)!important}
+.le-acts__wide{grid-column:1/-1}

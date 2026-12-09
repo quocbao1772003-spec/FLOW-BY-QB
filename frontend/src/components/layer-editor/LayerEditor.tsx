@@ -8,7 +8,7 @@ import { fileUrl, leApi, urlToBase64, blobToDataUrl, type LayerAspect, type Laye
 import {
   BRAND_FONTS, PALETTES, addImage, addPriceTag, addShape, addText, applyPalette, autoLockBackgrounds, docColors,
   ensureFont, fontsInDoc, getXf, inlineUses, layerEls, layerInfos, parseSvg, refreshBox, renderPng, replaceColor,
-  rewriteAssets, setXf, standaloneSvg, viewBox, wrapLayers, type LayerInfo,
+  rewriteAssets, setXf, standaloneSvg, viewBox, wrapLayers, ungroup, canUngroup, type LayerInfo,
 } from "./svgdoc";
 import "./layer-editor.css";
 
@@ -293,18 +293,67 @@ function Editor({ job, src, onClose, onReady, onRegenerate }: { job: LayerJob; s
   useEffect(() => { placeProxy(); }, [k, ver, placeProxy]);
 
   // ── pointer selection ──
+  /** First press on an unselected layer: select it and drag it right away (own pointer tracking). */
+  const startDrag = (e: React.PointerEvent, g: SVGGElement) => {
+    const x0 = e.clientX, y0 = e.clientY, xf0 = getXf(g);
+    let moved = false;
+    const mvh = (ev: PointerEvent) => {
+      const dx = (ev.clientX - x0) / kRef.current, dy = (ev.clientY - y0) / kRef.current;
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 3) return;
+      moved = true;
+      setXf(g, { x: xf0.x + dx, y: xf0.y + dy });
+      placeProxy();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", mvh); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      if (moved) commit(true);
+    };
+    window.addEventListener("pointermove", mvh); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  };
+  /** Unlocked layers under the pointer; the one whose hit shape is smallest wins (like Canva). */
+  const hitsAt = (x: number, y: number) => {
+    const out: { g: SVGGElement; area: number }[] = [];
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (!svgRef.current?.contains(el) || el === svgRef.current) continue;
+      const g = el.closest("g[data-le]") as SVGGElement | null;
+      if (!g || g.getAttribute("data-lock") === "1") continue;
+      const r = el.getBoundingClientRect();
+      out.push({ g, area: Math.max(1, r.width * r.height) });
+    }
+    return out;
+  };
+  const layerAt = (x: number, y: number): SVGGElement | null => {
+    const h = hitsAt(x, y);
+    if (!h.length) return null;
+    h.sort((a, b) => a.area - b.area);
+    return h[0].g;
+  };
+  /** Click inside the selection box: keep dragging it when the point is on its own paint,
+   *  otherwise pick the layer that is actually under the pointer. */
+  const onPointerDownCapture = (e: React.PointerEvent) => {
+    if (e.target !== proxyRef.current) return;
+    const h = hitsAt(e.clientX, e.clientY);
+    if (!h.length || h.some((x) => x.g.getAttribute("data-le") === selRef.current)) return;   // Moveable drags the selection
+    h.sort((a, b) => a.area - b.area);
+    const id = h[0].g.getAttribute("data-le");
+    if (!id) return;
+    e.stopPropagation(); e.preventDefault();
+    select(id);
+    startDrag(e, h[0].g);
+  };
   const onPointerDown = (e: React.PointerEvent) => {
     const t = e.target as Element;
     if (t.closest(".le-mv") || t === proxyRef.current) return;
-    const g = t.closest("g[data-le]") as SVGGElement | null;
-    if (!g || g.getAttribute("data-lock") === "1") { select(null); return; }
+    // topmost unlocked layer under the pointer (full-frame locked plates above it don't block the click)
+    const g = layerAt(e.clientX, e.clientY);
+    if (!g) { select(null); return; }
     const id = g.getAttribute("data-le")!;
     select(id);
-    const mv = mvRef.current;
-    if (mv) { mv.updateRect(); try { mv.dragStart(e.nativeEvent); } catch { /* ignore */ } }
+    startDrag(e, g);
   };
   const onDblClick = (e: React.MouseEvent) => {
-    const t = (e.target as Element).closest("text");
+    const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.tagName.toLowerCase() === "text" || el.closest?.("text"));
+    const t = hit ? (hit.closest("text") as Element) : null;
     if (t) { setTab("edit"); setSheet(true); setTimeout(() => (document.querySelector(".le-tx textarea") as HTMLTextAreaElement | null)?.focus(), 50); }
   };
 
@@ -347,6 +396,7 @@ function Editor({ job, src, onClose, onReady, onRegenerate }: { job: LayerJob; s
       commit(true); placeProxy();
     },
     added: (w: SVGGElement) => { select(w.getAttribute("data-le")); commit(true); },
+    ungroup: () => { if (!g) return; const parts = ungroup(g); if (parts.length) { select(null); commit(true); setTab("layers"); } },
   };
 
   useEffect(() => {
@@ -438,7 +488,7 @@ function Editor({ job, src, onClose, onReady, onRegenerate }: { job: LayerJob; s
           </aside>
         )}
         <div className="le-stage" ref={stageRef} onPointerDown={(e) => { if (e.target === e.currentTarget) select(null); }}>
-          <div className="le-board" ref={boardRef} style={{ width: vb.w * k, height: vb.h * k }} onPointerDown={onPointerDown} onDoubleClick={onDblClick}>
+          <div className="le-board" ref={boardRef} style={{ width: vb.w * k, height: vb.h * k }} onPointerDownCapture={onPointerDownCapture} onPointerDown={onPointerDown} onDoubleClick={onDblClick}>
             <div className="le-proxy" ref={proxyRef} />
             {showSrc && src && <img className="le-srcov" src={src} alt="Ảnh gốc" />}
           </div>
@@ -456,7 +506,7 @@ function Editor({ job, src, onClose, onReady, onRegenerate }: { job: LayerJob; s
 interface PanelProps {
   tab: Tab; svg: SVGSVGElement; g: SVGGElement | null; infos: LayerInfo[]; sel: string | null; job: LayerJob; src?: string; ver: number;
   select(id: string | null): void;
-  op: { del(id?: string | null): void; dup(): void; move(id: string, d: 1 | -1 | "top" | "bottom"): void; toggle(id: string, a: "hide" | "lock"): void; added(w: SVGGElement): void };
+  op: { del(id?: string | null): void; dup(): void; ungroup(): void; move(id: string, d: 1 | -1 | "top" | "bottom"): void; toggle(id: string, a: "hide" | "lock"): void; added(w: SVGGElement): void };
   commit(now?: boolean): void; placeProxy(): void; bump(): void; setErr(s: string): void;
 }
 
@@ -484,7 +534,7 @@ function LayersPanel({ infos, sel, select, op }: PanelProps) {
             </button>
             <button type="button" className="le-mini" onClick={() => op.move(l.id, 1)} disabled={i === 0} aria-label="Đưa lên"><AsIcon n="left" /></button>
             <button type="button" className="le-mini" onClick={() => op.move(l.id, -1)} disabled={i === list.length - 1} aria-label="Đưa xuống"><AsIcon n="right" /></button>
-            <button type="button" className={`le-mini${l.hidden ? " is-off" : ""}`} onClick={() => op.toggle(l.id, "hide")} aria-label={l.hidden ? "Hiện" : "Ẩn"} title={l.hidden ? "Hiện" : "Ẩn"}><AsIcon n={l.hidden ? "x" : "zoom"} /></button>
+            <button type="button" className={`le-mini${l.hidden ? " is-off" : ""}`} onClick={() => op.toggle(l.id, "hide")} aria-label={l.hidden ? "Hiện" : "Ẩn"} title={l.hidden ? "Hiện" : "Ẩn"}><svg className="as-i" viewBox="0 0 24 24" aria-hidden="true">{l.hidden ? <path d="M17.9 17.9A10 10 0 0112 20C5 20 1 12 1 12a18 18 0 015-5.9M9.9 4.2A9 9 0 0112 4c7 0 11 8 11 8a18 18 0 01-2.2 3.2M1 1l22 22" /> : <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z" /><circle cx="12" cy="12" r="3" /></>}</svg></button>
             <button type="button" className={`le-mini${l.locked ? " is-on" : ""}`} onClick={() => op.toggle(l.id, "lock")} aria-label={l.locked ? "Mở khoá" : "Khoá"} title={l.locked ? "Đang khoá (không chọn bằng chuột)" : "Khoá"}><AsIcon n="lock" /></button>
             <button type="button" className="le-mini le-mini--bad" onClick={() => op.del(l.id)} aria-label="Xoá lớp"><AsIcon n="x" /></button>
           </li>
@@ -660,7 +710,8 @@ function UploadPanel({ svg, g, op, commit, placeProxy, bump, setErr }: PanelProp
 function EditPanel({ svg, g, op, commit, placeProxy, bump, ver }: PanelProps & { g: SVGGElement }) {
   const texts = useMemo(() => Array.from(g.querySelectorAll("text")) as SVGTextElement[], [g, ver]);
   const fonts = useMemo(() => Array.from(new Set([...fontsInDoc(svg), ...BRAND_FONTS])), [svg, ver]);
-  const hasImg = !!g.querySelector("image");
+  const imgs = Array.from(g.querySelectorAll("image"));
+  const hasImg = imgs.length > 0;
   const opacity = Number(g.getAttribute("opacity") ?? 1);
   const changed = () => { refreshBox(g); placeProxy(); bump(); commit(); };
 
@@ -698,23 +749,37 @@ function EditPanel({ svg, g, op, commit, placeProxy, bump, ver }: PanelProps & {
         <button type="button" className="le-btn" onClick={() => op.move(g.getAttribute("data-le")!, "top")}>Lên trên cùng</button>
         <button type="button" className="le-btn" onClick={() => op.move(g.getAttribute("data-le")!, "bottom")}>Xuống dưới cùng</button>
         <button type="button" className="le-btn le-btn--bad" onClick={() => op.del()}><AsIcon n="x" />Xoá</button>
+        {canUngroup(g) && <button type="button" className="le-btn le-acts__wide" onClick={op.ungroup}><AsIcon n="grid" />Tách nhóm thành từng lớp</button>}
       </div>
       <label className="le-field">
         <span className="le-lbl">Độ trong suốt {Math.round(opacity * 100)}%</span>
         <input type="range" min={0} max={1} step={0.01} value={opacity} onChange={(e) => { g.setAttribute("opacity", e.target.value); bump(); commit(); }} />
       </label>
       {hasImg && <p className="le-hint">Lớp ảnh: mở tab <b>Tải lên</b> để thay bằng ảnh tay Handora thật (bấm “Thay”).</p>}
+      {imgs.length > 1 || (imgs.length === 1 && texts.length > 0) ? (
+        <div className="le-field"><span className="le-lbl">Ảnh trong lớp</span>
+          <div className="le-imgs">
+            {imgs.map((im, i) => (
+              <div key={i} className="le-imgc">
+                <span className="le-imgc__b"><img src={im.getAttribute("href") || ""} alt="" /></span>
+                <button type="button" className="le-chip le-chip--bad" onClick={() => { im.remove(); changed(); }}>Xoá</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {texts.map((t, i) => {
         const anchor = t.getAttribute("text-anchor") || "start";
         const bold = Number(t.getAttribute("font-weight") || 400) >= 600 || t.getAttribute("font-weight") === "bold";
         const italic = t.getAttribute("font-style") === "italic";
         return (
           <div key={i} className="le-tx">
-            <span className="le-lbl">Chữ {texts.length > 1 ? i + 1 : ""}</span>
+            <div className="le-tx__h"><span className="le-lbl">Chữ {texts.length > 1 ? i + 1 : ""}</span>
+              <button type="button" className="le-mini le-mini--bad" aria-label="Xoá dòng chữ này" title="Xoá dòng chữ này" onClick={() => { t.remove(); changed(); }}><AsIcon n="x" /></button></div>
             <textarea className="le-in le-ta" rows={Math.min(4, content(t).split("\n").length)} value={content(t)}
               onChange={(e) => { setContent(t, e.target.value); changed(); }} aria-label="Nội dung chữ" />
             <div className="le-row2">
-              <select className="le-in" value={fam(t)} onChange={(e) => { ensureFont(svg, e.target.value); t.setAttribute("font-family", `'${e.target.value}', serif`); setTimeout(changed, 300); changed(); }} aria-label="Font chữ">
+              <select className="le-in" value={fam(t)} onChange={(e) => { ensureFont(svg, e.target.value); t.setAttribute("font-family", `'${e.target.value}', serif`); t.style.fontFamily = `'${e.target.value}', serif`; setTimeout(changed, 300); changed(); }} aria-label="Font chữ">
                 {!fonts.includes(fam(t)) && <option value={fam(t)}>{fam(t)}</option>}
                 {fonts.map((f) => <option key={f} value={f}>{f}</option>)}
               </select>

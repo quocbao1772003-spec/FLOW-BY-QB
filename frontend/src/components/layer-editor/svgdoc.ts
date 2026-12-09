@@ -92,7 +92,7 @@ export function inlineUses(svg: SVGSVGElement) {
 function humanName(el: Element, i: number): string {
   const raw = el.getAttribute("data-name") || el.getAttribute("id") || el.querySelector("[data-src-id]")?.getAttribute("data-src-id") || "";
   if (raw) return raw.replace(/^(layer|subject|title|card)[-_]/, "").replace(/[-_]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-  const t = el.querySelector("text")?.textContent?.trim();
+  const t = (el.tagName.toLowerCase() === "text" ? el : el.querySelector("text"))?.textContent?.trim();
   if (t) return `“${t.slice(0, 24)}”`;
   return `Lớp ${i + 1}`;
 }
@@ -117,6 +117,43 @@ export function wrapLayers(svg: SVGSVGElement) {
   });
 }
 
+/** Split a group layer into one layer per child (keeps every child where it is). */
+export function ungroup(w: SVGGElement): SVGGElement[] {
+  let inner: Element = w;
+  // descend through single-child wrappers
+  while (inner.children.length === 1 && inner.firstElementChild!.tagName.toLowerCase() === "g") inner = inner.firstElementChild!;
+  const kids = Array.from(inner.children).filter((c) => DRAW_TAGS.has(c.tagName.toLowerCase()));
+  if (kids.length < 2) return [];
+  // collect inherited attributes / transforms on the path w → inner
+  const chain: Element[] = [];
+  for (let e: Element | null = inner; e && e !== w; e = e.parentElement) chain.unshift(e);
+  const out: SVGGElement[] = [];
+  kids.forEach((c, i) => {
+    const nw = document.createElementNS(NS, "g") as SVGGElement;
+    nw.setAttribute("data-le", uid());
+    nw.setAttribute("data-name", humanName(c, i));
+    let host: Element = nw;
+    const wt = w.getAttribute("transform");
+    if (wt) { const t = document.createElementNS(NS, "g"); t.setAttribute("transform", wt); host.appendChild(t); host = t; }
+    for (const a of chain) {
+      const cp = document.createElementNS(NS, "g");
+      for (const at of Array.from(a.attributes)) if (at.name !== "id" && !at.name.startsWith("data-")) cp.setAttribute(at.name, at.value);
+      host.appendChild(cp); host = cp;
+    }
+    host.appendChild(c);
+    w.before(nw);
+    out.push(nw);
+  });
+  w.remove();
+  return out;
+}
+
+export function canUngroup(w: SVGGElement): boolean {
+  let inner: Element = w;
+  while (inner.children.length === 1 && inner.firstElementChild!.tagName.toLowerCase() === "g") inner = inner.firstElementChild!;
+  return Array.from(inner.children).filter((c) => DRAW_TAGS.has(c.tagName.toLowerCase())).length > 1;
+}
+
 export function layerEls(svg: SVGSVGElement): SVGGElement[] {
   return Array.from(svg.querySelectorAll(":scope > g[data-le]")) as SVGGElement[];
 }
@@ -137,7 +174,7 @@ export function autoLockBackgrounds(svg: SVGSVGElement) {
   for (const g of layerEls(svg)) {
     try {
       const b = g.getBBox();
-      if (b.width >= w * 0.92 && b.height >= h * 0.92 && kindOf(g.firstElementChild || g) !== "text") g.setAttribute("data-lock", "1");
+      if (b.width >= w * 0.92 && b.height >= h * 0.92 && !g.querySelector("text")) g.setAttribute("data-lock", "1");
     } catch { /* not rendered */ }
   }
 }
@@ -379,7 +416,8 @@ export function addPriceTag(svg: SVGSVGElement, style: "badge" | "pill" | "strik
 
 // ── export ───────────────────────────────────────────────────────────────────
 async function toDataUrl(url: string): Promise<string> {
-  const r = await fetch(url, { credentials: "include" });
+  const same = new URL(url, location.href).origin === location.origin;
+  const r = await fetch(url, same ? { credentials: "include" } : { mode: "cors", credentials: "omit" });
   if (!r.ok) throw new Error(`tải ${url.slice(0, 60)} lỗi ${r.status}`);
   const b = await r.blob();
   return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(fr.error); fr.readAsDataURL(b); });
@@ -398,6 +436,9 @@ async function embedFonts(svg: SVGSVGElement) {
       const r = await fetch(u);
       if (!r.ok) continue;
       let t = await r.text();
+      // keep only latin / latin-ext / vietnamese subsets (each block is preceded by a /* subset */ comment)
+      const blocks = t.split(/(?=\/\*\s*[\w-]+\s*\*\/)/);
+      if (blocks.length > 1) t = blocks.filter((bk) => /^\/\*\s*(latin|latin-ext|vietnamese)\s*\*\//.test(bk.trim())).join("\n");
       const files = Array.from(new Set(t.match(/https:\/\/fonts\.gstatic\.com\/[^)'"]+/g) || []));
       // only latin + latin-ext subsets keep the size sane
       for (const f of files) {
@@ -428,6 +469,8 @@ export async function standaloneSvg(live: SVGSVGElement): Promise<string> {
   await embedFonts(svg);
   svg.removeAttribute("style"); svg.removeAttribute("class");
   svg.setAttribute("xmlns", NS);
+  const { w, h } = viewBox(live);
+  svg.setAttribute("width", String(w)); svg.setAttribute("height", String(h));
   return new XMLSerializer().serializeToString(svg);
 }
 
@@ -449,15 +492,33 @@ export async function renderPng(svgText: string, vb: { w: number; h: number }, o
     const k = Math.min(outW / vb.w, outH / vb.h);
     const dw = vb.w * k, dh = vb.h * k, dx = (outW - dw) / 2, dy = (outH - dh) / 2;
     if (Math.abs(dw - outW) > 1 || Math.abs(dh - outH) > 1) {
-      // background extension: stretch only a thin edge strip, then blur it
-      ctx.filter = "blur(18px)";
-      const strip = 0.04;
-      if (dw < outW) {
-        ctx.drawImage(img, 0, 0, vb.w * strip, vb.h, 0, dy, dx + 2, dh);
-        ctx.drawImage(img, vb.w * (1 - strip), 0, vb.w * strip, vb.h, dx + dw - 2, dy, outW - dx - dw + 2, dh);
+      // background extension (never stretch the design): average edge colour, then the
+      // outermost 4% strip stretched + blurred, drawn with overscan so the blur has no clear edge.
+      const side = dw < outW;
+      const probe = document.createElement("canvas");
+      probe.width = side ? 4 : 64; probe.height = side ? 64 : 4;
+      const pc = probe.getContext("2d")!;
+      const avg = (sx: number, sy: number, sw: number, sh: number) => {
+        pc.clearRect(0, 0, probe.width, probe.height);
+        pc.drawImage(img, sx, sy, sw, sh, 0, 0, probe.width, probe.height);
+        const d = pc.getImageData(0, 0, probe.width, probe.height).data;
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+        return `rgb(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)})`;
+      };
+      const strip = 0.04, ov = 80;
+      if (side) {
+        ctx.fillStyle = avg(0, 0, vb.w * strip, vb.h); ctx.fillRect(0, 0, dx + 2, outH);
+        ctx.fillStyle = avg(vb.w * (1 - strip), 0, vb.w * strip, vb.h); ctx.fillRect(dx + dw - 2, 0, outW - dx - dw + 2, outH);
+        ctx.filter = "blur(14px)";
+        ctx.drawImage(img, 0, 0, vb.w * strip, vb.h, -ov, dy, dx + ov + 4, dh);
+        ctx.drawImage(img, vb.w * (1 - strip), 0, vb.w * strip, vb.h, dx + dw - 4, dy, outW - dx - dw + ov + 4, dh);
       } else {
-        ctx.drawImage(img, 0, 0, vb.w, vb.h * strip, dx, 0, dw, dy + 2);
-        ctx.drawImage(img, 0, vb.h * (1 - strip), vb.w, vb.h * strip, dx, dy + dh - 2, dw, outH - dy - dh + 2);
+        ctx.fillStyle = avg(0, 0, vb.w, vb.h * strip); ctx.fillRect(0, 0, outW, dy + 2);
+        ctx.fillStyle = avg(0, vb.h * (1 - strip), vb.w, vb.h * strip); ctx.fillRect(0, dy + dh - 2, outW, outH - dy - dh + 2);
+        ctx.filter = "blur(14px)";
+        ctx.drawImage(img, 0, 0, vb.w, vb.h * strip, dx, -ov, dw, dy + ov + 4);
+        ctx.drawImage(img, 0, vb.h * (1 - strip), vb.w, vb.h * strip, dx, dy + dh - 4, dw, outH - dy - dh + ov + 4);
       }
       ctx.filter = "none";
     }
