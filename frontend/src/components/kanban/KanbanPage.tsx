@@ -182,6 +182,8 @@ export function KanbanPage() {
   }, [boardId, loadBoard]);
 
   const lists = useMemo(() => [...(board?.lists ?? [])].sort((a, b) => a.pos - b.pos || a.id - b.id), [board]);
+  // Owner 09/12: every account sees every board; only the board's owner or an admin edits it.
+  const ro = board?.can_edit === false;
   const cardsByList = useMemo(() => {
     const m = new Map<number, KbCard[]>();
     const needle = q.trim().toLowerCase();
@@ -285,13 +287,14 @@ export function KanbanPage() {
               {(boards ?? []).map((b) => (
                 <button key={b.id} type="button" className={`kb-menu__it${b.id === boardId ? " kb-menu__it--on" : ""}`}
                   onClick={() => { setBoardId(b.id); setMenu(false); }}>
-                  <span>{b.name}</span><span className="kb-col__count">{b.card_count}</span>
+                  <span>{b.name}{b.can_edit === false && b.owner_name ? <span className="kb-menu__owner"> · {b.owner_name}</span> : null}</span>
+                  <span className="kb-col__count">{b.card_count}</span>
                 </button>
               ))}
               <div className="kb-menu__sep" />
               <button type="button" className="kb-menu__it" onClick={() => void newBoard()}><IconPlus size={12} /> Bảng mới</button>
-              {board && <button type="button" className="kb-menu__it" onClick={() => void renameBoard()}>Đổi tên bảng</button>}
-              {board && <button type="button" className="kb-menu__it kb-menu__it--bad" onClick={() => void deleteBoard()}>Xoá bảng</button>}
+              {board && !ro && <button type="button" className="kb-menu__it" onClick={() => void renameBoard()}>Đổi tên bảng</button>}
+              {board && !ro && <button type="button" className="kb-menu__it kb-menu__it--bad" onClick={() => void deleteBoard()}>Xoá bảng</button>}
             </div>
           )}
         </div>
@@ -306,6 +309,9 @@ export function KanbanPage() {
       </div>
 
       {err && <div className="page__empty" style={{ color: "#f66950" }}>{err}</div>}
+      {board && ro && (
+        <div className="kb-ro">Chỉ xem — bảng của {board.owner_name ?? "người khác"}. Chỉ người tạo bảng hoặc admin được sửa, kéo thẻ, bình luận.</div>
+      )}
 
       {boards && boards.length === 0 && (
         <div className="page__empty">
@@ -355,6 +361,7 @@ export function KanbanPage() {
                         dragging={drag?.card === c.id}
                         onOpen={() => setOpenCard(c.id)}
                         onDragStart={(e) => {
+                          if (ro) { e.preventDefault(); return; }
                           e.dataTransfer.effectAllowed = "move";
                           e.dataTransfer.setData("text/plain", String(c.id));
                           setDrag({ card: c.id, list: null, index: i });
@@ -368,7 +375,7 @@ export function KanbanPage() {
                   <AddCard onAdd={(t) => void addCard(l.id, t)} onClose={() => setAddingIn(null)} />
                 ) : (
                   <button type="button" className="kb-col__add" onClick={() => setNewCard(true)}
-                    onContextMenu={(e) => { e.preventDefault(); setAddingIn(l.id); }}
+                    onContextMenu={(e) => { e.preventDefault(); if (!ro) setAddingIn(l.id); }}
                     title="Tạo thẻ + bộ ảnh SP (chuột phải: thẻ trống chỉ có tên)">
                     <IconPlus size={12} /> Thêm thẻ
                   </button>
@@ -376,11 +383,13 @@ export function KanbanPage() {
               </div>
             );
           })}
-          <div className="kb-col kb-col--new">
-            <button type="button" className="kb-col__add" style={{ margin: "10px 8px" }} onClick={() => void addList()}>
-              <IconPlus size={12} /> Thêm cột
-            </button>
-          </div>
+          {!ro && (
+            <div className="kb-col kb-col--new">
+              <button type="button" className="kb-col__add" style={{ margin: "10px 8px" }} onClick={() => void addList()}>
+                <IconPlus size={12} /> Thêm cột
+              </button>
+            </div>
+          )}
         </div>
       )}
 

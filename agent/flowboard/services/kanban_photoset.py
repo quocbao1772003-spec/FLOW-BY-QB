@@ -709,7 +709,7 @@ def board_for_collection(board_id: int, key: str, name: str) -> int:
     key, name = (key or "").strip().upper(), (name or "").strip()
     if not key:
         return board_id
-    boards = kb.visible_boards(True)
+    boards = kb.editable_boards()  # only boards this account may add cards to
     def named(b) -> bool:
         n = (b.name or "").lower()
         return key.lower() in re.split(r"[^a-z0-9]+", n) or (len(name) >= 4 and name.lower() in n)

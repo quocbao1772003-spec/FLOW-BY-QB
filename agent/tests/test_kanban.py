@@ -136,7 +136,7 @@ def test_comments_and_delete(client):
     assert client.delete(f"/api/kanban/boards/{b['id']}").json()["ok"]
 
 
-def test_permissions_per_user(client):
+def test_everyone_sees_all_boards_edit_stays_with_owner(client):
     a = svc.create_user("admin", "pw-admin-1", "admin")
     u1 = svc.create_user("u1", "pw-user-1", "staff")
     u2 = svc.create_user("u2", "pw-user-2", "staff")
@@ -145,16 +145,35 @@ def test_permissions_per_user(client):
         client.cookies.clear()
         assert client.post("/api/session/login", json={"username": name, "password": pw}).status_code == 200
 
+    login("admin", "pw-admin-1")
+    ab = _board(client)
+    client.post("/api/kanban/cards", json={"board_id": ab["id"], "code": "A1", "checklist": ["x"]})
+    client.post("/api/kanban/cards/A1/comments", json={"text": "admin note"})
     login("u1", "pw-user-1")
     b = _board(client)
     client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "S1"})
     login("u2", "pw-user-2")
-    assert client.get(f"/api/kanban/boards/{b['id']}").status_code == 403
-    assert client.get("/api/kanban/cards/S1").status_code == 404
-    assert client.get("/api/kanban/boards").json() == []
+    # Owner 09/12: every account SEES every board, card, comment, checklist …
+    seen = {x["id"]: x for x in client.get("/api/kanban/boards").json()}
+    assert set(seen) == {ab["id"], b["id"]} and seen[ab["id"]]["owner_name"] == "admin"
+    assert seen[b["id"]]["can_edit"] is False
+    full = client.get(f"/api/kanban/boards/{ab['id']}").json()
+    assert full["can_edit"] is False and full["owner_name"] == "admin" and full["cards"][0]["code"] == "A1"
+    c = client.get("/api/kanban/cards/A1").json()
+    assert c["checklist"][0]["text"] == "x" and c["comments"][0]["text"] == "admin note"
+    assert client.get("/api/kanban/cards/S1").status_code == 200
+    # … but editing stays with the board owner / admin
+    assert client.patch("/api/kanban/cards/A1", json={"title": "hack"}).status_code == 403
+    assert client.post("/api/kanban/cards/S1/comments", json={"text": "hi"}).status_code == 403
+    assert client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "S2"}).status_code == 403
+    assert client.delete(f"/api/kanban/boards/{b['id']}").status_code == 403
+    login("u1", "pw-user-1")
+    assert client.get(f"/api/kanban/boards/{b['id']}").json()["can_edit"] is True
+    assert client.patch("/api/kanban/cards/S1", json={"title": "ok"}).status_code == 200
     login("admin", "pw-admin-1")
     assert client.get(f"/api/kanban/boards/{b['id']}").status_code == 200
-    assert len(client.get("/api/kanban/boards?all=true").json()) == 1
+    assert client.patch("/api/kanban/cards/S1", json={"title": "admin ok"}).status_code == 200
+    assert len(client.get("/api/kanban/boards?all=true").json()) == 2
     del a, u1, u2
 
 

@@ -85,8 +85,8 @@ export interface KbThumb {
 }
 export interface KbCollection { key: string; name: string; prefix: string; max: number; count: number; next_code: string }
 export interface KbList { id: number; name: string; pos: number; auto_status: string | null }
-export interface KbBoard { id: number; name: string; owner_user_id: number | null; flow_board_id: number | null; lists: KbList[]; cards: KbCard[] }
-export interface KbBoardSummary { id: number; name: string; owner_user_id: number | null; card_count: number }
+export interface KbBoard { id: number; name: string; owner_user_id: number | null; flow_board_id: number | null; owner_name?: string; can_edit?: boolean; lists: KbList[]; cards: KbCard[] }
+export interface KbBoardSummary { id: number; name: string; owner_user_id: number | null; owner_name?: string; can_edit?: boolean; card_count: number }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/kanban${path}`, {

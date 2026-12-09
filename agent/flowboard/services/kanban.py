@@ -83,52 +83,70 @@ def can_open(board: Optional[KanbanBoard]) -> bool:
     return u.role == "admin" or board.owner_user_id == u.id
 
 
-def require_board(board_id: int) -> KanbanBoard:
+def can_view(board: Optional[KanbanBoard]) -> bool:
+    """Owner 09/12: every signed-in account sees every board (read only).
+    Editing still needs ``can_open`` (board owner or admin)."""
+    if board is None:
+        return False
+    if not users.auth_enabled():
+        return True
+    return me() is not None
+
+
+def require_board(board_id: int, view: bool = False) -> KanbanBoard:
     with get_session() as s:
         b = s.get(KanbanBoard, board_id)
     if b is None:
         raise HTTPException(404, "kanban board not found")
-    if not can_open(b):
-        raise HTTPException(403, "Bảng này của người khác")
+    if not (can_view(b) if view else can_open(b)):
+        raise HTTPException(403, "Bảng này của người khác — chỉ người tạo bảng hoặc admin được sửa")
     return b
 
 
-def require_card(card_id: int) -> KanbanCard:
+def require_card(card_id: int, view: bool = False) -> KanbanCard:
     with get_session() as s:
         c = s.get(KanbanCard, card_id)
     if c is None:
         raise HTTPException(404, "card not found")
-    require_board(c.board_id)
+    require_board(c.board_id, view=view)
     return c
 
 
-def find_card(ref: str, board_id: Optional[int] = None) -> KanbanCard:
-    """Card by numeric id or by code (e.g. QB_LNY27_14) among visible boards."""
+def find_card(ref: str, board_id: Optional[int] = None, view: bool = False) -> KanbanCard:
+    """Card by numeric id or by code (e.g. QB_LNY27_14). ``view`` = read access only."""
     if ref.isdigit():
-        return require_card(int(ref))
+        return require_card(int(ref), view=view)
     with get_session() as s:
         q = select(KanbanCard).where(KanbanCard.code == ref)
         if board_id is not None:
             q = q.where(KanbanCard.board_id == board_id)
         rows = s.exec(q.order_by(KanbanCard.id.desc())).all()
         boards = {b.id: b for b in s.exec(select(KanbanBoard)).all()}
+    ok = can_view if view else can_open
     for c in rows:
-        if can_open(boards.get(c.board_id)):
+        if ok(boards.get(c.board_id)):
             return c
+    if not view and any(can_view(boards.get(c.board_id)) for c in rows):
+        raise HTTPException(403, "Bảng này của người khác — chỉ người tạo bảng hoặc admin được sửa")
     raise HTTPException(404, f"card {ref} not found")
 
 
-def visible_boards(include_all: bool = False) -> list[KanbanBoard]:
+def visible_boards(include_all: bool = True) -> list[KanbanBoard]:
+    """Owner 09/12: every signed-in account sees every board (``include_all`` kept for old callers)."""
     with get_session() as s:
         rows = s.exec(select(KanbanBoard).order_by(KanbanBoard.id)).all()
-    u = me()
-    if u is None:
-        return list(rows) if not users.auth_enabled() else []
-    out = []
-    for b in rows:
-        if b.owner_user_id == u.id or (u.role == "admin" and (include_all or b.owner_user_id is None)):
-            out.append(b)
-    return out
+    return [b for b in rows if can_view(b)]
+
+
+def owner_name(owner_user_id: Optional[int]) -> str:
+    if owner_user_id is None:
+        return "Owner"
+    u = users.get_user(owner_user_id)
+    return (u.display_name or u.username) if u else "?"
+
+
+def editable_boards() -> list[KanbanBoard]:
+    return [b for b in visible_boards() if can_open(b)]
 
 
 # ── live progress from Flowboard nodes/requests ───────────────────────────
@@ -383,6 +401,7 @@ def board_out(board_id: int) -> dict:
         cards = s.exec(select(KanbanCard).where(KanbanCard.board_id == board_id).order_by(KanbanCard.pos, KanbanCard.id)).all()
         return {
             "id": b.id, "name": b.name, "owner_user_id": b.owner_user_id, "flow_board_id": b.flow_board_id,
+            "owner_name": owner_name(b.owner_user_id), "can_edit": can_open(b),
             "lists": [{"id": l.id, "name": l.name, "pos": l.pos, "auto_status": l.auto_status} for l in lists],
             "cards": [card_out(s, c) for c in cards],
         }

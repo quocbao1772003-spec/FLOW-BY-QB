@@ -255,3 +255,9 @@ button.kb-label{border:none}
   .kb-new .kb-input{height:44px;font-size:16px}
 }
 .kb-ai-tag{display:inline-flex;align-items:center;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;letter-spacing:.02em;color:var(--accent-0);background:color-mix(in srgb,var(--accent-0) 16%,transparent);border:1px solid color-mix(in srgb,var(--accent-0) 40%,transparent);vertical-align:1px;white-space:nowrap}
+
+/* Owner 09/12: read-only view of another account's board */
+.kb-ro { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; font-size: 13px;
+  color: var(--text-1, inherit); background: color-mix(in srgb, var(--accent-0) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-0) 35%, transparent); }
+.kb-menu__owner { opacity: .6; font-size: 12px; }

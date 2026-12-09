@@ -67,6 +67,7 @@ def list_boards(all: bool = False):
         for b in kb.visible_boards(all):
             n = len(s.exec(select(KanbanCard.id).where(KanbanCard.board_id == b.id)).all())
             out.append({"id": b.id, "name": b.name, "owner_user_id": b.owner_user_id,
+                        "owner_name": kb.owner_name(b.owner_user_id), "can_edit": kb.can_open(b),
                         "card_count": n, "created_at": kb.iso(b.created_at)})
     return out
 
@@ -91,7 +92,7 @@ def create_board(body: BoardCreate):
 
 @router.get("/boards/{board_id}")
 def get_board(board_id: int):
-    kb.require_board(board_id)
+    kb.require_board(board_id, view=True)
     return kb.board_out(board_id)
 
 
@@ -338,7 +339,7 @@ def upsert_card(body: CardUpsert):
 
 @router.get("/cards/{ref}")
 def get_card(ref: str, board_id: Optional[int] = None):
-    c = kb.find_card(ref, board_id)
+    c = kb.find_card(ref, board_id, view=True)
     kb.sync_board(c.board_id)
     with get_session() as s:
         return kb.card_out(s, s.get(KanbanCard, c.id), full=True)
@@ -453,7 +454,8 @@ class PhotosetCreate(BaseModel):
 
 @router.post("/cards/photoset")
 async def create_photoset(body: PhotosetCreate):
-    kb.require_board(body.board_id)
+    # viewing someone else's board is fine: the card goes to a board this account may edit
+    kb.require_board(body.board_id, view=True)
     from flowboard.services import media as media_service
 
     if media_service.cached_path(body.white_media_id) is None:
@@ -514,6 +516,7 @@ async def create_photoset(body: PhotosetCreate):
     if chk["shopify"] is None and shopify_sku.configured():
         raise HTTPException(503, "Chưa kiểm được SKU trên Shopify, thử lại sau ít phút")
     target = ps.board_for_collection(body.board_id, body.collection_key, body.collection_name)
+    kb.require_board(target)  # never write onto a board this account can only view
     cid = ps.create_card(board_id=target, list_id=None, code=code, name=name,
                          collection_key=body.collection_key.strip().upper(),
                          collection_name=body.collection_name.strip(), shape=shape,
@@ -590,7 +593,7 @@ def thumb_retry(ref: str):
 
 @router.get("/cards/{ref}/photoset.zip")
 def photoset_zip(ref: str):
-    c0 = kb.find_card(ref)
+    c0 = kb.find_card(ref, view=True)
     try:
         data, fname = ps.zip_bytes(c0.id)
     except FileNotFoundError as exc:
