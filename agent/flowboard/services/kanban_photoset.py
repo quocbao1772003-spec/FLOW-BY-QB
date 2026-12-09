@@ -271,20 +271,53 @@ def collections() -> list[dict]:
     out = []
     for d in seen.values():
         d.pop("_last", None)
-        d["next_code"] = f"{d['prefix']}_{d['key']}_{d['max'] + 1:02d}"
+        d["next_code"] = next_code(d["prefix"], d["key"])
         out.append(d)
     return sorted(out, key=lambda d: -d["count"])
 
 
+def _card_codes() -> dict[str, int]:
+    with get_session() as s:
+        return {(c.code or "").strip().upper(): c.id for c in s.exec(select(KanbanCard)).all() if c.code}
+
+
 def next_code(prefix: str, coll: str) -> str:
+    """Next free number for PREFIX_COLL_NN across Kanban cards AND live Shopify SKUs."""
+    from flowboard.services import shopify_sku
+
     prefix, coll = prefix.strip().upper(), coll.strip().upper()
     mx = 0
-    with get_session() as s:
-        for code in s.exec(select(KanbanCard.code)).all():
-            p = code_parts(code or "")
-            if p and p[1] == coll and p[0] == prefix:
-                mx = max(mx, p[2])
+    for code in _card_codes():
+        p = code_parts(code)
+        if p and p[1] == coll and p[0] == prefix:
+            mx = max(mx, p[2])
+    for sku in (shopify_sku.skus_with_stem(f"{prefix}_{coll}_") or {}):
+        p = code_parts(shopify_sku.base_code(sku))
+        if p and p[1] == coll and p[0] == prefix:
+            mx = max(mx, p[2])
     return f"{prefix}_{coll}_{mx + 1:02d}"
+
+
+def code_check(code: str) -> dict:
+    """{used, where[], shopify: true|false|None} — None means Shopify could not be checked."""
+    from flowboard.services import shopify_sku
+
+    code = (code or "").strip().upper()
+    where: list[str] = []
+    cid = _card_codes().get(code)
+    if cid:
+        where.append(f"thẻ Kanban #{cid}")
+    p = code_parts(code)
+    shop = None
+    if p:
+        skus = shopify_sku.skus_with_stem(f"{p[0]}_{p[1]}_")
+        if skus is not None:
+            hits = [(k, v) for k, v in skus.items() if shopify_sku.base_code(k) == code]
+            shop = bool(hits)
+            if hits:
+                v = hits[0][1]
+                where.append(f"SKU Shopify: {v['title']} ({v['status']})")
+    return {"code": code, "used": bool(where), "where": where, "shopify": shop}
 
 
 # ── job ───────────────────────────────────────────────────────────────────

@@ -416,6 +416,12 @@ def suggest_code(prefix: str, collection: str):
     return {"code": ps.next_code(prefix, collection)}
 
 
+@router.get("/code-check")
+def check_code(code: str):
+    """Is this product code already a Kanban card or a live Shopify SKU?"""
+    return ps.code_check(code)
+
+
 class PhotosetCreate(BaseModel):
     board_id: int
     name: str = Field(min_length=1, max_length=60)
@@ -444,9 +450,13 @@ async def create_photoset(body: PhotosetCreate):
 
     if media_service.cached_path(body.white_media_id) is None:
         raise HTTPException(422, "Chưa có ảnh nền trắng (tải ảnh lên lại)")
-    with get_session() as s:
-        if s.exec(select(KanbanCard.id).where(KanbanCard.code == code)).first():
-            raise HTTPException(409, f"Mã {code} đã có thẻ, chọn mã khác")
+    chk = ps.code_check(code)
+    if chk["used"]:
+        raise HTTPException(409, f"Mã {code} đã dùng ({'; '.join(chk['where'])}) — chọn mã khác")
+    from flowboard.services import shopify_sku
+
+    if chk["shopify"] is None and shopify_sku.configured():
+        raise HTTPException(503, "Chưa kiểm được SKU trên Shopify, thử lại sau ít phút")
     cid = ps.create_card(board_id=body.board_id, list_id=None, code=code, name=name,
                          collection_key=body.collection_key.strip().upper(),
                          collection_name=body.collection_name.strip(), shape=shape,

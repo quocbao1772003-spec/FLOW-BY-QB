@@ -122,6 +122,8 @@ export const kb = {
   collections: () => call<{ collections: KbCollection[]; shapes: string[] }>("GET", "/collections"),
   nextCode: (prefix: string, collection: string) =>
     call<{ code: string }>("GET", `/next-code?prefix=${encodeURIComponent(prefix)}&collection=${encodeURIComponent(collection)}`),
+  codeCheck: (code: string) =>
+    call<{ code: string; used: boolean; where: string[]; shopify: boolean | null }>("GET", `/code-check?code=${encodeURIComponent(code)}`),
   createPhotoset: (body: { board_id: number; name: string; code: string; collection_key: string; collection_name: string; shape: string; white_media_id: string }) =>
     call<KbCard>("POST", "/cards/photoset", body),
   retryPhotoset: (id: number) => call<{ ok: boolean; retry: number }>("POST", `/cards/${id}/photoset/retry`),

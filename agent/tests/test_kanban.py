@@ -260,3 +260,20 @@ def test_regen_plan_reuses_prompt_after_failure_and_detects_pose():
                         label="5 Tay da đen", media_id="M")
     plan = asyncio.run(kb._plan_regen(p, None, "W"))
     assert plan == {"source": "S", "prompt": "P", "analysis": None, "mode": "edit"}
+
+
+def test_code_check_and_next_code_use_shopify_skus(client, monkeypatch):
+    from flowboard.services import shopify_sku
+    from flowboard.services import kanban_photoset as ps
+
+    skus = {"PA_SPR27_01": {"title": "Bluebell Mist", "status": "ACTIVE"},
+            "PA_SPR27_08-M": {"title": "X", "status": "DRAFT"}}
+    monkeypatch.setattr(shopify_sku, "skus_with_stem", lambda stem: skus if stem == "PA_SPR27_" else {})
+    monkeypatch.setattr(shopify_sku, "configured", lambda: True)
+    assert ps.next_code("PA", "SPR27") == "PA_SPR27_09"
+    r = client.get("/api/kanban/code-check", params={"code": "pa_spr27_01"}).json()
+    assert r["used"] and "Bluebell Mist" in r["where"][0] and r["shopify"] is True
+    r = client.get("/api/kanban/code-check", params={"code": "PA_SPR27_09"}).json()
+    assert not r["used"] and r["shopify"] is False
+    monkeypatch.setattr(shopify_sku, "skus_with_stem", lambda stem: None)
+    assert client.get("/api/kanban/code-check", params={"code": "PA_SPR27_09"}).json()["shopify"] is None

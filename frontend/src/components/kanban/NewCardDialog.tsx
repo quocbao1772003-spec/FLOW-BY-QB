@@ -77,6 +77,25 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
     setCode("");
   }, [cur, coll, collKey, prefix, codeTouched]);
 
+  // Live check: the code must not be a Kanban card or a live Shopify SKU.
+  const [codeState, setCodeState] = useState<{ code: string; msg: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    const c = code.trim().toUpperCase();
+    setCodeState(null);
+    if (!CODE_RE.test(c)) return;
+    let live = true;
+    const t = window.setTimeout(() => {
+      kb.codeCheck(c).then((r) => {
+        if (!live) return;
+        if (r.used) setCodeState({ code: c, ok: false, msg: `Mã đã dùng: ${r.where.join("; ")}` });
+        else if (r.shopify === null) setCodeState({ code: c, ok: true, msg: "Chưa kiểm được Shopify — kiểm lại khi bấm Bắt đầu" });
+        else setCodeState({ code: c, ok: true, msg: "" });
+      }).catch(() => { if (live) setCodeState({ code: c, ok: true, msg: "" }); });
+    }, 300);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [code]);
+  const codeChecked = codeState?.code === code.trim().toUpperCase();
+
   function pick(f: File | undefined | null) {
     if (!f) return;
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { setErr("Ảnh phải là JPG, PNG hoặc WEBP"); return; }
@@ -89,8 +108,9 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
     file: file ? "" : "Thêm ảnh móng nền trắng",
     name: nameError(name),
     coll: coll === NEW ? (!/^[A-Z0-9]{2,10}$/.test(collKey) ? "Mã collection 2–10 ký tự, vd SPR27" : !collName ? "Nhập tên collection" : "") : coll ? "" : "Chọn collection",
-    code: CODE_RE.test(code.trim().toUpperCase()) ? "" : "Mã dạng XX_COLL_01",
-  }), [file, name, coll, collKey, collName, code]);
+    code: !CODE_RE.test(code.trim().toUpperCase()) ? "Mã dạng XX_COLL_01"
+      : codeChecked && codeState && !codeState.ok ? codeState.msg : "",
+  }), [file, name, coll, collKey, collName, code, codeChecked, codeState]);
   const valid = Object.values(errors).every((e) => !e);
   const show = (k: keyof typeof errors) => (touched[k] || touched.submit) && errors[k];
 
@@ -195,7 +215,11 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
                 <input className="kb-input kb-new__code" value={code} placeholder="QB_LNY27_21"
                   onChange={(e) => { setCode(e.target.value.toUpperCase()); setCodeTouched(true); }}
                   onBlur={() => setTouched((t) => ({ ...t, code: true }))} aria-invalid={!!show("code")} />
-                {show("code") && <span className="kb-new__err">{errors.code}</span>}
+                {(show("code") || (codeChecked && codeState && !codeState.ok)) && errors.code
+                  ? <span className="kb-new__err" role="alert">{errors.code}</span>
+                  : codeChecked && codeState?.msg ? <span className="kb-new__hint">{codeState.msg}</span>
+                  : CODE_RE.test(code.trim().toUpperCase()) && !codeChecked ? <span className="kb-new__hint">Đang kiểm mã trên Kanban + Shopify…</span>
+                  : null}
               </label>
               <label className="kb-field">
                 <span className="kb-field__l">Dáng móng</span>
@@ -207,7 +231,7 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
             {shape !== "almond" && (
               <p className="kb-new__hint">Bộ ảnh tay tham chiếu chính thức là dáng Almond. Dáng {SHAPES.find((s) => s.v === shape)?.t}: AI đổi dáng trên ref, cần soi kỹ khi duyệt.</p>
             )}
-            <p className="kb-new__hint">Mã SP cũng là SKU Shopify — kiểm mã chưa dùng trước khi bắt đầu.</p>
+            <p className="kb-new__hint">Mã SP cũng là SKU Shopify — gợi ý đã bỏ qua mã có trên Kanban và Shopify.</p>
           </div>
         </div>
 
@@ -217,7 +241,8 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
           <span className="kb-new__steps">Nền trắng → Tay nhẫn bạc → Tay nhẫn vàng → Tay cận → Tay da đen → Hộp</span>
           <div className="kb-btnrow">
             <button type="button" className="accounts-btn" onClick={onClose} disabled={!!busy}>Huỷ</button>
-            <button type="button" className="page__cta kb-new__go" onClick={() => void start()} disabled={!!busy}>
+            <button type="button" className="page__cta kb-new__go" onClick={() => void start()}
+              disabled={!!busy || (CODE_RE.test(code.trim().toUpperCase()) && !codeChecked) || (codeChecked && codeState?.ok === false)}>
               {busy ? <><span className="kb-spin" aria-hidden="true" />{busy}</> : "Bắt đầu"}
             </button>
           </div>
