@@ -306,7 +306,7 @@ async def qa_thumb(photo_path: str, thumb_ref_path: str) -> dict:
         conf = float(conf)
     except Exception:  # noqa: BLE001
         conf = 1.0
-    return {**d, "flipped": bool(d.get("flipped")) and conf >= 0.5, "box": box}
+    return {**d, "flipped": bool(d.get("flipped")) and conf >= 0.7, "box": box}
 
 
 async def thumb_guard(photo_id: int, user_id: Optional[int] = None) -> dict:
