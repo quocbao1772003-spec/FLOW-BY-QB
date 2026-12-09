@@ -14,7 +14,8 @@ Thiết kế "lưu trữ 2 tầng", không đổi đường dẫn trong DB:
 
 Cấu hình (.env, không commit): R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
 R2_BUCKET (mặc định flowboard-media), R2_PUBLIC_BASE (mặc định https://media.flowytb.app),
-R2_CACHE_GB (mặc định 3), R2_SYNC_SECONDS (mặc định 60), R2_DISABLE=1 để tắt.
+R2_CACHE_GB (mặc định 3), R2_SYNC_SECONDS (mặc định 60), R2_UPLOAD_THREADS (mặc định 6),
+R2_DISABLE=1 để tắt.
 Thiếu khoá → enabled()=False và mọi hàm trả về hành vi cũ (chỉ local).
 """
 from __future__ import annotations
@@ -315,6 +316,26 @@ def _content_type(key: str) -> str:
     return ct or "application/octet-stream"
 
 
+def _upload_threads() -> int:
+    try:
+        return max(1, min(32, int(_env("R2_UPLOAD_THREADS", "6") or 6)))
+    except ValueError:
+        return 6
+
+
+def _upload_one(item: tuple[str, os.stat_result]) -> Optional[tuple]:
+    key, st = item
+    try:
+        client().upload_file(
+            str(STORAGE_DIR / key), bucket(), key,
+            ExtraArgs={"ContentType": _content_type(key), "CacheControl": "public, max-age=31536000, immutable"},
+        )
+        return (key, st.st_size, st.st_mtime, time.time(), max(st.st_atime, st.st_mtime))
+    except Exception:  # noqa: BLE001
+        logger.exception("r2: đẩy %s thất bại", key)
+        return None
+
+
 def sync_once(max_upload: int = 2000) -> dict:
     """Đẩy file mới/đổi lên R2 rồi dọn cache. Trả số liệu."""
     if not enabled():
@@ -331,24 +352,39 @@ def sync_once(max_upload: int = 2000) -> dict:
         if now - st.st_mtime < _MIN_FILE_AGE_S:
             continue
         todo.append((key, st))
+    todo = todo[:max_upload]
     up = fail = 0
     done: list[tuple] = []
-    for key, st in todo[:max_upload]:
-        try:
-            client().upload_file(
-                str(STORAGE_DIR / key), bucket(), key,
-                ExtraArgs={"ContentType": _content_type(key), "CacheControl": "public, max-age=31536000, immutable"},
-            )
-            done.append((key, st.st_size, st.st_mtime, time.time(), max(st.st_atime, st.st_mtime)))
-            up += 1
-        except Exception:  # noqa: BLE001
-            fail += 1
-            logger.exception("r2: đẩy %s thất bại", key)
-        if len(done) >= 100:
+
+    def _flush() -> None:
+        nonlocal done
+        if done:
             _many("insert or replace into objects(key,size,mtime,uploaded_at,atime) values(?,?,?,?,?)", done)
             done = []
-    if done:
-        _many("insert or replace into objects(key,size,mtime,uploaded_at,atime) values(?,?,?,?,?)", done)
+
+    workers = _upload_threads()
+    if workers > 1 and len(todo) > 1:
+        # R2 nằm xa (độ trễ mỗi PUT ~1s) → đẩy song song mới kịp 17GB lần đầu.
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="r2up") as ex:
+            for res in ex.map(_upload_one, todo):
+                if res is None:
+                    fail += 1
+                    continue
+                done.append(res)
+                up += 1
+                if len(done) >= 100:
+                    _flush()
+    else:
+        for item in todo:
+            res = _upload_one(item)
+            if res is None:
+                fail += 1
+                continue
+            done.append(res)
+            up += 1
+    _flush()
     ev = evict(local)
     return {"enabled": True, "local_files": len(local), "uploaded": up, "failed": fail,
             "pending": max(0, len(todo) - max_upload), **ev}

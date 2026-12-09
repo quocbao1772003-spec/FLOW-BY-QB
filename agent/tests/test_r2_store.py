@@ -113,6 +113,19 @@ def test_sync_skips_files_still_being_written(r2):
     assert "media/fresh2222.png" not in _keys()
 
 
+def test_sync_uploads_in_parallel(r2, monkeypatch):
+    monkeypatch.setenv("R2_UPLOAD_THREADS", "4")
+    for i in range(9):
+        _write(r2, f"media/par{i:05d}.png", b"p%d" % i)
+
+    res = r2_store.sync_once()
+
+    assert res["uploaded"] == 9, res
+    assert res["failed"] == 0
+    assert len(_keys()) == 9
+    assert r2_store.indexed("media/par00004.png")[0] == 2
+
+
 # ── ensure_local: re-download an evicted file ────────────────────────────────
 
 
