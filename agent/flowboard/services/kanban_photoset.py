@@ -325,6 +325,73 @@ def code_check(code: str) -> dict:
     return {"code": code, "used": bool(where), "where": where, "shopify": shop}
 
 
+# ── AI fill-in for empty popup fields (Owner 09/12/2026) ──────────────────
+
+_SEASONS = ("SPR=Spring, SUM=Summer, FAL=Fall, WIN=Winter, VAL=Valentine, LNY=Lunar New Year, "
+            "XMS=Christmas, HLW=Halloween, EST=Easter, STP=St Patrick, NYE=New Year, BRD=Bridal, EVD=Everyday")
+
+_SUGGEST_SYSTEM = (
+    "You name press-on nail sets for the shop Handora Nails. The image is a flat-lay of ten press-on nails on a "
+    "white background (cuticle at the top, pointed free edge at the bottom). Reply with JSON only:\n"
+    '{{"name": "<2 English words>", "collection_key": "<key>", "collection_name": "<name>", '
+    '"shape": "<almond|square|coffin|stiletto|oval|round>", "why_vi": "<1 câu tiếng Việt>"}}\n'
+    "Name rules: exactly 1-2 meaningful English words that evoke the design (colour + motif or mood, e.g. "
+    "Bluebell Mist, Jade Koi, Sakura Mist); letters only; never technical words (Cat-Eye, Cat Eye, Magnetic, "
+    "French, Polka, 3D, Chrome, Ombre, Gel, Nails, Set); never a collection or season word alone.\n"
+    "Collection: pick the existing collection whose season/motif fits best: {existing}. Only if none fits, invent "
+    "one: key = season code + 2-digit year ({seasons}; year {yy} unless the motif clearly belongs to the next "
+    "season), name = '<Season> 20YY'.\n"
+    "Shape: judge from the free edge — pointed oval tip = almond, flat tip = square, flat tip with tapered sides = "
+    "coffin, very sharp long point = stiletto, rounded wide tip = oval, short rounded = round."
+)
+
+
+def _ai_name(name: str) -> str:
+    name = re.sub(r"[^A-Za-z' -]", " ", name or "")
+    name = re.sub(r"\s+", " ", name).strip()
+    return " ".join(w[:1].upper() + w[1:].lower() for w in name.split(" ")[:2])
+
+
+async def suggest(image_path: str) -> dict:
+    """AI look at the white photo -> {name, collection_key, collection_name, prefix, code, shape, why}.
+    Fields it could not guess come back empty. The code skips Kanban + Shopify codes (next_code)."""
+    from flowboard.services.llm.registry import run_llm
+
+    cols = collections()
+    existing = "; ".join(f"{c['key']} = {c['name'] or c['key']}" for c in cols) or "(none yet)"
+    yy = time.strftime("%y")
+    sysp = _SUGGEST_SYSTEM.format(existing=existing, seasons=_SEASONS, yy=yy)
+    d: dict = {}
+    for _ in range(2):
+        try:
+            text = await run_llm("vision", "Name this nail set.", system_prompt=sysp, attachments=[image_path], timeout=150.0)
+            m = re.search(r"\{.*\}", text or "", re.S)
+            d = json.loads(m.group(0)) if m else {}
+            if _ai_name(d.get("name", "")) and not name_errors(_ai_name(d.get("name", ""))):
+                break
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("photoset suggest failed: %s", exc)
+    name = _ai_name(d.get("name", ""))
+    if name_errors(name):
+        name = ""
+    key = re.sub(r"[^A-Z0-9]", "", str(d.get("collection_key", "")).upper())[:10]
+    known = next((c for c in cols if c["key"] == key), None)
+    cname = (known or {}).get("name") or str(d.get("collection_name") or "").strip()[:40]
+    prefix = (known or {}).get("prefix") or (cols[0]["prefix"] if cols else "PA")
+    shape = str(d.get("shape", "")).strip().lower()
+    if shape not in SHAPES:
+        shape = ""
+    code = ""
+    if re.fullmatch(r"[A-Z0-9]{2,10}", key or ""):
+        try:
+            code = next_code(prefix, key)
+        except Exception:  # noqa: BLE001
+            code = ""
+    return {"name": name, "collection_key": key if code else "", "collection_name": cname if code else "",
+            "collection_new": known is None and bool(code), "prefix": prefix, "code": code, "shape": shape,
+            "why": str(d.get("why_vi") or "")[:300]}
+
+
 # ── job ───────────────────────────────────────────────────────────────────
 
 _GEN_LOCK: Optional[asyncio.Lock] = None
@@ -464,7 +531,9 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
     white_p = photos.get(ids.get("white"))
     if white_p is None or not white_p.media_id:
         raise RuntimeError("thiếu ảnh nền trắng")
-    white = white_p.media_id
+    # Lane b keeps the original sample (star removed) as the reference even after
+    # the Canva thumbnail has replaced photo 1 (Owner 09/12).
+    white = meta.get("source_media") or white_p.media_id
     white_path = await _media_path(white)
     if white_path is None:
         raise RuntimeError("không đọc được file ảnh nền trắng")
@@ -473,7 +542,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     base = seo_base(code, name, meta.get("collection_name") or "", shape)
     flat = folder / f"{base}01-flat-lay.jpg"
-    if not flat.exists():
+    if not flat.exists() and not any(folder.glob("*01-flat-lay.jpg")):
         flat.write_bytes(fin.to_jpg(white_path.read_bytes(), 1080))
     (folder / "07_SIZE_CHART.txt").write_text(
         "Ảnh 7 = size chart chung Shopify gid://shopify/MediaImage/27156316520544 "
@@ -586,12 +655,14 @@ def resume_all() -> int:
 
 
 def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, collection_key: str,
-                collection_name: str, shape: str, white_media: str) -> int:
+                collection_name: str, shape: str, white_media: str, ai_guessed: Optional[list] = None) -> int:
     """Card + photo rows (white = approved reference, 5 shots 'regenerating'); job not started yet."""
     uid = users.current_user_id.get()
     labels = [{"text": collection_name, "color": ""}] if collection_name else []
     desc = (f"Tạo từ popup Thẻ mới: ảnh nền trắng → 3 tay (nhẫn bạc, nhẫn vàng, cận) → tay da đen → hộp, "
             f"bộ ref chính thức, Nano Banana 3 (tự lùi 2.1 nếu Google chưa mở), xoá ✦/nhãn AI. Dáng {shape}.")
+    if ai_guessed:
+        desc += " AI tự đoán: " + ", ".join(ai_guessed) + " (xem ảnh nền trắng, Owner chưa sửa)."
     if shape != "almond":
         desc += (" Lưu ý: chưa có bộ ref dáng riêng đã duyệt (QUY-TRINH nhánh B) — AI đổi dáng trên ref almond, "
                  "soi kỹ dáng móng.")
@@ -620,7 +691,9 @@ def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, 
             ids[key] = p.id
         c.photoset = {"status": "queued", "step": "Đang xếp hàng", "name": name, "shape": shape,
                       "collection_key": collection_key, "collection_name": collection_name,
-                      "photos": ids, "user_id": uid, "started_at": kb.iso(kb.now())}
+                      "photos": ids, "user_id": uid, "started_at": kb.iso(kb.now()),
+                      "source_media": white_media, "ai_guessed": list(ai_guessed or []),
+                      "thumb": {"status": "pending", "step": "Chờ máy chính tách nền Canva", "at": kb.iso(kb.now())}}
         s.add(c)
         s.commit()
         return c.id
@@ -669,4 +742,71 @@ def summary(c: KanbanCard) -> Optional[dict]:
     if not m:
         return None
     return {k: m.get(k) for k in ("status", "step", "name", "shape", "collection_key", "collection_name",
-                                  "folder", "files", "started_at", "finished_at", "error")}
+                                  "folder", "files", "started_at", "finished_at", "error", "thumb",
+                                  "ai_guessed")}
+
+
+# ── Lane a: Canva thumbnail (Owner 09/12/2026) ────────────────────────────
+# Canva remove-background only works from the main machine (its OAuth token
+# lives there), so the product-bot poller ``kanban_thumb.py`` pulls pending
+# cards, runs canva -> cutout_guard -> split_nails -> compose/enhance_set ->
+# qa_light, and posts the 1080 thumbnail back. It becomes photo 1 "Nền sạch";
+# the original sample stays the reference of lane b (``source_media``).
+
+def thumb_jobs() -> list[dict]:
+    out = []
+    with get_session() as s:
+        for c in s.exec(select(KanbanCard)).all():
+            m = c.photoset or {}
+            t = m.get("thumb") or {}
+            if t.get("status") in ("pending", "retry") and m.get("source_media"):
+                out.append({"card_id": c.id, "code": c.code, "name": m.get("name") or c.title,
+                            "source_media": m["source_media"], "status": t.get("status")})
+    return out
+
+
+def thumb_update(card_id: int, status: str, step: str = "", error: str = "", **extra: Any) -> dict:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        meta = dict(c.photoset or {})
+        t = dict(meta.get("thumb") or {})
+        t.update(status=status, step=step[:300], error=(error or "")[:500] or None, at=kb.iso(kb.now()), **extra)
+        meta["thumb"] = t
+        c.photoset = meta
+        c.updated_at = kb.now()
+        s.add(c)
+        s.commit()
+        return t
+
+
+def thumb_set(card_id: int, raw: bytes, info: dict) -> dict:
+    """Canva thumbnail -> photo 1 'Nền sạch' (+ the set folder's 01-flat-lay.jpg)."""
+    from flowboard.services import kanban_finish as fin
+
+    mid = _save_local_media(raw, "image/jpeg")
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        meta = dict(c.photoset or {})
+        pid = (meta.get("photos") or {}).get("white")
+        p = s.get(KanbanPhoto, pid) if pid else None
+        if p is None:
+            raise ValueError("thẻ không có ảnh 1 Nền sạch")
+        hist = list(p.history or [])
+        hist.append({"media_id": mid, "at": kb.iso(kb.now()), "note": "Thumbnail Canva (tách nền, 2 hàng, chỉnh sáng)"})
+        p.media_id = mid
+        p.history = hist
+        p.status = "approved"
+        s.add(p)
+        s.commit()
+        code = c.code or f"CARD{card_id}"
+    folder = Path(meta.get("folder") or (SETS_DIR / re.sub(r"[^A-Za-z0-9_-]", "_", code)))
+    folder.mkdir(parents=True, exist_ok=True)
+    olds = sorted(folder.glob("*01-flat-lay.jpg"))
+    flat = olds[0] if olds else folder / (seo_base(code, meta.get("name") or code, meta.get("collection_name") or "",
+                                                     meta.get("shape") or "almond") + "01-flat-lay.jpg")
+    flat.write_bytes(fin.to_jpg(raw, 1080))
+    t = thumb_update(card_id, "done", "Thumbnail Canva xong → ảnh 1", media_id=mid, file=flat.name,
+                     qa=info.get("qa"), canva=info.get("canva"))
+    _comment(card_id, "Ảnh 1 Nền sạch = thumbnail Canva (tách nền Canva, 10 móng 2 hàng đầu móng thẳng hàng, "
+                      f"chỉnh sáng enhance_set, QA sáng {((info.get('qa') or {}).get('verdict')) or '?'}).")
+    return t

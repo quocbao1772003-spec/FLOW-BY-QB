@@ -548,6 +548,10 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
                                                    KanbanPhoto.is_reference == True)).first()  # noqa: E712
             ref_media = ref.media_id if ref and ref.id != p.id else None
             card = s.get(KanbanCard, p.card_id)
+            # photo 1 may now be the Canva thumbnail: shots keep the original sample as reference
+            src0 = ((card.photoset or {}) if card is not None else {}).get("source_media")
+            if src0 and ref_media:
+                ref_media = src0
             s.expunge(p)
             if card is not None:
                 s.expunge(card)

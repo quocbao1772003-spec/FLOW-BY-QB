@@ -277,3 +277,75 @@ def test_code_check_and_next_code_use_shopify_skus(client, monkeypatch):
     assert not r["used"] and r["shopify"] is False
     monkeypatch.setattr(shopify_sku, "skus_with_stem", lambda stem: None)
     assert client.get("/api/kanban/code-check", params={"code": "PA_SPR27_09"}).json()["shopify"] is None
+
+
+def test_thumbnail_lane_replaces_photo1_keeps_source(client, monkeypatch, tmp_path):
+    """Owner 09/12: lane a (Canva thumb from the main machine) -> photo 1; lane b keeps the sample."""
+    import base64
+    import io
+    from PIL import Image
+    from flowboard.services import kanban_photoset as ps
+
+    monkeypatch.setattr(ps, "start", lambda cid: None)
+    monkeypatch.setattr(ps, "SETS_DIR", tmp_path)
+    b = _board(client)
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), "white").save(buf, "PNG")
+    up = client.post("/api/upload-local", files={"file": ("w.png", buf.getvalue(), "image/png")}).json()
+    c = client.post("/api/kanban/cards/photoset", json={
+        "board_id": b["id"], "name": "Sakura Mist", "code": "TST_SPR27_02", "collection_key": "SPR27",
+        "collection_name": "Spring 2027", "shape": "almond", "white_media_id": up["media_id"]}).json()
+    assert c["photoset"]["thumb"]["status"] == "pending"
+    jobs = client.get("/api/kanban/thumb-jobs").json()["jobs"]
+    assert [j["card_id"] for j in jobs] == [c["id"]] and jobs[0]["source_media"] == up["media_id"]
+    assert client.post(f"/api/kanban/cards/{c['id']}/thumb-status", json={"status": "running", "step": "Canva"}).json()["status"] == "running"
+    assert client.get("/api/kanban/thumb-jobs").json()["jobs"] == []
+    jb = io.BytesIO()
+    Image.new("RGB", (1080, 1080), "#f9f4f6").save(jb, "JPEG")
+    t = client.post(f"/api/kanban/cards/{c['id']}/thumb", json={"image_b64": base64.b64encode(jb.getvalue()).decode(),
+                                                                 "qa": {"verdict": "PASS"}}).json()
+    assert t["status"] == "done"
+    full = client.get(f"/api/kanban/cards/{c['id']}").json()
+    assert full["photos"][0]["media_id"] == t["media_id"] != up["media_id"]
+    assert full["photoset"]["thumb"]["qa"]["verdict"] == "PASS"
+    assert list(tmp_path.rglob("*01-flat-lay.jpg"))
+    with ps.get_session() as s:
+        assert s.get(ps.KanbanCard, c["id"]).photoset["source_media"] == up["media_id"]
+    assert client.post(f"/api/kanban/cards/{c['id']}/thumb/retry").json()["status"] == "retry"
+
+
+def test_popup_empty_fields_are_filled_by_ai(client, monkeypatch):
+    """Owner 09/12: only the photo is required; empty fields come from the AI look at the photo."""
+    import io
+    import json as _json
+    from PIL import Image
+    from flowboard.services import kanban_photoset as ps
+
+    monkeypatch.setattr(ps, "start", lambda cid: None)
+
+    async def fake_llm(kind, user, system_prompt=None, attachments=None, timeout=None):
+        return _json.dumps({"name": "sakura cat-eye mist", "collection_key": "spr27", "collection_name": "Spring 2027",
+                            "shape": "Almond", "why_vi": "hoa anh đào"})
+
+    monkeypatch.setattr("flowboard.services.llm.registry.run_llm", fake_llm)
+    b = _board(client)
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), "white").save(buf, "PNG")
+    up = client.post("/api/upload-local", files={"file": ("w.png", buf.getvalue(), "image/png")}).json()
+    sg = client.post("/api/kanban/suggest", json={"media_id": up["media_id"]}).json()
+    # 'Sakura Cat' would pass the 2-word cut but is a technical word -> rejected, so the 2nd answer is used
+    assert sg["shape"] == "almond" and sg["code"] == "PA_SPR27_01" and sg["collection_key"] == "SPR27"
+    c = client.post("/api/kanban/cards/photoset", json={"board_id": b["id"], "white_media_id": up["media_id"]})
+    assert c.status_code in (200, 422)
+    calls = iter([_json.dumps({"name": "Sakura Mist", "collection_key": "SPR27", "collection_name": "Spring 2027",
+                               "shape": "almond"})] * 4)
+
+    async def fake_llm2(kind, user, system_prompt=None, attachments=None, timeout=None):
+        return next(calls)
+
+    monkeypatch.setattr("flowboard.services.llm.registry.run_llm", fake_llm2)
+    c = client.post("/api/kanban/cards/photoset", json={"board_id": b["id"], "white_media_id": up["media_id"],
+                                                         "code": "TST_SPR27_02"}).json()
+    assert c["title"] == "Sakura Mist" and c["code"] == "TST_SPR27_02"
+    assert set(c["photoset"]["ai_guessed"]) == {"tên SP", "collection", "dáng móng"}
+    assert "AI tự đoán" in c["description"]

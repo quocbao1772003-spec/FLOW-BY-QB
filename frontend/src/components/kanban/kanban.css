@@ -254,3 +254,4 @@ button.kb-label{border:none}
   .kb-new__steps{display:none}
   .kb-new .kb-input{height:44px;font-size:16px}
 }
+.kb-ai-tag{display:inline-flex;align-items:center;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;letter-spacing:.02em;color:var(--accent-0);background:color-mix(in srgb,var(--accent-0) 16%,transparent);border:1px solid color-mix(in srgb,var(--accent-0) 40%,transparent);vertical-align:1px;white-space:nowrap}

@@ -422,19 +422,70 @@ def check_code(code: str):
     return ps.code_check(code)
 
 
+class SuggestIn(BaseModel):
+    media_id: str = Field(min_length=8)
+
+
+_AI_LABEL = {"name": "tên SP", "collection": "collection", "code": "mã SP", "shape": "dáng móng"}
+
+
+@router.post("/suggest")
+async def suggest_fields(body: SuggestIn):
+    """AI looks at the dropped white photo and proposes name / collection / code / shape."""
+    from flowboard.services import media as media_service
+
+    p = media_service.cached_path(body.media_id)
+    if p is None:
+        raise HTTPException(422, "Chưa có ảnh (tải ảnh lên lại)")
+    return await ps.suggest(str(p.resolve()))
+
+
 class PhotosetCreate(BaseModel):
     board_id: int
-    name: str = Field(min_length=1, max_length=60)
-    code: str = Field(min_length=3, max_length=30)
+    name: str = Field(default="", max_length=60)
+    code: str = Field(default="", max_length=30)
     collection_key: str = ""
     collection_name: str = ""
-    shape: str = "almond"
+    shape: str = ""
     white_media_id: str = Field(min_length=8)
+    ai_guessed: List[str] = []   # fields the popup filled from /suggest and the user left as is
 
 
 @router.post("/cards/photoset")
 async def create_photoset(body: PhotosetCreate):
     kb.require_board(body.board_id)
+    from flowboard.services import media as media_service
+
+    if media_service.cached_path(body.white_media_id) is None:
+        raise HTTPException(422, "Chưa có ảnh nền trắng (tải ảnh lên lại)")
+    guessed = [g for g in body.ai_guessed if g in _AI_LABEL]
+    empty = {"name": not body.name.strip(), "collection": not body.collection_key.strip(),
+             "code": not body.code.strip(), "shape": not body.shape.strip()}
+    if any(empty.values()):  # Owner 09/12: every field may stay empty — AI fills it from the photo
+        sg = await ps.suggest(str(media_service.cached_path(body.white_media_id).resolve()))
+        if empty["name"]:
+            body.name = sg["name"]
+        if empty["collection"]:
+            parts = ps.code_parts(body.code) if not empty["code"] else None
+            if parts:  # a typed code already names its collection
+                known = next((c for c in ps.collections() if c["key"] == parts[1]), None)
+                body.collection_key = parts[1]
+                body.collection_name = (known or {}).get("name") or (sg["collection_name"] if sg["collection_key"] == parts[1] else "")
+            else:
+                body.collection_key, body.collection_name = sg["collection_key"], sg["collection_name"]
+        if empty["code"]:
+            if empty["collection"]:
+                body.code = sg["code"]
+            elif re.fullmatch(r"[A-Za-z0-9]{2,10}", body.collection_key.strip()):
+                same = next((c for c in ps.collections() if c["key"] == body.collection_key.strip().upper()), None)
+                body.code = ps.next_code(same["prefix"] if same else sg["prefix"], body.collection_key)
+        if empty["shape"]:
+            body.shape = sg["shape"] or "almond"
+        guessed += [k for k, v in empty.items() if v and k not in guessed]
+        if not body.name:
+            raise HTTPException(422, "AI chưa đoán được tên từ ảnh — nhập tên (tối đa 2 từ tiếng Anh)")
+        if not body.code:
+            raise HTTPException(422, "AI chưa đoán được collection/mã — chọn collection hoặc nhập mã")
     name = re.sub(r"\s+", " ", body.name).strip()
     name = " ".join(w[:1].upper() + w[1:] for w in name.split(" "))
     errs = ps.name_errors(name)
@@ -446,10 +497,15 @@ async def create_photoset(body: PhotosetCreate):
     shape = body.shape.strip().lower()
     if shape not in ps.SHAPES:
         raise HTTPException(422, f"Dáng móng: {', '.join(ps.SHAPES)}")
-    from flowboard.services import media as media_service
+    white_media = body.white_media_id
+    try:  # Owner 09/12: the sample may carry a star mark; clean it once, both lanes use the clean copy
+        from flowboard.services import kanban_finish as fin
 
-    if media_service.cached_path(body.white_media_id) is None:
-        raise HTTPException(422, "Chưa có ảnh nền trắng (tải ảnh lên lại)")
+        png, note = fin.clean_source(media_service.cached_path(white_media).read_bytes())
+        if note.startswith("xoá"):
+            white_media = ps._save_local_media(png, "image/png")
+    except Exception:  # noqa: BLE001 - never block the card on the cleaner
+        pass
     chk = ps.code_check(code)
     if chk["used"]:
         raise HTTPException(409, f"Mã {code} đã dùng ({'; '.join(chk['where'])}) — chọn mã khác")
@@ -460,7 +516,10 @@ async def create_photoset(body: PhotosetCreate):
     cid = ps.create_card(board_id=body.board_id, list_id=None, code=code, name=name,
                          collection_key=body.collection_key.strip().upper(),
                          collection_name=body.collection_name.strip(), shape=shape,
-                         white_media=body.white_media_id)
+                         white_media=white_media, ai_guessed=[_AI_LABEL[g] for g in guessed])
+    if guessed:
+        ps._comment(cid, "AI tự đoán từ ảnh: " + ", ".join(_AI_LABEL[g] for g in guessed)
+                    + f" → tên {name}, mã {code}, collection {body.collection_name or body.collection_key}, dáng {shape}.")
     ps.start(cid)
     with get_session() as s:
         return kb.card_out(s, s.get(KanbanCard, cid), full=True)
@@ -476,6 +535,56 @@ async def retry_photoset(ref: str):
     n = ps.retry_failed(c0.id)
     ps.start(c0.id)
     return {"ok": True, "retry": n}
+
+
+@router.get("/thumb-jobs")
+def thumb_jobs():
+    """Cards whose Canva thumbnail (lane a) waits for the main-machine poller."""
+    access.require_admin()
+    return {"jobs": ps.thumb_jobs()}
+
+
+class ThumbStatus(BaseModel):
+    status: str = Field(pattern=r"^(pending|retry|running|failed|canva_down)$")
+    step: str = ""
+    error: str = ""
+
+
+@router.post("/cards/{ref}/thumb-status")
+def thumb_status(ref: str, body: ThumbStatus):
+    access.require_admin()
+    c0 = kb.find_card(ref)
+    if not (c0.photoset or {}).get("source_media"):
+        raise HTTPException(409, "Thẻ này chưa có luồng thumbnail")
+    return ps.thumb_update(c0.id, body.status, body.step, body.error)
+
+
+class ThumbIn(BaseModel):
+    image_b64: str = Field(min_length=100)
+    qa: Optional[dict] = None
+    canva: Optional[dict] = None
+
+
+@router.post("/cards/{ref}/thumb")
+def thumb_upload(ref: str, body: ThumbIn):
+    access.require_admin()
+    import base64
+
+    c0 = kb.find_card(ref)
+    if not (c0.photoset or {}).get("source_media"):
+        raise HTTPException(409, "Thẻ này chưa có luồng thumbnail")
+    raw = base64.b64decode(body.image_b64)
+    if raw[:3] != b"\xff\xd8\xff":
+        raise HTTPException(422, "thumbnail phải là JPEG")
+    return ps.thumb_set(c0.id, raw, {"qa": body.qa, "canva": body.canva})
+
+
+@router.post("/cards/{ref}/thumb/retry")
+def thumb_retry(ref: str):
+    c0 = kb.find_card(ref)
+    if not (c0.photoset or {}).get("source_media"):
+        raise HTTPException(409, "Thẻ này chưa có luồng thumbnail")
+    return ps.thumb_update(c0.id, "retry", "Chờ máy chính tách nền Canva (chạy lại)")
 
 
 @router.get("/cards/{ref}/photoset.zip")

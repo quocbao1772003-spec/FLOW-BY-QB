@@ -139,3 +139,59 @@ def to_jpg(raw: bytes, size: int, quality: int = 92) -> bytes:
     out = io.BytesIO()
     im.save(out, "JPEG", quality=quality)
     return out.getvalue()
+
+
+def _free_star(im) -> Optional[tuple[int, int, int, int]]:
+    """✦ that is not at the fixed Nano Banana spot (e.g. a white-photo sample
+    the Owner drops in, any size). Looks only in the bottom-right quarter on
+    plain background: white top-hat -> a lone, roughly square bright blob of
+    star size -> top-hat mask + inpaint. Returns its rect or None."""
+    cv2, np = _cv()
+    h, w = im.shape[:2]
+    y0, x0 = h // 2, w // 2
+    g = cv2.cvtColor(im[y0:, x0:], cv2.COLOR_BGR2GRAY)
+    k = max(31, (w // 12) | 1)
+    th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    m = (th > 4).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    best = None
+    for i in range(1, n):
+        x, y, bw, bh, a = st[i]
+        side = max(bw, bh)
+        if not (w * 0.025 < side < w * 0.12 and 0.6 < bw / max(bh, 1) < 1.6):
+            continue
+        fill = a / float(bw * bh)
+        if not (0.25 < fill < 0.75):  # four-point star, not a dot or a square
+            continue
+        # plain surroundings only (never touch a nail)
+        pad = side // 2
+        ys, ye, xs, xe = max(0, y - pad), min(g.shape[0], y + bh + pad), max(0, x - pad), min(g.shape[1], x + bw + pad)
+        ring = g[ys:ye, xs:xe].astype(np.float32)
+        if ring.std() > 12:
+            continue
+        if best is None or a > st[best][4]:
+            best = i
+    if best is None:
+        return None
+    x, y, bw, bh, _a = st[best]
+    mask = np.zeros(g.shape, np.uint8)
+    mask[lab == best] = 255
+    mask = cv2.dilate(mask, np.ones((9, 9), np.uint8))
+    im[y0:, x0:] = cv2.inpaint(im[y0:, x0:].copy(), mask, 9, cv2.INPAINT_TELEA)
+    return int(x0 + x), int(y0 + y), int(bw), int(bh)
+
+
+def clean_source(raw: bytes) -> tuple[bytes, str]:
+    """White-photo sample (any size) -> (PNG bytes, note). Removes a ✦ / AI pill
+    wherever it sits in the bottom-right quarter, keeps the original size."""
+    cv2, np = _cv()
+    im = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    if im is None:
+        raise ValueError("cannot decode image")
+    rect = _free_star(im)
+    note = f"xoá dấu ✦ ở {rect}" if rect else "không thấy dấu ✦"
+    ok, buf = cv2.imencode(".png", im)
+    if not ok:
+        raise ValueError("encode failed")
+    return buf.tobytes(), note

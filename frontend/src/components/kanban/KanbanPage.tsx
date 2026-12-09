@@ -625,12 +625,28 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                   <span className="kb-pset__t">
                     <b>{c.photoset.step || "Bộ ảnh SP"}</b>
                     {c.photoset.folder && <small title={c.photoset.folder}>Thư mục: {c.photoset.folder}</small>}
+                    {(c.photoset.ai_guessed?.length ?? 0) > 0 && <small>AI tự đoán: {c.photoset.ai_guessed!.join(", ")}</small>}
                   </span>
                   {(c.photoset.status === "partial" || c.photoset.status === "failed") && (
                     <button type="button" className="accounts-btn" onClick={async () => { await kb.retryPhotoset(c.id); void load(); onChanged(); }}>Chạy lại ảnh lỗi</button>
                   )}
                   {(c.photoset.files?.length ?? 0) > 0 && (
                     <a className="accounts-btn" href={kb.photosetZipUrl(c.id)} download>Tải bộ ảnh (.zip)</a>
+                  )}
+                </div>
+              )}
+              {c.photoset?.thumb && (
+                <div className="kb-pset">
+                  <span className={`kb-dot kb-dot--${c.photoset.thumb.status === "done" ? "ok" : c.photoset.thumb.status === "failed" || c.photoset.thumb.status === "canva_down" ? "err" : "run"}`} />
+                  <span className="kb-pset__t">
+                    <b>Thumbnail Canva: {c.photoset.thumb.step || c.photoset.thumb.status}</b>
+                    {c.photoset.thumb.error && <small>{c.photoset.thumb.error}</small>}
+                    {c.photoset.thumb.status === "canva_down" && (
+                      <small>Kết nối lại Canva: máy chính → Orca, phiên Claude Code gõ /mcp → canva → Authenticate (hoặc claude.ai → Settings → Connectors → Canva), rồi bấm Chạy lại.</small>
+                    )}
+                  </span>
+                  {(c.photoset.thumb.status === "failed" || c.photoset.thumb.status === "canva_down") && (
+                    <button type="button" className="accounts-btn" onClick={async () => { await kb.retryThumb(c.id); void load(); onChanged(); }}>Chạy lại thumbnail</button>
                   )}
                 </div>
               )}

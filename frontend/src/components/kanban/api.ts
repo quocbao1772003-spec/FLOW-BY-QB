@@ -70,6 +70,18 @@ export interface KbPhotoset {
   started_at: string | null;
   finished_at: string | null;
   error: string | null;
+  thumb?: KbThumb | null;
+  ai_guessed?: string[] | null;
+}
+export interface KbSuggest {
+  name: string; collection_key: string; collection_name: string; collection_new: boolean;
+  prefix: string; code: string; shape: string; why: string;
+}
+export interface KbThumb {
+  status: "pending" | "retry" | "running" | "done" | "failed" | "canva_down";
+  step: string | null;
+  error: string | null;
+  qa?: { verdict?: string; blown?: number; median?: number } | null;
 }
 export interface KbCollection { key: string; name: string; prefix: string; max: number; count: number; next_code: string }
 export interface KbList { id: number; name: string; pos: number; auto_status: string | null }
@@ -124,9 +136,11 @@ export const kb = {
     call<{ code: string }>("GET", `/next-code?prefix=${encodeURIComponent(prefix)}&collection=${encodeURIComponent(collection)}`),
   codeCheck: (code: string) =>
     call<{ code: string; used: boolean; where: string[]; shopify: boolean | null }>("GET", `/code-check?code=${encodeURIComponent(code)}`),
-  createPhotoset: (body: { board_id: number; name: string; code: string; collection_key: string; collection_name: string; shape: string; white_media_id: string }) =>
+  suggest: (media_id: string) => call<KbSuggest>("POST", "/suggest", { media_id }),
+  createPhotoset: (body: { board_id: number; name: string; code: string; collection_key: string; collection_name: string; shape: string; white_media_id: string; ai_guessed?: string[] }) =>
     call<KbCard>("POST", "/cards/photoset", body),
   retryPhotoset: (id: number) => call<{ ok: boolean; retry: number }>("POST", `/cards/${id}/photoset/retry`),
+  retryThumb: (id: number) => call<KbThumb>("POST", `/cards/${id}/thumb/retry`),
   photosetZipUrl: (id: number) => `/api/kanban/cards/${id}/photoset.zip`,
 };
 
