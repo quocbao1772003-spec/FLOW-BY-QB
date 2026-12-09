@@ -602,7 +602,7 @@ def _swap_hand(ljid: str, hand: bytes) -> str:
     root = _attrs(re.search(r"<svg\b[^>]*>", svg).group(0))
     vb = [_num(x) for x in (root.get("viewBox") or "").replace(",", " ").split()]
     cw, ch = (vb[2], vb[3]) if len(vb) == 4 else (_num(root.get("width"), 1), _num(root.get("height"), 1))
-    best = None
+    cands: list = []
     for m in re.finditer(r"<image\b[^>]*>", svg):
         a = _attrs(m.group(0))
         href = a.get("href") or a.get("xlink:href") or ""
@@ -631,15 +631,17 @@ def _swap_hand(ljid: str, hand: bytes) -> str:
         area = rect[2] * rect[3]
         if area < 0.04 * cw * ch:
             continue
-        if best is None or area > best[0]:
-            best = (area, m.start(), m.end(), rect)
-    if best is None:
+        cands.append((area, m.start(), m.end(), rect))
+    if not cands:
         return "bản NB3 không có lớp ảnh SP riêng — mở Chỉnh sửa > Tải lên để thêm ảnh tay"
-    x, y, w, h = best[3]
-    tag = (f'<image href="hand_real.jpg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
-           f'preserveAspectRatio="xMidYMid slice" data-name="Ảnh tay SP thật"/>')
+    # mọi lớp ảnh SP (móng/khay/tay của mẫu gốc, tối đa 3 lớp lớn nhất) -> ảnh tay đeo thật; không để sót SP đối thủ
+    out = svg
+    for _a, s0, s1, (x, y, w, h) in sorted(sorted(cands, key=lambda c: -c[0])[:3], key=lambda c: -c[1]):
+        tag = (f'<image href="hand_real.jpg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
+               f'preserveAspectRatio="xMidYMid slice" data-name="Ảnh tay SP thật"/>')
+        out = out[:s0] + tag + out[s1:]
     (d / "design.nb3.svg").write_text(svg, encoding="utf-8")
-    (d / "design.svg").write_text(svg[:best[1]] + tag + svg[best[2]:], encoding="utf-8")
+    (d / "design.svg").write_text(out, encoding="utf-8")
     return ""
 
 
