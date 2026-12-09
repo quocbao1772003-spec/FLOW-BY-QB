@@ -132,3 +132,118 @@ async def reload_extension():
     a freshly copied unpacked build). Needs extension >= 0.2.7."""
     resp = await flow_client._send("reload_extension", {}, timeout=15)
     return resp
+
+
+# ── jobs for the ad editor (any signed-in user; a job belongs to its maker) ──
+from fastapi.responses import FileResponse, Response  # noqa: E402
+
+from flowboard.services import image_layers as layers_service  # noqa: E402
+from flowboard.services import users  # noqa: E402
+
+jobs_router = APIRouter(prefix="/api/layer-jobs", tags=["image-layers"])
+
+
+class JobBody(BaseModel):
+    kind: str = Field(default="svg", pattern=r"^(svg|layers)$")
+    aspect: str = Field(default="4:5", pattern=r"^(1:1|4:5|3:4|9:16)$")
+    board_id: Optional[int] = None
+    media_id: Optional[str] = None
+    image_b64: Optional[str] = Field(default=None, max_length=30_000_000)
+    prompt: Optional[str] = Field(default=None, max_length=2000)
+    title: str = Field(default="", max_length=200)
+
+
+class ExportBody(BaseModel):
+    png_b64: str = Field(max_length=40_000_000)
+    name: str = Field(default="export", pattern=r"^[A-Za-z0-9_-]{1,60}$")
+    design_svg: Optional[str] = Field(default=None, max_length=20_000_000)
+
+
+def _me_id() -> Optional[int]:
+    return users.current_user_id.get() if users.auth_enabled() else None
+
+
+def _own(job_id: str) -> dict:
+    try:
+        job = layers_service.load_job(job_id)
+    except layers_service.LayerError:
+        job = None
+    if not job:
+        raise HTTPException(404, "không có job")
+    me = access.me()
+    if me is not None and me.role != "admin" and job.get("user_id") not in (None, me.id):
+        raise HTTPException(403, "job của người khác")
+    return job
+
+
+@jobs_router.post("")
+async def create_job(body: JobBody):
+    if body.board_id is not None:
+        access.require_board(body.board_id)
+    if not body.media_id and not body.image_b64:
+        raise HTTPException(400, "cần media_id hoặc image_b64")
+    try:
+        job = layers_service.start_job(body.kind, board_id=body.board_id, media_id=body.media_id,
+                                       upload_b64=body.image_b64, aspect=body.aspect, prompt=body.prompt,
+                                       user_id=_me_id(), title=body.title)
+    except layers_service.LayerError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return layers_service.public_job(job)
+
+
+@jobs_router.get("")
+async def list_jobs(limit: int = 30):
+    me = access.me()
+    out = []
+    root = layers_service.JOBS_DIR
+    if root.exists():
+        for d in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            if not d.is_dir():
+                continue
+            job = layers_service.load_job(d.name) if layers_service._JOB_ID_RE.match(d.name) else None
+            if not job or (me is not None and me.role != "admin" and job.get("user_id") != me.id):
+                continue
+            out.append(layers_service.public_job(job))
+            if len(out) >= max(1, min(limit, 100)):
+                break
+    return {"items": out}
+
+
+@jobs_router.get("/{job_id}")
+async def get_job(job_id: str):
+    return layers_service.public_job(_own(job_id))
+
+
+@jobs_router.get("/{job_id}/files/{name}")
+async def job_file(job_id: str, name: str):
+    _own(job_id)
+    try:
+        p = layers_service.file_path(job_id, name)
+    except layers_service.LayerError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not p.exists() or not p.is_file():
+        raise HTTPException(404, "không có file")
+    if p.suffix == ".svg":
+        return Response(p.read_bytes(), media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=60"})
+    return FileResponse(str(p), headers={"Cache-Control": "private, max-age=86400"})
+
+
+@jobs_router.post("/{job_id}/export")
+async def save_export(job_id: str, body: ExportBody):
+    import base64 as _b64
+    import time as _t
+
+    job = _own(job_id)
+    raw = _b64.b64decode(body.png_b64.split(",", 1)[-1])
+    if raw[:4] != b"\x89PNG":
+        raise HTTPException(400, "cần PNG")
+    d = layers_service.job_dir(job_id)
+    name = f"{body.name}-{int(_t.time())}.png"
+    (d / name).write_bytes(raw)
+    if body.design_svg:
+        (d / "edited.svg").write_text(body.design_svg, encoding="utf-8")
+    exports = list(job.get("exports") or [])
+    exports.append(name)
+    job["exports"] = exports[-30:]
+    layers_service._save(job)
+    return {"name": name, "url": f"/api/layer-jobs/{job_id}/files/{name}"}

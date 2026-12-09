@@ -21,6 +21,7 @@ import { PublishTemplateDialog } from "./components/PublishTemplateDialog";
 import { useSessionStore, watchUnauthorized } from "./store/session";
 import { ReferencesPanel } from "./components/ReferencesPanel";
 import { Toaster } from "./components/Toaster";
+import { LayerEditorHost } from "./components/layer-editor/LayerEditor";
 import { GenerationDialog } from "./components/GenerationDialog";
 import { ResultViewer } from "./components/ResultViewer";
 import { ForcedSetupGate } from "./components/ForcedSetupGate";
@@ -98,6 +99,7 @@ function Workspace() {
       {/* <ChatSidebar /> */}
       <AiChatPanel />
       <Toaster />
+      <LayerEditorHost />
       <GenerationDialog />
       <ResultViewer />
       <ForcedSetupGate />

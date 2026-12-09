@@ -543,3 +543,7 @@
 .al-page .al-seg3 .al-lbb > span { font-size: 11px; }
 .al-page .al-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-2); line-height: 16px; box-sizing: border-box; }
 .al-page .al-gi__m .al-badge { height: 22px; line-height: 14px; }
+/* nút Chỉnh sửa theo lớp trong lightbox */
+.al-lb__edit { position: absolute; top: var(--sp-4, 16px); right: calc(var(--sp-4, 16px) + 52px); z-index: 2; --ctl: 40px; --r1: 10px; --btn-px: 16px; --fs-base: 13px; }
+.al-lb__edit .as-btn { background: var(--surface-2); color: #fff; }
+.al-lb__edit .as-i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

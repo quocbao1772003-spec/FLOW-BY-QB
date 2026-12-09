@@ -321,6 +321,7 @@ app.include_router(ads_feed_route.router)
 app.include_router(openai_image_route.router)
 app.include_router(codex_image_route.router)
 app.include_router(image_layers_route.router)
+app.include_router(image_layers_route.jobs_router)
 
 
 from fastapi import WebSocket as _WebSocket  # noqa: E402

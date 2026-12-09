@@ -2234,25 +2234,41 @@ async function boqRawInPage(cfg) {
   const sid = W.FdrFJe;
   const hl = W.EP || 'en';
   if (cfg.fetchUrl) {
-    // Layer PNGs live behind the signed-in Google session (lh3 …/asb/…):
-    // fetch them here and hand back base64.
-    try {
-      const u = new URL(cfg.fetchUrl);
-      if (!/(^|\.)(googleusercontent\.com|flow-content\.google)$/.test(u.hostname)) return { error: 'FETCH_HOST_NOT_ALLOWED' };
-      const res = await fetch(u.toString(), { credentials: 'include' });
-      if (!res.ok) return { error: 'FETCH_HTTP_' + res.status };
-      const blob = await res.blob();
-      if (blob.size > 40 * 1024 * 1024) return { error: 'FETCH_TOO_LARGE' };
-      const b64 = await new Promise((resolve, reject) => {
-        const fr = new FileReader();
-        fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
-        fr.onerror = () => reject(fr.error);
-        fr.readAsDataURL(blob);
-      });
-      return { status: 200, mime: blob.type, base64: b64 };
-    } catch (e) {
-      return { error: 'FETCH_' + ((e && e.message) || 'FAILED') };
+    // Layer PNGs live behind the signed-in Google session (lh3 …/asb/…).
+    // Flow itself swaps the host to a first-party one and sends cookies;
+    // try the variants it uses and hand back base64.
+    const tried = [];
+    const toB64 = (blob) => new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+      fr.onerror = () => reject(fr.error);
+      fr.readAsDataURL(blob);
+    });
+    let base;
+    try { base = new URL(cfg.fetchUrl); } catch (e) { return { error: 'FETCH_BAD_URL' }; }
+    if (!/(^|\.)(googleusercontent\.com|google\.com|flow-content\.google)$/.test(base.hostname)) return { error: 'FETCH_HOST_NOT_ALLOWED' };
+    const hosts = [base.hostname, 'lh3.google.com', 'lh3.googleusercontent.com'];
+    const authuser = (window.WIZ_global_data && window.WIZ_global_data.QrtxK) || '0';
+    for (const h of hosts) {
+      for (const cred of ['include', 'same-origin']) {
+        for (const au of [false, true]) {
+          const u = new URL(base.toString());
+          u.hostname = h;
+          if (au) u.searchParams.set('authuser', authuser);
+          try {
+            const res = await fetch(u.toString(), { credentials: cred });
+            if (!res.ok) { tried.push(h + '/' + cred + '/' + au + ':' + res.status); continue; }
+            const blob = await res.blob();
+            if (!/^image\//.test(blob.type)) { tried.push(h + '/' + cred + '/' + au + ':' + blob.type); continue; }
+            if (blob.size > 40 * 1024 * 1024) return { error: 'FETCH_TOO_LARGE' };
+            return { status: 200, mime: blob.type, base64: await toB64(blob), via: u.hostname + '/' + cred + '/' + au };
+          } catch (e) {
+            tried.push(h + '/' + cred + '/' + au + ':' + ((e && e.message) || 'ERR'));
+          }
+        }
+      }
     }
+    return { error: 'FETCH_ALL_FAILED ' + tried.join(' | ').slice(0, 600) };
   }
   if (!at || !bl) return { error: 'WIZ_DATA_MISSING' };
   if (typeof window.__flowboardMintCaptcha !== 'function') return { error: 'CAPTCHA_BRIDGE_RELOAD_REQUIRED' };
@@ -2319,6 +2335,31 @@ async function handleBoqRawViaBoq(msg) {
     chrome.storage.local.set({ metrics });
     setState('idle');
   };
+  if (body.fetchUrl) {
+    // Fetch from the service worker: host permissions exempt it from CORS and
+    // it carries the profile's Google cookies, which the asb/ URLs need.
+    const tried = [];
+    let base;
+    try { base = new URL(body.fetchUrl); } catch (e) { return fail(400, 'BOQ_RAW_FETCH_BAD_URL'); }
+    if (!/(^|\.)(googleusercontent\.com|google\.com|flow-content\.google)$/.test(base.hostname)) return fail(400, 'BOQ_RAW_FETCH_HOST');
+    for (const h of [base.hostname, 'lh3.google.com']) {
+      const u = new URL(base.toString());
+      u.hostname = h;
+      try {
+        const res = await fetch(u.toString(), { credentials: 'include' });
+        const blob = await res.blob();
+        if (!res.ok || !/^image\//.test(blob.type)) { tried.push(h + ':' + res.status + ':' + blob.type); continue; }
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        sendToAgent({ id, status: 200, data: { status: 200, mime: blob.type, base64: btoa(bin), via: h } });
+        return;
+      } catch (e) {
+        tried.push(h + ':' + ((e && e.message) || 'ERR'));
+      }
+    }
+    return fail(502, 'BOQ_RAW_FETCH_FAILED ' + tried.join(' | '));
+  }
   const projectId = body.projectId;
   if (!projectId) return fail(400, 'BOQ_NO_PROJECT_ID');
   if (!body.fetchUrl && !/^[A-Za-z0-9]{4,12}$/.test(String(body.rpcId || ''))) return fail(400, 'BOQ_BAD_RPC_ID');

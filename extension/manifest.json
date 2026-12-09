@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flowboard Bridge",
-  "version": "0.2.8",
+  "version": "0.2.10",
   "description": "Local bridge for Google Flow — runs batchexecute RPCs inside a signed-in flow.google.com tab and mints reCAPTCHA for Flowboard.",
   "permissions": [
     "storage",
@@ -22,7 +22,9 @@
     "http://127.0.0.1:8101/*",
     "http://localhost:8101/*",
     "http://127.0.0.1:8434/*",
-    "http://localhost:8434/*"
+    "http://localhost:8434/*",
+    "https://*.googleusercontent.com/*",
+    "https://lh3.google.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",
