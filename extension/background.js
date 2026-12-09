@@ -343,6 +343,11 @@ function connectToAgent(force = false) {
         await handleVideoUiCall(msg, sendToAgent);
       } else if (msg.method === 'trpc_request') {
         await handleTrpcRequest(msg);
+      } else if (msg.method === 'reload_extension') {
+        // Lets the server pick up a freshly copied unpacked build without
+        // anyone clicking Reload on chrome://extensions.
+        sendToAgent({ id: msg.id, status: 200, data: { ok: true, version: chrome.runtime.getManifest().version } });
+        setTimeout(() => chrome.runtime.reload(), 300);
       } else if (msg.method === 'get_status') {
         sendToAgent({
           id: msg.id,
@@ -439,6 +444,9 @@ async function handleApiRequest(msg) {
   }
   if (typeof url === 'string' && url.indexOf('/v1/flow/upsampleImage') !== -1) {
     return handleUpsampleImageViaBoq(msg);
+  }
+  if (typeof url === 'string' && url.indexOf('/v1/flow/boqRaw') !== -1) {
+    return handleBoqRawViaBoq(msg);
   }
 
   if (!url || !url.startsWith('https://aisandbox-pa.googleapis.com/')) {
@@ -2209,6 +2217,114 @@ async function handleUpsampleImageViaBoq(msg) {
     setState('idle');
   } catch (e) {
     fail(500, 'BOQ_UPSCALE_' + ((e && e.message) || 'DISPATCH_FAILED'));
+  }
+}
+
+/**
+ * Runs in the Flow page (MAIN world). Generic batchexecute call for RPCs that
+ * have no dedicated shim yet (image layers b7qELb, layered SVG NY6MHc, …).
+ * The server sends the inner payload with placeholders: "__CTX__" becomes the
+ * captcha-bearing context array, "__TOKEN__" the bare token, "__SEED__" a seed.
+ * Returns the raw reply text so the server can parse it.
+ */
+async function boqRawInPage(cfg) {
+  const W = window.WIZ_global_data || {};
+  const at = W.SNlM0e;
+  const bl = W.cfb2h;
+  const sid = W.FdrFJe;
+  const hl = W.EP || 'en';
+  if (!at || !bl) return { error: 'WIZ_DATA_MISSING' };
+  if (typeof window.__flowboardMintCaptcha !== 'function') return { error: 'CAPTCHA_BRIDGE_RELOAD_REQUIRED' };
+  let lastError = 'RAW_FAILED';
+  const actions = (cfg.actions && cfg.actions.length) ? cfg.actions : ['IMAGE_GENERATION'];
+  for (let a = 0; a < actions.length; a++) {
+    let token = null;
+    if (cfg.needToken !== false) {
+      try {
+        token = await window.__flowboardMintCaptcha(actions[a], W.xZbWve || cfg.siteKey);
+      } catch (e) {
+        lastError = 'CAPTCHA_' + ((e && e.message) || 'FAILED');
+        if (lastError.endsWith('_RELOAD_REQUIRED')) return { error: lastError };
+        continue;
+      }
+      if (!token) { lastError = 'CAPTCHA_EMPTY'; continue; }
+    }
+    const ctx = [null, cfg.surfaceId, null, null, cfg.assetId || null, cfg.ctxProjectId === false ? null : cfg.projectId,
+                 null, null, null, null, token ? [token, 1] : null];
+    const seed = Math.floor(Math.random() * 2147483647);
+    const fill = (n) => {
+      if (n === '__CTX__') return JSON.parse(JSON.stringify(ctx));
+      if (n === '__TOKEN__') return token;
+      if (n === '__SEED__') return seed;
+      if (Array.isArray(n)) return n.map(fill);
+      return n;
+    };
+    const inner = fill(cfg.inner);
+    const url = cfg.endpoint
+      + '?rpcids=' + encodeURIComponent(cfg.rpcId)
+      + '&source-path=' + encodeURIComponent('/project/' + cfg.projectId)
+      + '&bl=' + encodeURIComponent(bl)
+      + '&f.sid=' + encodeURIComponent(sid == null ? '' : sid)
+      + '&hl=' + encodeURIComponent(hl)
+      + '&_reqid=' + (Math.floor(Math.random() * 900000) + 100000)
+      + '&rt=c';
+    let res, text;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: new URLSearchParams({
+          'f.req': JSON.stringify([[[cfg.rpcId, JSON.stringify(inner), null, 'generic']]]),
+          at,
+        }).toString(),
+      });
+      text = await res.text();
+    } catch (e) {
+      lastError = 'FETCH_' + ((e && e.message) || 'FAILED');
+      continue;
+    }
+    return { status: res.status, text: String(text).slice(0, cfg.maxChars || 30000000), action: actions[a] };
+  }
+  return { error: lastError };
+}
+
+async function handleBoqRawViaBoq(msg) {
+  const { id, params } = msg;
+  const body = (params && params.body) || {};
+  const fail = (status, error) => {
+    sendToAgent({ id, status, error });
+    metrics.lastError = error;
+    chrome.storage.local.set({ metrics });
+    setState('idle');
+  };
+  const projectId = body.projectId;
+  if (!projectId) return fail(400, 'BOQ_NO_PROJECT_ID');
+  if (!/^[A-Za-z0-9]{4,12}$/.test(String(body.rpcId || ''))) return fail(400, 'BOQ_BAD_RPC_ID');
+  setState('running');
+  const tab = await boqFindProjectTab(projectId);
+  if (!tab || tab.id == null) return fail(503, 'BOQ_NO_FLOW_TAB');
+  if (!(await boqWaitForApp(tab.id))) return fail(503, 'BOQ_APP_NOT_READY');
+  const projectError = await boqCheckProjectPage(tab.id, projectId);
+  if (projectError) return fail(404, projectError);
+  try {
+    const [out] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      world: 'MAIN',
+      func: boqRawInPage,
+      args: [{
+        projectId, rpcId: body.rpcId, inner: body.inner, actions: body.actions,
+        assetId: body.assetId || null, needToken: body.needToken,
+        ctxProjectId: body.ctxProjectId,
+        endpoint: BOQ_ENDPOINT_PATH, siteKey: BOQ_SITE_KEY, surfaceId: BOQ_SURFACE_ID,
+      }],
+    });
+    const r = (out && out.result) || { error: 'NO_RESULT' };
+    if (r.error) return fail(502, 'BOQ_RAW_' + r.error);
+    sendToAgent({ id, status: 200, data: r });
+    setState('idle');
+  } catch (e) {
+    fail(500, 'BOQ_RAW_' + ((e && e.message) || 'DISPATCH_FAILED'));
   }
 }
 
