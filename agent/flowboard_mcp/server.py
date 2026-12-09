@@ -75,13 +75,14 @@ REF_SOURCE_TYPES = {"character", "image", "visual_asset", "Storyboard"}
 TERMINAL = {"done", "failed", "timeout", "canceled"}
 
 IMAGE_MODELS = {
+    "NANO_BANANA_3": "NANO_BANANA_3", "3": "NANO_BANANA_3",
     "NANO_BANANA_PRO": "NANO_BANANA_PRO", "PRO": "NANO_BANANA_PRO",
     "NANO_BANANA_2_1": "NANO_BANANA_2_1", "2_1": "NANO_BANANA_2_1",
     "NANO_BANANA_2": "NANO_BANANA_2", "2": "NANO_BANANA_2",
     "NANO_BANANA_2_LITE": "NANO_BANANA_2_LITE", "LITE": "NANO_BANANA_2_LITE",
     "2_LITE": "NANO_BANANA_2_LITE",
 }
-DEFAULT_IMAGE_MODEL = os.getenv("FLOWBOARD_MCP_IMAGE_MODEL", "NANO_BANANA_2")
+DEFAULT_IMAGE_MODEL = os.getenv("FLOWBOARD_MCP_IMAGE_MODEL", "NANO_BANANA_3")
 
 IMAGE_ASPECTS = {
     "16:9": "IMAGE_ASPECT_RATIO_LANDSCAPE", "LANDSCAPE": "IMAGE_ASPECT_RATIO_LANDSCAPE",
@@ -145,7 +146,7 @@ def _image_model(value: Optional[str]) -> str:
     if key in IMAGE_MODELS:
         return IMAGE_MODELS[key]
     raise FlowboardError(
-        f"model không hợp lệ: {value!r}. Dùng NANO_BANANA_PRO, NANO_BANANA_2_1, NANO_BANANA_2, "
+        f"model không hợp lệ: {value!r}. Dùng NANO_BANANA_3, NANO_BANANA_2_1, NANO_BANANA_2, "
         "NANO_BANANA_2_LITE hoặc model OpenAI như gpt-image-2.6-sunburst / gpt-image-2.6-flare."
     )
 
@@ -708,7 +709,7 @@ async def generate_image(
     the node's existing upstream connections are used. ref_media_ids adds raw
     media ids. aspect_ratio: 1:1, 16:9, 9:16, 4:3, 3:4. variants: 1–4.
     variant_prompts gives each variant its own prompt. model:
-    NANO_BANANA_PRO, NANO_BANANA_2_1, NANO_BANANA_2 (default) or
+    NANO_BANANA_3 (default), NANO_BANANA_2_1, NANO_BANANA_2 or
     NANO_BANANA_2_LITE (Google Flow), or an OpenAI image model such as
     gpt-image-2.6-sunburst / gpt-image-2.6-flare (official OpenAI API via the
     team's shared key pool in Settings › OpenAI API; refs go to /images/edits).

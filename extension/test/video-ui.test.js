@@ -160,7 +160,7 @@ const send = (env) => (m) => env.sent.push(m);
     assert.ok(bg.includes("importScripts('cdp-input.js', 'video-ui.js')"));
     assert.ok(bg.includes("msg.method === 'video_ui_call'"));
     const mf = JSON.parse(read('manifest.json'));
-    assert.equal(mf.version, '0.2.5');
+    assert.equal(mf.version, '0.2.6');
     assert.ok(mf.permissions.includes('debugger') && mf.permissions.includes('downloads'));
   }
   console.log('ALL PASS: video-ui steps, real-mouse approve, budget guard, errors, probe, wiring');

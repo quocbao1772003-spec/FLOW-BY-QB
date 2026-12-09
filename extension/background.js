@@ -1942,7 +1942,9 @@ async function boqRunOneWithFallback(tabId, projectId, prompt, mediaInputs, grou
 // to a few guesses — a wrong guess is rejected for free and the chain moves on.
 // Nano Banana Pro (GEM_PIX_2) was withdrawn (MODEL_ACCESS_DENIED) — kept last.
 const BOQ_NB3 = 'NANO_BANANA_3';
-const BOQ_NB3_GUESSES = ['GEM_PIX_3', 'NANO_BANANA_3', 'ORCA'];
+// Flow's 12/2026 bundle lists PAPER_VOLCANO_VERTEX (enum 41) after BELUGA — the
+// newest codename, so PAPER_VOLCANO is the best guess for Nano Banana 3.
+const BOQ_NB3_GUESSES = ['PAPER_VOLCANO', 'PAPER_VOLCANO_VERTEX', 'GEM_PIX_3'];
 const BOQ_IMAGE_MODEL_CHAIN = [BOQ_NB3, 'BELUGA', 'NARWHAL', 'HARBOR_SEAL', 'GEM_PIX_2'];
 const BOQ_KNOWN_IMAGE_TAGS = ['GEM_PIX_2', 'BELUGA', 'NARWHAL', 'HARBOR_SEAL'];
 const BOQ_MODEL_LABEL = { NANO_BANANA_3: 'Nano Banana 3', GEM_PIX_2: 'Nano Banana Pro', BELUGA: 'Nano Banana 2.1',
@@ -2065,6 +2067,7 @@ async function boqRunWithModelFallback(tabId, projectId, prompt, mediaInputs, gr
         if (model in boqSpentModels) { delete boqSpentModels[model]; boqSaveSpent(); }
         r.modelUsed = model;
         if (boqExpandModel(preferred).indexOf(model) === -1) r.fallbackFrom = preferred;
+        if (r.fallbackFrom) r.fallbackQuota = refused.length > 0 && !rejected;
       }
       return r;
     }
@@ -2318,7 +2321,7 @@ async function handleBatchGenerateImagesViaBoq(msg) {
       }
       media.push({ name: r.mediaId, image: { generatedImage: { fifeUrl: r.url } } });
       if (r.fallbackFrom && !fallbackNote) {
-        fallbackNote = boqModelLabel(r.fallbackFrom) + ' đã hết lượt hôm nay — ảnh này được tạo bằng '
+        fallbackNote = boqModelLabel(r.fallbackFrom) + (r.fallbackQuota ? ' đã hết lượt hôm nay' : ' chưa dùng được') + ' — ảnh này được tạo bằng '
           + boqModelLabel(r.modelUsed);
       }
     }
