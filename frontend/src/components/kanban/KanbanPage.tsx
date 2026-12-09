@@ -946,6 +946,10 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
     if (!fix || picker) return;
     kb.nailPicker(p.card_id).then(setPicker).catch((e) => setPickErr(e instanceof Error ? e.message : String(e)));
   }, [fix, picker, p.card_id]);
+  const fixOn = !!fix;
+  useEffect(() => { // phone: the side panel sits below the photo — bring the photo back to box the nail
+    if (fixOn) imgRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [fixOn]);
   useEffect(() => {
     const r = () => force((n) => n + 1);
     window.addEventListener("resize", r);
