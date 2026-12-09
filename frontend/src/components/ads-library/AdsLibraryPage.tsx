@@ -123,6 +123,7 @@ export function AdsLibraryPage() {
   const [mtab, setMtab] = useState<"ad" | "con">("ad");
   const [daily, setDaily] = useState<{ days: AlDay[]; lifecycle: AlLife[] } | null>(null);
   const [zoom, setZoom] = useState(false);
+  useEffect(() => { if (st.scale) setZoom(false); }, [st.scale]);   // mở màn Scale/Clone thì đóng lightbox, không để lớp đè
   const [qDraft, setQDraft] = useState(st.q || "");
   const col2 = useRef<HTMLElement>(null);
 

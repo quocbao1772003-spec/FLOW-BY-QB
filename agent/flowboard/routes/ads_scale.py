@@ -13,6 +13,8 @@ import time
 import uuid
 from typing import Any, List, Optional
 
+import asyncio
+import base64
 import hashlib
 import io
 import ipaddress
@@ -68,7 +70,7 @@ create index if not exists ix_comp_brand on comp_ads(brand);
 
 _J_JSON = ("params_json", "analysis_json", "products_json", "progress_json")
 _J_COLS = {"kind", "source_key", "has_product", "status", "step", "cost_usd", "error", *_J_JSON}
-_I_JSON = ("qa_json", "copy_json", "parts_json")
+_I_JSON = ("qa_json", "copy_json", "parts_json", "twin_json")
 _I_COLS = {"product_handle", "ref_url", "ref_score", "ref_status", "status", "image_path", "qa_score", "reason", "cost_usd", *_I_JSON}
 _JOB_STATUS = {"draft", "queued", "running", "review", "done", "failed", "cancelled"}
 _ITEM_STATUS = {"pending", "gen", "qa", "ready", "approved", "rejected", "redo", "failed"}
@@ -89,6 +91,10 @@ def _db() -> sqlite3.Connection:
         c.executescript(_SCHEMA)
         try:  # 03/12: ảnh trung gian từng creative (mood/nền/cutout/ghép) cho bước 5
             c.execute("alter table items add column parts_json text")
+        except sqlite3.OperationalError:
+            pass
+        try:  # 09/12: bản tự chỉnh NB3 (SVG nhiều lớp) chạy song song bản GPT
+            c.execute("alter table items add column twin_json text")
         except sqlite3.OperationalError:
             pass
         _tls.conn, _tls.path = c, str(DB_FILE)
@@ -146,6 +152,7 @@ def _item(r: sqlite3.Row) -> dict:
         d[k] = _loads(d.get(k))
     d["image"] = d["image_path"]
     d["parts"] = d.get("parts_json") or []  # [{kind, path, label, ts}] -> ảnh qua /api/as/media/<path>
+    d["twin"] = _twin_view(d.get("twin_json"))
     return d
 
 
@@ -508,6 +515,213 @@ def media(path: str):
     if not f.is_file():
         raise HTTPException(404, "not_found")
     return FileResponse(str(f), headers={"Cache-Control": "public, max-age=3600"})
+
+
+# ── bản tự chỉnh NB3 (twin, 09/12) ────────────────────────────────────────
+# Mỗi creative có 2 bản: image_path = Bản đẹp (GPT, runner + hàng đợi Codex) và twin = Bản tự chỉnh
+# (Nano Banana 3 dựng SVG nhiều lớp từ ảnh nguồn, ảnh SP thay bằng ảnh tay đeo thật của item.ref_url).
+# Hai luồng độc lập: bản này lỗi/hết lượt vẫn trả bản kia, lý do ghi ở twin.error.
+
+_twin_tasks: dict = {}
+_TWIN_BAN = re.compile(r"\d+\s*%|\$\s*\d|\bfree shipping\b|\bgiveaway\b|\bcode\b", re.I)
+
+
+def _twin_set(iid: str, **kw) -> None:
+    with _wlock:
+        db = _db()
+        row = db.execute("select twin_json from items where id=?", (iid,)).fetchone()
+        cur = _loads(row["twin_json"]) if row else None
+        cur = cur if isinstance(cur, dict) else {}
+        cur.update(kw)
+        cur["ts"] = _now()
+        db.execute("update items set twin_json=? where id=?", (_dumps(cur), iid))
+        db.commit()
+
+
+def _twin_view(t: Any) -> Optional[dict]:
+    if not isinstance(t, dict):
+        return None
+    t = dict(t)
+    if t.get("status") in ("queued", "running"):
+        lj = t.get("layer_job_id")
+        try:
+            from flowboard.services import image_layers as IL  # noqa: PLC0415
+            alive = (lj in IL._tasks) or (t.get("iid") in _twin_tasks)
+            job = IL.load_job(lj) if lj else None
+        except Exception:  # noqa: BLE001
+            alive, job = False, None
+        if job and job.get("status") in ("queued", "running"):
+            t["step"] = job.get("step")
+        if not alive:
+            t.update(status="failed", error="Server khởi động lại giữa chừng — bấm Tạo lại bản tự chỉnh")
+    return t
+
+
+def _twin_prompt(lines: list) -> str:
+    keep: list = []
+    for x in lines:
+        x = re.sub(r"\s+", " ", str(x or "")).strip().strip('"')
+        if x and not _TWIN_BAN.search(x) and x.lower() not in [k.lower() for k in keep]:
+            keep.append(x[:80])
+    txt = "; ".join(f'"{x}"' for x in keep[:6])
+    return (
+        "Recreate this advertisement as a clean layered SVG for the nail brand Handora Nails. "
+        "Keep the layout, composition, color mood and decorative elements as separate layers. "
+        + (f"Replace ALL text with exactly these lines, each as its own editable text element: {txt}. " if txt else
+           "Keep the text as editable text but remove every brand name, price, percentage, date and handle. ")
+        + 'Replace every competitor logo or brand name with the text "Handora Nails". '
+        "Keep the main hand / nails product photo as ONE separate image layer (it will be swapped for the real product photo); "
+        "no text, badge or sticker on top of the nails. Do not add prices, percentages, dates, discount codes, "
+        "or any other words. Spell every word exactly."
+    )
+
+
+def _attrs(tag: str) -> dict:
+    return dict(re.findall(r'([\w:-]+)="([^"]*)"', tag))
+
+
+def _num(v: Any, dflt: float = 0.0) -> float:
+    try:
+        return float(re.sub(r"[^0-9.\-]", "", str(v)) or dflt)
+    except ValueError:
+        return dflt
+
+
+def _swap_hand(ljid: str, hand: bytes) -> str:
+    """Thay lớp ảnh SP (lớp ảnh lớn nhất không phải nền) bằng ảnh tay đeo thật. Trả '' nếu ok, lý do nếu không."""
+    import cv2  # noqa: PLC0415
+    import numpy as np  # noqa: PLC0415
+    from flowboard.services import image_layers as IL  # noqa: PLC0415
+
+    d = IL.job_dir(ljid)
+    svg = (d / "design.svg").read_text(encoding="utf-8")
+    hm = cv2.imdecode(np.frombuffer(hand, np.uint8), cv2.IMREAD_COLOR)
+    if hm is None:
+        return "không đọc được ảnh tay SP"
+    cv2.imwrite(str(d / "hand_real.jpg"), hm, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    root = _attrs(re.search(r"<svg\b[^>]*>", svg).group(0))
+    vb = [_num(x) for x in (root.get("viewBox") or "").replace(",", " ").split()]
+    cw, ch = (vb[2], vb[3]) if len(vb) == 4 else (_num(root.get("width"), 1), _num(root.get("height"), 1))
+    best = None
+    for m in re.finditer(r"<image\b[^>]*>", svg):
+        a = _attrs(m.group(0))
+        href = a.get("href") or a.get("xlink:href") or ""
+        if not re.match(r"^[A-Za-z0-9._-]+$", href) or IL._BG_NAME.search(href) or not (d / href).exists():
+            continue
+        im = cv2.imdecode(np.frombuffer((d / href).read_bytes(), np.uint8), cv2.IMREAD_UNCHANGED)
+        if im is None:
+            continue
+        ih, iw = im.shape[:2]
+        ex, ey, ew, eh = _num(a.get("x")), _num(a.get("y")), _num(a.get("width"), iw), _num(a.get("height"), ih)
+        if im.ndim == 3 and im.shape[2] == 4:
+            ys, xs = np.where(im[:, :, 3] > 40)
+            if len(xs) < 50:
+                continue
+            bx0, by0, bx1, by1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+            if (bx1 - bx0) * (by1 - by0) >= 0.97 * iw * ih:   # alpha phủ kín = ảnh nền đặc
+                if ew * eh >= 0.92 * cw * ch:
+                    continue
+        else:
+            if ew * eh >= 0.92 * cw * ch:   # ảnh đặc full khung = nền
+                continue
+            bx0, by0, bx1, by1 = 0, 0, iw, ih
+        s = max(ew / iw, eh / ih) if "slice" in (a.get("preserveAspectRatio") or "") else min(ew / iw, eh / ih)
+        ox, oy = ex + (ew - iw * s) / 2, ey + (eh - ih * s) / 2
+        rect = (ox + bx0 * s, oy + by0 * s, (bx1 - bx0) * s, (by1 - by0) * s)
+        area = rect[2] * rect[3]
+        if area < 0.04 * cw * ch:
+            continue
+        if best is None or area > best[0]:
+            best = (area, m.start(), m.end(), rect)
+    if best is None:
+        return "bản NB3 không có lớp ảnh SP riêng — mở Chỉnh sửa > Tải lên để thêm ảnh tay"
+    x, y, w, h = best[3]
+    tag = (f'<image href="hand_real.jpg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
+           f'preserveAspectRatio="xMidYMid slice" data-name="Ảnh tay SP thật"/>')
+    (d / "design.nb3.svg").write_text(svg, encoding="utf-8")
+    (d / "design.svg").write_text(svg[:best[1]] + tag + svg[best[2]:], encoding="utf-8")
+    return ""
+
+
+async def _twin_run(iid: str, ljid: str, ref_url: Optional[str]) -> None:
+    from flowboard.services import image_layers as IL  # noqa: PLC0415
+    try:
+        t = IL._tasks.get(ljid)
+        if t is not None:
+            try:
+                await t
+            except Exception:  # noqa: BLE001
+                pass
+        job = IL.load_job(ljid) or {}
+        if job.get("status") != "done":
+            err = job.get("error") or job.get("step") or "NB3 không trả kết quả"
+            if re.search(r"quota|limit|RESOURCE_EXHAUSTED|429", str(err), re.I):
+                err = f"Nano Banana 3 hết lượt: {err}"
+            _twin_set(iid, status="failed", error=str(err)[:300])
+            return
+        note = "không có ảnh tay SP (item thiếu ref_url)"
+        if ref_url:
+            try:
+                note = _swap_hand(ljid, await IL.fetch_public(ref_url))
+            except Exception as exc:  # noqa: BLE001
+                note = f"thay ảnh tay lỗi: {exc}"[:200]
+        _twin_set(iid, status="done", error=None, hand_swapped=not note, note=note or None,
+                  svg=f"/api/layer-jobs/{ljid}/files/design.svg")
+    except Exception as exc:  # noqa: BLE001
+        _twin_set(iid, status="failed", error=f"Lỗi bản tự chỉnh: {exc}"[:300])
+    finally:
+        _twin_tasks.pop(iid, None)
+
+
+@router.post("/items/{iid}/twin")
+async def item_twin(iid: str, source: str = Form("source"), texts: Optional[str] = Form(None),
+                    aspect: str = Form("4:5"), file: Optional[UploadFile] = File(None)) -> dict:
+    """Tạo Bản tự chỉnh (NB3 SVG nhiều lớp) cho 1 creative.
+    Ảnh ad nguồn: runner gửi kèm file; bấm Tạo lại thì dùng lại ảnh đã lưu.
+    ('Tách lớp để chỉnh' trên Bản đẹp GPT chạy thẳng trình sửa, không qua đây.)"""
+    from flowboard.services import image_layers as IL  # noqa: PLC0415
+    it = _item(_get_item(iid))
+    if iid in _twin_tasks:
+        raise HTTPException(409, "twin_running")
+    prev = it.get("twin") or {}
+    src_rel = prev.get("src_path")
+    raw = await file.read() if file is not None else b""
+    if raw:
+        src_rel = f"{_safe(it['job_id'])}/twin/{_safe(iid)}_src.png"
+        f = _media_path(src_rel)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(raw)
+    elif src_rel and _media_path(src_rel).is_file():
+        raw = _media_path(src_rel).read_bytes()
+    elif it.get("image_path") and _media_path(it["image_path"]).is_file():   # job cũ chưa lưu ảnh nguồn -> tách lớp ảnh GPT
+        raw, source = _media_path(it["image_path"]).read_bytes(), "gpt"
+    if not raw:
+        raise HTTPException(422, "Thiếu ảnh nguồn")
+    lines: list = []
+    if texts:
+        try:
+            tj = json.loads(texts)
+            arr = tj.get("slots") if isinstance(tj, dict) else tj
+            lines = [s.get("text") if isinstance(s, dict) else s for s in arr or []]
+        except ValueError:
+            lines = [x for x in texts.split("\n") if x.strip()]
+    if not lines:
+        lines = prev.get("texts") or []
+    lines = [str(x) for x in lines if x][:6]
+    prompt = _twin_prompt(lines) if source != "gpt" else (
+        IL.DEFAULT_SVG_PROMPT + " Keep the hand / nails product photo as ONE separate image layer; spell every text exactly as in the image.")
+    if aspect not in IL.ASPECTS:
+        aspect = "4:5"
+    try:
+        job = IL.start_job("svg", board_id=None, media_id=None, upload_b64=base64.b64encode(raw).decode(),
+                           aspect=aspect, prompt=prompt, user_id=None, title=f"Ads {it['job_id']} · {iid} · tự chỉnh")
+    except Exception as exc:  # noqa: BLE001
+        _twin_set(iid, status="failed", error=f"Không tạo được job NB3: {exc}"[:300], source=source)
+        return _item(_get_item(iid))
+    _twin_set(iid, iid=iid, status="running", error=None, note=None, layer_job_id=job["id"], source=source,
+              src_path=src_rel, texts=lines, hand_swapped=None, started=_now())
+    _twin_tasks[iid] = asyncio.create_task(_twin_run(iid, job["id"], it.get("ref_url")))
+    return _item(_get_item(iid))
 
 
 # ── feed đối thủ ──────────────────────────────────────────────────────────

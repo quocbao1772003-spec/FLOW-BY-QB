@@ -120,6 +120,11 @@ export function CompetitorFeed() {
   const [cdlg, setCdlg] = useState(false);
   const [detail, setDetail] = useState<AfAd | null>(null);
   const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const h = () => { if (/[?&]scale=/.test(window.location.hash)) { setDetail(null); setDlg(false); setCdlg(false); } };
+    window.addEventListener("popstate", h);
+    return () => window.removeEventListener("popstate", h);
+  }, []);
 
   useEffect(() => {
     afApi.facets().then((f) => {
@@ -152,6 +157,7 @@ export function CompetitorFeed() {
     setErr("");
     try {
       const j = await asApi.createJob("clone", `comp:${a.id}`, { src: cloneSrc(a) }, a.ad_kind !== "sale");
+      setDetail(null);   // đóng popup chi tiết trước khi mở màn Clone (không để lớp đè)
       openScale(j.id);
     } catch (e) {
       setErr(String((e as Error)?.message || e));

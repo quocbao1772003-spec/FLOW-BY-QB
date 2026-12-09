@@ -86,6 +86,19 @@ export interface AsItem {
   cost_usd: number;
   /** Ảnh trung gian runner lưu (Pantone: mood1-3, hand; collage: bg, cutout, compose, text). */
   parts?: AsPart[] | null;
+  /** 09/12: Bản tự chỉnh (NB3 SVG nhiều lớp) chạy song song Bản đẹp (GPT). */
+  twin?: AsTwin | null;
+}
+export interface AsTwin {
+  status: "running" | "done" | "failed";
+  layer_job_id?: string;
+  error?: string | null;
+  note?: string | null;
+  step?: string | null;
+  hand_swapped?: boolean | null;
+  source?: string;
+  started?: string;
+  ts?: string;
 }
 export interface AsPart { kind: string; path: string; label?: string | null; ts?: string | null }
 export interface AsJob {
@@ -147,6 +160,13 @@ export const asApi = {
   cancel: (id: string) => api<AsJob>(`${B}/jobs/${id}/cancel`, { method: "POST", ...j({}) }),
   patchItem: (id: string, body: Partial<Pick<AsItem, "copy_json" | "ref_url" | "ref_status" | "status">>) => api<AsItem>(`${B}/items/${id}`, { method: "PATCH", ...j(body) }),
   decide: (id: string, decision: "approve" | "reject", reason?: string) => api<AsItem>(`${B}/items/${id}/decision`, { method: "POST", ...j({ decision, reason }) }),
+  twin: async (id: string): Promise<AsItem> => {
+    const fd = new FormData();
+    fd.append("aspect", "4:5");
+    const r = await fetch(`${B}/items/${id}/twin`, { method: "POST", body: fd });
+    if (!r.ok) { let m = `${r.status}`; try { m = String((await r.json())?.detail || m); } catch { /* keep */ } throw new Error(m === "twin_running" ? "Bản tự chỉnh đang chạy" : m); }
+    return r.json();
+  },
   redo: (id: string) => api<AsItem>(`${B}/items/${id}/redo`, { method: "POST", ...j({}) }),
   sourceFile: async (file: Blob, name = "mau.png"): Promise<AsSource> => {
     const fd = new FormData();

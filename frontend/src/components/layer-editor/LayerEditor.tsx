@@ -29,7 +29,7 @@ export function LayerEditorHost() {
     return () => window.removeEventListener(EVT, h);
   }, []);
   if (!o) return null;
-  return createPortal(<LayerEditor {...o} onClose={() => setO(null)} />, document.body);
+  return createPortal(<LayerEditor {...o} onClose={() => { setO(null); window.dispatchEvent(new Event("fb:layer-editor-closed")); }} />, document.body);
 }
 
 /** Small "Chỉnh sửa" button for result images. */

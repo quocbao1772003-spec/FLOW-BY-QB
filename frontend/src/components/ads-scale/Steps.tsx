@@ -1,4 +1,5 @@
 import { PartViewer, ResultViewer, sortedParts, viewable, downloadMany } from "./ResultViewer";
+import { TwinPair } from "./TwinPair";
 import { useEffect, useState } from "react";
 import { AsIcon } from "./AsIcon";
 import { asApi, asMedia, type AsCampaign, type AsItem, type AsJob, type AsParams, type AsPreset, type AsProduct, type ScaleAction } from "./api";
@@ -300,6 +301,7 @@ export function Step5({ job, generating, hasProd }: { job: AsJob; generating: bo
                 </span>
               )}
               <span className="as-t"><b>{r.t}</b><span>{r.sku}</span>{r.it?.image_path ? <span>Bấm ảnh để xem · tải</span> : null}
+                {r.it?.twin ? <span className={`as-twin__mini${r.it.twin.status === "failed" ? " as-bad" : ""}`}><AsIcon n="layers" size={12} />Bản tự chỉnh (NB3 lớp): {r.it.twin.status === "done" ? "xong" : r.it.twin.status === "running" ? "đang dựng" : `lỗi — ${r.it.twin.error || ""}`}</span> : null}
                 {r.it && sortedParts(r.it).length > 0 && (
                   <button type="button" className="as-btn as-btn--sm as-gparts-b" aria-expanded={!!exp[r.h]} onClick={() => setExp((e) => ({ ...e, [r.h]: !e[r.h] }))}>
                     <AsIcon n="layers" />{exp[r.h] ? "Ẩn" : "Xem"} ảnh trung gian ({sortedParts(r.it).length})
@@ -348,13 +350,12 @@ function ItemCard({ it, job, setJob, act, busy, sel, onSel, onOpen }: { it: AsIt
   const sc = (it.qa_score ?? 0) >= 80;
   const st = it.status;
   return (
-    <article className={`as-rc${st === "approved" ? " as-ok" : st === "rejected" ? " as-no" : ""}${sel ? " as-rc--sel" : ""}`}>
-      <div className="as-rc__img">
-        {it.image_path ? <button type="button" className="as-rc__zoom" aria-label="Xem phóng to" onClick={onOpen}><img src={asMedia(it.image_path)} alt="" loading="lazy" /></button> : null}
+    <article className={`as-rc as-rc--twin${st === "approved" ? " as-ok" : st === "rejected" ? " as-no" : ""}${sel ? " as-rc--sel" : ""}`}>
+      <TwinPair it={it} job={job} onItem={patch} onOpen={onOpen} gptChips={<>
         {it.image_path && onSel ? <label className="as-rc__sel" title="Chọn để tải"><input type="checkbox" checked={!!sel} onChange={(e) => onSel(e.target.checked)} /></label> : null}
         <span className={`as-cc__sc${sc ? " as-hi" : ""}`}>QA {it.qa_score ?? "—"}</span>
         {st === "approved" ? <span className="as-chip as-chip--ok"><AsIcon n="check" />Đã duyệt</span> : st === "rejected" ? <span className="as-chip as-chip--bad"><AsIcon n="x" />Từ chối</span> : st === "redo" ? <span className="as-chip as-chip--ind"><AsIcon n="refresh" />Làm lại</span> : st === "failed" ? <span className="as-chip as-chip--bad">Lỗi</span> : <span className="as-chip as-chip--warn">Chờ duyệt</span>}
-      </div>
+      </>} />
       <div className="as-rc__b">
         <div className="as-qa">{(it.qa_json || []).map((q) => <div key={q.code} className={q.pass ? "as-p" : q.hard === false ? "as-s" : "as-f"} title={q.hard === false && !q.pass ? "Tiêu chí mềm: không chặn gửi" : undefined}><AsIcon n={q.pass ? "check" : q.hard === false ? "alert" : "x"} /><span className="as-qn">{q.name}</span>{!q.pass && q.why ? <span className="as-why">{q.why}</span> : null}</div>)}</div>
         {st === "rejected" && it.reason && <div className="as-reason"><AsIcon n="alert" size={14} /><span>Lý do: {it.reason}</span></div>}
@@ -426,7 +427,7 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
     if ((c0.primary || "") === copy.primary && (c0.headline || "") === copy.headline && (c0.description || "") === copy.description) return;
     for (const it of approved.length ? approved : items) await asApi.patchItem(it.id, { copy_json: copy }).catch(() => undefined);
   };
-  const redoing = items.some((i) => i.status === "redo");
+  const redoing = items.some((i) => i.status === "redo" || i.twin?.status === "running");
   useEffect(() => {
     if (!redoing) return;
     const t = setInterval(() => asApi.job(job.id).then(setJob).catch(() => undefined), 3000);
@@ -440,7 +441,7 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
   return (
     <div>
       <div className="as-sech">
-        <div><h2 className="as-h2">Kết quả · {items.length} creative mới</h2><p className="as-sub">1080×1350 · QA tự động chấm từng tiêu chí. Chỉ gửi Owner khi QA đạt.</p></div><span className="as-sp" />
+        <div><h2 className="as-h2">Kết quả · {items.length} creative mới</h2><p className="as-sub">Mỗi creative có 2 bản cạnh nhau: <b>Bản đẹp (GPT)</b> và <b>Bản tự chỉnh (NB3 lớp)</b> — tải riêng từng bản. 1080×1350 · QA chấm bản GPT.</p></div><span className="as-sp" />
         <button className="as-btn as-btn--pri" disabled={busy || sent || approved.length === 0 || !qaOk} onClick={async () => { await saveCopy(); await act("notify", {}, "Đang gửi Owner…"); setSent(true); }}><AsIcon n="send" />{sent ? "Đã gửi Owner" : "Gửi Owner duyệt (Tele)"}</button>
       </div>
       {imgs.length > 0 && (
