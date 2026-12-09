@@ -526,15 +526,15 @@ _twin_tasks: dict = {}
 _TWIN_BAN = re.compile(r"\d+\s*%|\$\s*\d|\bfree shipping\b|\bgiveaway\b|\bcode\b", re.I)
 
 
-def _twin_set(iid: str, **kw) -> None:
+def _twin_set(item_id: str, **kw) -> None:
     with _wlock:
         db = _db()
-        row = db.execute("select twin_json from items where id=?", (iid,)).fetchone()
+        row = db.execute("select twin_json from items where id=?", (item_id,)).fetchone()
         cur = _loads(row["twin_json"]) if row else None
         cur = cur if isinstance(cur, dict) else {}
         cur.update(kw)
         cur["ts"] = _now()
-        db.execute("update items set twin_json=? where id=?", (_dumps(cur), iid))
+        db.execute("update items set twin_json=? where id=?", (_dumps(cur), item_id))
         db.commit()
 
 
