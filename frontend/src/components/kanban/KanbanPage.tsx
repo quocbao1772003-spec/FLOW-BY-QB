@@ -76,6 +76,13 @@ function genView(c: KbCard): { st: string; txt: string; right: string; pct: numb
     const made = pc.total - pc.regenerating - pc.failed;
     return { st: "run", txt: ps.step || "Đang tạo bộ ảnh", right: `${made}/${pc.total}`, pct: Math.max(5, Math.round((made / Math.max(1, pc.total)) * 100)) };
   }
+  // Owner 09/12: out of Flow quota is not an error — the server re-queues it by itself
+  if (ps?.status === "waiting_quota" || pc.waiting) {
+    const at = c.quota_retry_at ?? ps?.retry_at;
+    const hhmm = at ? new Date(at * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }) : "";
+    const made = pc.approved + pc.pending;
+    return { st: "wait", txt: hhmm ? `Chờ lượt, tự tạo lại lúc ${hhmm}` : "Chờ lượt, tự tạo lại khi có tài khoản còn lượt", right: `${made}/${pc.total}`, pct: Math.round((made / Math.max(1, pc.total)) * 100) };
+  }
   if (pc.total > 0) {
     const pct = Math.round((pc.approved / pc.total) * 100);
     if (pc.regenerating) return { st: "run", txt: `Đang tạo lại ${pc.regenerating} ảnh`, right: `${pc.approved}/${pc.total} đạt`, pct };

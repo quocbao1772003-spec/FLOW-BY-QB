@@ -36,7 +36,7 @@ export interface KbPhoto {
 }
 export interface KbComment { id: number; author: string; is_agent: boolean; text: string; created_at: string | null; can_delete?: boolean }
 export interface KbActivity { at: string; by: string; what: string }
-export interface KbCounts { total: number; approved: number; pending: number; rejected: number; regenerating: number; failed: number }
+export interface KbCounts { total: number; approved: number; pending: number; rejected: number; regenerating: number; failed: number; waiting?: number }
 export interface KbCard {
   id: number;
   board_id: number;
@@ -53,6 +53,7 @@ export interface KbCard {
   cover_media_id: string | null;
   gen: KbGen | null;
   photo_counts: KbCounts;
+  quota_retry_at?: number | null; // epoch s: all Flow accounts out of quota until then
   comment_count: number;
   created_by: string;
   created_at: string | null;
@@ -64,7 +65,8 @@ export interface KbCard {
   activity?: KbActivity[];
 }
 export interface KbPhotoset {
-  status: "queued" | "running" | "done" | "partial" | "failed";
+  status: "queued" | "running" | "done" | "partial" | "failed" | "waiting_quota";
+  retry_at?: number | null;
   step: string | null;
   name: string | null;
   shape: string | null;

@@ -441,3 +441,53 @@ def test_image_jobs_skip_accounts_on_old_extension():
     assert _is_access_denied("BOQ_RPC_5_NOT_FOUND — )]}' 106 [[\"wrb.fr\",\"ogiZ0b\"")
     assert _nb3_unfit_accounts(pool, "gen_video", {}) == []
     assert _nb3_unfit_accounts(Pool([C("old@x", "0.2.0")]), "gen_image", {}) == []
+
+
+def test_quota_failure_waits_and_requeues(client, monkeypatch):
+    """Owner 09/12: out-of-quota photos show "Chờ lượt" and re-queue once an account is free."""
+    import io
+    from PIL import Image
+    from flowboard.db.models import KanbanCard, KanbanPhoto
+    from flowboard.services import kanban_photoset as ps
+
+    monkeypatch.setattr(ps, "start", lambda cid: None)
+    b = _board(client)
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), "white").save(buf, "PNG")
+    up = client.post("/api/upload-local", files={"file": ("w.png", buf.getvalue(), "image/png")}).json()
+    c = client.post("/api/kanban/cards/photoset", json={
+        "board_id": b["id"], "name": "Ivory Lily", "code": "PA_SPR27_18", "collection_key": "SPR27",
+        "collection_name": "Spring 2027", "shape": "almond", "white_media_id": up["media_id"]}).json()
+    with get_session() as s:
+        card = s.get(KanbanCard, c["id"])
+        card.photoset = {**card.photoset, "status": "partial"}
+        s.add(card)
+        for p in s.exec(__import__("sqlmodel").select(KanbanPhoto).where(KanbanPhoto.card_id == c["id"])).all():
+            if not p.is_reference:
+                p.status = "failed"
+                p.reject = {"error": kb.friendly_error("failed: BOQ_QUOTA_DAILY — hết lượt")}
+                s.add(p)
+        s.commit()
+    assert kb.is_quota_text("Tài khoản Flow hết lượt tạo ảnh hôm nay") and not kb.is_quota_text("API_502")
+    monkeypatch.setattr(kb, "quota_state", lambda: (False, 1796889900.0))
+    assert ps.quota_tick() == 0
+    got = client.get(f"/api/kanban/cards/{c['id']}").json()
+    assert got["photoset"]["status"] == "waiting_quota" and got["photoset"]["step"].startswith("Chờ lượt, tự tạo lại lúc")
+    assert got["photo_counts"]["waiting"] == 5 and got["photo_counts"]["failed"] == 0
+    assert got["quota_retry_at"] == 1796889900.0
+    ran = []
+
+    async def fake_run(cid, uid):
+        ran.append(cid)
+
+    monkeypatch.setattr(ps, "run", fake_run)
+    monkeypatch.setattr(kb, "quota_state", lambda: (True, None))
+
+    async def go():
+        n = ps.quota_tick()
+        await asyncio.sleep(0)
+        return n
+
+    assert asyncio.run(go()) == 1 and ran == [c["id"]]
+    got = client.get(f"/api/kanban/cards/{c['id']}").json()
+    assert got["photo_counts"]["regenerating"] == 5 and got["photoset"]["status"] == "queued"

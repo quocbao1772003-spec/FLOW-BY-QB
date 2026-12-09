@@ -303,6 +303,43 @@ def _refresh_photo(s, p: KanbanPhoto) -> bool:
     return True
 
 
+def is_quota_text(err: Any) -> bool:
+    """Out-of-quota failures (raw Google code or the friendly text) are not real errors:
+    the photo waits for an account with quota instead of showing "Lỗi" (Owner 09/12)."""
+    t = str(err or "")
+    u = t.upper()
+    return "QUOTA" in u or "RESOURCE_EXHAUSTED" in u or "hết lượt" in t.lower()
+
+
+def quota_state() -> tuple[bool, Optional[float]]:
+    """(an account can generate right now, earliest time an exhausted account reopens)."""
+    import time as _t
+
+    from flowboard.services.flow_client import account_pool as pool
+
+    now = _t.time()
+    try:
+        if any(pool.is_available(c, now) for c in pool.connected_clients()):
+            return True, None
+        untils = [float(i.get("until") or 0) for i in ((pool._state.get("exhausted") or {}).values())]
+    except Exception:  # noqa: BLE001 - never block on the pool
+        return True, None
+    untils = [u for u in untils if u > now]
+    return False, (min(untils) if untils else None)
+
+
+def hhmm_vn(ts: Optional[float]) -> str:
+    if not ts:
+        return ""
+    try:
+        from zoneinfo import ZoneInfo
+        d = datetime.fromtimestamp(ts, ZoneInfo("Asia/Ho_Chi_Minh"))
+    except Exception:  # noqa: BLE001
+        d = datetime.fromtimestamp(ts)
+    today = datetime.now(d.tzinfo).date()
+    return d.strftime("%H:%M") if d.date() == today else d.strftime("%H:%M %d/%m")
+
+
 def friendly_error(err: str) -> str:
     """Owner 09/12: raw Google errors ('BOQ_RPC_7_PERMISSION_DENIED — )]}'…') told him nothing."""
     e = str(err or "")
@@ -352,12 +389,15 @@ def resume_regenerations() -> int:
 
 
 def _photo_counts(photos: list[KanbanPhoto]) -> dict:
-    out = {"total": 0, "approved": 0, "pending": 0, "rejected": 0, "regenerating": 0, "failed": 0}
+    out = {"total": 0, "approved": 0, "pending": 0, "rejected": 0, "regenerating": 0, "failed": 0, "waiting": 0}
     for p in photos:
         if p.is_reference:
             continue
         out["total"] += 1
-        out[p.status] = out.get(p.status, 0) + 1
+        st = p.status
+        if st == "failed" and is_quota_text((p.reject or {}).get("error")):
+            st = "waiting"  # out of quota: waits for an account, re-queued by kanban_photoset.quota_watch
+        out[st] = out.get(st, 0) + 1
     return out
 
 
@@ -493,6 +533,9 @@ def card_out(s, c: KanbanCard, full: bool = False, photos: Optional[list] = None
         "photoset": _photoset_summary(c),
         "created_at": iso(c.created_at), "updated_at": iso(c.updated_at),
     }
+    if out["photo_counts"].get("waiting") or (c.photoset or {}).get("status") == "waiting_quota":
+        ok, until = quota_state()
+        out["quota_retry_at"] = None if ok else until  # epoch s; None = as soon as an account is free
     names = _user_ids_by_name() if full else None
     owner = card_owner_id(c, names) if full else None
     if full:

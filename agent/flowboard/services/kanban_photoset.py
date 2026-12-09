@@ -691,6 +691,33 @@ async def _edit_once(card_id: int, photo_id: int, src: str, white: str, prompt: 
             raise RuntimeError("timeout_25min")
 
 
+RETRY_GAPS = (30, 120)  # s between the 3 tries of a real (non-quota) error
+
+
+class QuotaWait(RuntimeError):
+    """Every Flow account is out of quota: the card waits instead of failing."""
+
+    def __init__(self, until: Optional[float], err: str = "") -> None:
+        super().__init__(f"quota until {until}: {err}")
+        self.until, self.err = until, err
+
+
+def _wait_step(until: Optional[float]) -> str:
+    at = kb.hhmm_vn(until)
+    return f"Chờ lượt, tự tạo lại lúc {at}" if at else "Chờ lượt, tự tạo lại khi có tài khoản Flow còn lượt"
+
+
+def _wait_quota(card_id: int, until: Optional[float]) -> None:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        was = (c.photoset or {}).get("status") if c else None
+    step = _wait_step(until)
+    _set_meta(card_id, status="waiting_quota", step=step, retry_at=until, current=None, error=None)
+    if was != "waiting_quota":
+        _comment(card_id, f"Tài khoản Flow hết lượt tạo ảnh → {step.lower()} "
+                          "(tự đổi sang tài khoản khác còn lượt nếu có kết nối).")
+
+
 async def run(card_id: int, user_id: Optional[int]) -> None:
     if card_id in _RUNNING:
         return
@@ -698,6 +725,8 @@ async def run(card_id: int, user_id: Optional[int]) -> None:
     token = users.current_user_id.set(user_id)
     try:
         await _run(card_id, user_id)
+    except QuotaWait as qw:
+        _wait_quota(card_id, qw.until)
     except Exception as exc:  # noqa: BLE001
         logger.exception("photoset job failed")
         _set_meta(card_id, status="failed", step=f"Lỗi: {str(exc)[:200]}", error=str(exc)[:300])
@@ -771,7 +800,11 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                 prompt = box_prompt(name) if row is None else hand_prompt(name, shape, design, ref, row,
                                                                           ready=ref_turned, extra=extra)
                 raw_mid = None
-                for attempt in range(3):
+                attempt, hops = 0, 0
+                while attempt < 3:
+                    ok, until = kb.quota_state()
+                    if not ok and until:  # every account is out of quota: wait, don't burn a try
+                        raise QuotaWait(until, last_err or "BOQ_QUOTA_DAILY")
                     _set_meta(card_id, status="running", step=f"Tạo ảnh {i}/{total} · {label[2:]}"
                               + (f" (tạo lại vì ngược móng {qa_round})" if qa_round else "")
                               + (f" (thử lại {attempt})" if attempt else ""), current=key)
@@ -781,7 +814,17 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                     except Exception as exc:  # noqa: BLE001
                         last_err = str(exc)[:200]
                         logger.warning("photoset %s %s try %d: %s", code, key, attempt + 1, exc)
-                        await asyncio.sleep(20)
+                        if kb.is_quota_text(exc):
+                            ok, until = kb.quota_state()
+                            if not ok:
+                                raise QuotaWait(until, last_err)
+                            hops += 1
+                            if hops <= 3:  # another account still has quota: the pool switches to it
+                                await asyncio.sleep(5)
+                                continue
+                        attempt += 1
+                        if attempt < 3:  # real error: retry with a growing gap (Owner 09/12)
+                            await asyncio.sleep(RETRY_GAPS[attempt - 1])
                 if raw_mid is None:
                     break
                 _set_meta(card_id, step=f"AI soát chiều móng ảnh {i}/{total} · {label[2:]}")
@@ -884,6 +927,70 @@ def resume_all() -> int:
     for cid, uid, _b in todo:
         asyncio.get_event_loop().create_task(run(cid, uid))
     return len(todo)
+
+
+QUOTA_TICK_S = 60
+
+
+def quota_tick() -> int:
+    """Owner 09/12: cards sat on "Lỗi" because the Flow account ran out of quota.
+    Mark them "Chờ lượt", and once any account can generate again (another account
+    connected, or the daily quota reopened) re-queue them; the photo-set lock runs
+    the cards one after another. Returns how many cards/photos were re-queued."""
+    ok, until = kb.quota_state()
+    waiting: list[tuple[int, Optional[int]]] = []
+    singles: list[int] = []
+    with get_session() as s:
+        for c in s.exec(select(KanbanCard)).all():
+            m = dict(c.photoset or {})
+            keys = {v for k, v in (m.get("photos") or {}).items() if k != "white"}
+            failed = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id,
+                                                      KanbanPhoto.status == "failed")).all()
+            quota_failed = [p for p in failed if kb.is_quota_text((p.reject or {}).get("error"))]
+            st = m.get("status")
+            if st == "waiting_quota" or (st in ("partial", "failed", "done")
+                                         and any(p.id in keys for p in quota_failed)):
+                if st != "waiting_quota" and not ok:
+                    m.update(status="waiting_quota", retry_at=until, step=_wait_step(until))
+                    c.photoset = m
+                    s.add(c)
+                waiting.append((c.id, m.get("user_id")))
+            singles += [p.id for p in quota_failed if p.id not in keys]
+        s.commit()
+    if not ok:
+        return 0
+    n = 0
+    for cid, uid in waiting:
+        if cid in _RUNNING:
+            continue
+        retry_failed(cid)
+        _comment(cid, "Đã có tài khoản Flow còn lượt → tự tạo lại các ảnh đang chờ.")
+        asyncio.get_event_loop().create_task(run(cid, uid))
+        n += 1
+    for pid in singles:  # single-photo "Tạo lại" (after a reject) that hit the quota
+        with get_session() as s:
+            p = s.get(KanbanPhoto, pid)
+            if p is None or p.status != "failed":
+                continue
+            rej = dict(p.reject or {})
+            rej.pop("error", None)
+            p.reject, p.status, p.request_id = rej, "regenerating", None
+            s.add(p)
+            s.commit()
+        asyncio.get_event_loop().create_task(kb.regenerate_photo(pid, None))
+        n += 1
+    return n
+
+
+async def quota_watch() -> None:
+    while True:
+        await asyncio.sleep(QUOTA_TICK_S)
+        try:
+            n = quota_tick()
+            if n:
+                logger.info("kanban quota watch: re-queued %d card(s)/photo(s)", n)
+        except Exception:  # noqa: BLE001
+            logger.exception("kanban quota watch failed")
 
 
 def board_for_collection(board_id: int, key: str, name: str) -> int:
@@ -1013,7 +1120,7 @@ def summary(c: KanbanCard) -> Optional[dict]:
         return None
     return {k: m.get(k) for k in ("status", "step", "name", "shape", "collection_key", "collection_name",
                                   "folder", "files", "started_at", "finished_at", "error", "thumb",
-                                  "ai_guessed", "models")}
+                                  "ai_guessed", "models", "retry_at")}
 
 
 # ── Lane a: Canva thumbnail (Owner 09/12/2026) ────────────────────────────

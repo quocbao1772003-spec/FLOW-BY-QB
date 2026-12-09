@@ -142,6 +142,7 @@ async def lifespan(app: FastAPI):
         resumed = kanban_photoset.resume_all() + _kb.resume_regenerations() + _fix.resume_stale()
         if resumed:
             logger.info("resumed %d kanban photo-set job(s)", resumed)
+        asyncio.create_task(kanban_photoset.quota_watch(), name="kanban-quota-watch")
     except Exception:  # noqa: BLE001
         logger.exception("kanban photo-set resume failed")
     # Hosted MCP (/mcp/<token>) needs its session manager running.
