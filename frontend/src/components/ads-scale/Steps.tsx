@@ -259,7 +259,7 @@ export function Step4({ camp, setCamp, saveCamp, busy, onRe, prompt, setPrompt }
 
 const LIVE_ST: Record<string, string> = { pending: "Chờ", gen: "Đang tạo ảnh", qa: "Đang QA", ready: "Xong", approved: "Đã duyệt", rejected: "Từ chối", redo: "Làm lại", failed: "Lỗi" };
 
-export function Step5({ job, generating, hasProd }: { job: AsJob; generating: boolean; hasProd: boolean }) {
+export function Step5({ job, setJob, generating, hasProd }: { job: AsJob; setJob?(j: AsJob): void; generating: boolean; hasProd: boolean }) {
   const items = job.items || [];
   const pr = job.progress_json || {};
   const prods = job.products_json || [];
@@ -271,6 +271,14 @@ export function Step5({ job, generating, hasProd }: { job: AsJob; generating: bo
   const [exp, setExp] = useState<Record<string, boolean>>({});
   const [pv, setPv] = useState<{ it: AsItem; i: number } | null>(null);
   const imgs = viewable(job);
+  // 09/12: bản tự chỉnh NB3 có thể còn dựng sau khi GPT xong/lỗi -> tự đọc lại; job lỗi QA dừng ở bước này nên hiện luôn 2 bản ở đây
+  const twinRun = items.some((i) => i.twin?.status === "running");
+  useEffect(() => {
+    if (!twinRun || generating || !setJob) return;
+    const t = setInterval(() => asApi.job(job.id).then(setJob).catch(() => undefined), 5000);
+    return () => clearInterval(t);
+  }, [twinRun, generating, job.id, setJob]);
+  const patchIt = (n: AsItem) => setJob?.({ ...job, items: items.map((x) => (x.id === n.id ? { ...x, ...n } : x)) });
   const rows: { h: string; t: string; sku: string; img?: string | null; d: number; it?: AsItem }[] = items.length
     ? items.map((i) => { const p = prods.find((x) => x.handle === i.product_handle); return { h: i.id, t: p?.title || i.product_handle || `Creative ${i.idx + 1}`, sku: p?.sku || i.product_handle || "", img: p?.image, d: ITEM_DONE[i.status] ?? 0, it: i }; })
     : prods.filter((p) => p.picked !== false).map((p) => ({ h: p.handle, t: p.title, sku: p.sku || p.handle, img: p.image, d: 0 }));
@@ -313,6 +321,9 @@ export function Step5({ job, generating, hasProd }: { job: AsJob; generating: bo
               const c = k < r.d ? "as-done" : generating && k === r.d ? "as-run" : "";
               return <span key={s} className={`as-st ${c}`}>{c === "as-done" ? <AsIcon n="check" /> : c === "as-run" ? <AsIcon n="clock" /> : null}{c === "as-done" ? "Xong" : c === "as-run" ? "Đang chạy" : "Chờ"}</span>;
             })}
+            {r.it && (r.it.image_path || r.it.twin) && (
+              <div className="as-gtwin"><TwinPair it={r.it} job={job} onItem={patchIt} onOpen={() => setOpen(Math.max(0, imgs.findIndex((x) => x.id === r.it!.id)))} /></div>
+            )}
             {r.it && exp[r.h] && sortedParts(r.it).length > 0 && (
               <div className="as-gparts">
                 {sortedParts(r.it).map((p, k) => (

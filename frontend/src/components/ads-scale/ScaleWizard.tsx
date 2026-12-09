@@ -193,7 +193,7 @@ export function ScaleWizard({ jobId, onClose }: { jobId: string; onClose(): void
           {step === 2 && <Step2 job={job} setJob={setJob} presets={presets} busy={lock} act={act} />}
           {step === 3 && <Step3 job={job} busy={lock} onRe={() => void act("refcheck", {}, "Máy đang kiểm lại ảnh ref…")} />}
           {step === 4 && <Step4 camp={camp} setCamp={setCamp} saveCamp={saveCamp} busy={lock} onRe={() => void act("webscan", {}, "Máy đang đọc lại dữ liệu web…")} prompt={params.custom_prompt || ""} setPrompt={setPrompt} />}
-          {step === 5 && <Step5 job={job} generating={generating} hasProd={hasProd} />}
+          {step === 5 && <Step5 job={job} setJob={setJob} generating={generating} hasProd={hasProd} />}
           {step === 6 && <Step6 job={job} setJob={setJob} act={act} busy={lock} />}
         </fieldset>
       </div>
