@@ -846,6 +846,13 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                       else "AI soát: không chạy được")
             _comment(card_id, f"Ảnh {label}: xong bằng {used_model} ({note}). {qa_txt}.")
             _note_model(card_id, key, used_model)
+            if row is not None:  # Owner 09/12: thumb checked on its own (whole-hand QA missed it)
+                try:
+                    from flowboard.services import kanban_fixnail as fx
+                    _set_meta(card_id, step=f"AI soát riêng ngón cái ảnh {i}/{total} · {label[2:]}")
+                    await fx.thumb_guard(pid, user_id)
+                except Exception:  # noqa: BLE001
+                    logger.exception("thumb guard failed")
         with get_session() as s:
             ps = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id)).all()
             failed = [p for p in ps if p.status == "failed"]

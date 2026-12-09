@@ -253,3 +253,121 @@ async def picker(card_id: int) -> dict[str, Any]:
     dpath = await ps._media_path(mid) or wpath
     cells = await asyncio.to_thread(nail_orient.cells, dpath.read_bytes())
     return {"media_id": mid, "cells": cells}
+
+
+# ── Thumb guard (Owner 09/12: "vẫn ngược ngón cái") ──────────────────────
+# The whole-hand QA missed flipped thumbs: the thumb is turned ~45-90° from the other
+# four fingers, so "top/bottom" reasoning breaks. A separate vision check compares ONLY
+# the photo's thumb nail with the reference thumb nail (cell row/col 0, cuticle up),
+# describing both ends before deciding, and returns the thumb box -> NB3 region fix.
+_THUMB_SYSTEM = (
+    "You check ONE nail in a product photo of press-on nails. Image 2 is a single reference nail (the thumb nail "
+    "design): its CUTICLE end (the end that touches the skin) is at the TOP of Image 2 and its pointed FREE EDGE "
+    "(tip) is at the BOTTOM. Image 1 is a photo of a hand wearing the set. Find the THUMB in Image 1 (the short, "
+    "wide finger set apart and angled differently from the other four). Look only at the thumb nail. On the thumb "
+    "nail the cuticle end is where the nail meets the thumb's skin; the free edge is the pointed tip away from the "
+    "hand. First describe what motif/colour is at the cuticle end and at the free edge of the reference nail, then "
+    "the same for the photo's thumb nail. The design is FLIPPED when the photo's cuticle end shows what the "
+    "reference has at its free edge (and the other way round). If the design is symmetric or you cannot tell, "
+    "flipped=false. Also give the thumb nail bounding box in Image 1 as fractions of the image width/height. "
+    'Reply JSON only: {"ref_cuticle": "...", "ref_tip": "...", "photo_cuticle": "...", "photo_tip": "...", '
+    '"flipped": true|false, "confidence": 0-1, "box": {"x": 0-1, "y": 0-1, "w": 0-1, "h": 0-1}}'
+)
+THUMB_MAX_FIX = 2
+
+
+async def qa_thumb(photo_path: str, thumb_ref_path: str) -> dict:
+    import json
+    import re
+
+    from flowboard.services.llm.registry import run_llm
+
+    try:
+        text = await run_llm("vision", "Check the thumb nail direction.", system_prompt=_THUMB_SYSTEM,
+                             attachments=[photo_path, thumb_ref_path], timeout=150.0)
+        m = re.search(r"\{.*\}", text or "", re.S)
+        d = json.loads(m.group(0)) if m else {}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("thumb QA failed: %s", exc)
+        return {"flipped": None}
+    box = d.get("box") if isinstance(d.get("box"), dict) else None
+    try:
+        if box:
+            x, y, w, h = (float(box[k]) for k in ("x", "y", "w", "h"))
+            if max(x, y, w, h) > 1.5:  # model answered in pixels/percent
+                return {**d, "flipped": bool(d.get("flipped")), "box": None}
+            mx, my = w * 0.15, h * 0.15  # margin so the whole nail edge is inside the box
+            x0, y0 = max(0.0, x - mx), max(0.0, y - my)
+            box = {"x": x0, "y": y0, "w": min(1.0 - x0, w + 2 * mx), "h": min(1.0 - y0, h + 2 * my)}
+    except Exception:  # noqa: BLE001
+        box = None
+    conf = d.get("confidence")
+    try:
+        conf = float(conf)
+    except Exception:  # noqa: BLE001
+        conf = 1.0
+    return {**d, "flipped": bool(d.get("flipped")) and conf >= 0.5, "box": box}
+
+
+async def thumb_guard(photo_id: int, user_id: Optional[int] = None) -> dict:
+    """Check the thumb of one pending hand photo; flipped -> NB3 region edit of the thumb
+    (up to THUMB_MAX_FIX times). Returns the last check."""
+    from flowboard.services import nail_orient
+
+    res: dict = {"flipped": None}
+    for attempt in range(THUMB_MAX_FIX + 1):
+        with get_session() as s:
+            p = s.get(KanbanPhoto, photo_id)
+            if p is None or p.is_reference or p.status != "pending" or not p.media_id:
+                return {"skip": "status"}
+            if ((p.reject or {}).get("fix") or {}).get("status") == "running":
+                return {"skip": "fix running"}
+            card = s.get(KanbanCard, p.card_id)
+            meta = dict(card.photoset or {})
+            mid, label, card_id = p.media_id, p.label, card.id
+            white = meta.get("source_media")
+            if not white:
+                from sqlmodel import select
+                r = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id,
+                                                     KanbanPhoto.is_reference == True)).first()  # noqa: E712
+                white = r.media_id if r else None
+        shot = kb._shot_for(label)
+        if not shot or shot[2] is None or not white:
+            return {"skip": "no hand row"}
+        row = 0 if shot[2] == "top" else 1
+        wpath, ppath = await ps._media_path(white), await ps._media_path(mid)
+        if wpath is None or ppath is None:
+            return {"skip": "media"}
+        orefs = await ps.shot_refs(card_id, white, wpath, meta.get("design") or {})
+        down_path = await ps._media_path(orefs.get("down") or white) or wpath
+        cell = await asyncio.to_thread(nail_orient.nail_cell, down_path.read_bytes(), row, 0, False)
+        if cell is None:
+            return {"skip": "no thumb cell"}
+        tmp = ppath.parent / f".thumbref_{photo_id}.png"
+        tmp.write_bytes(cell)
+        try:
+            res = await qa_thumb(str(ppath.resolve()), str(tmp.resolve()))
+        finally:
+            tmp.unlink(missing_ok=True)
+        logger.info("thumb guard photo %s try %s: %s", photo_id, attempt, res)
+        if not res.get("flipped"):
+            return res
+        if attempt >= THUMB_MAX_FIX or not res.get("box"):
+            with get_session() as s:
+                s.add(KanbanComment(card_id=card_id, author="Phòng Ảnh SP", is_agent=True,
+                                    text=f"Ảnh {label}: AI soát riêng ngón cái vẫn thấy NGƯỢC sau {attempt} lần sửa "
+                                         "— cần người xem/khoanh 'Sửa móng này'."))
+                s.commit()
+            return res
+        with get_session() as s:
+            s.add(KanbanComment(card_id=card_id, author="Phòng Ảnh SP", is_agent=True,
+                                text=f"Ảnh {label}: AI soát riêng ngón cái thấy ngược design (chân móng: "
+                                     f"{str(res.get('photo_cuticle'))[:60]}; mẫu: {str(res.get('ref_cuticle'))[:60]}) "
+                                     "→ tự sửa đúng móng cái bằng Nano Banana 3 (sửa vùng)."))
+            s.commit()
+        _set_fix(photo_id, status="running", step="Đang xếp hàng (tự sửa ngón cái)", box=res["box"], row=row, col=0)
+        await run(photo_id, res["box"], row, 0,
+                  "The thumb nail design was upside down: the motif of the reference's cuticle end (top) must sit "
+                  "where the nail meets the thumb skin, and the reference's free-edge motif at the thumb's tip.",
+                  user_id)
+    return res

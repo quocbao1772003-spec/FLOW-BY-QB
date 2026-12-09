@@ -662,6 +662,11 @@ async def _clean_result(photo_id: int, rid: int, amin: float) -> None:
             p = s.get(KanbanPhoto, photo_id)
             if p is not None and _refresh_photo(s, p):
                 s.commit()
+    try:  # Owner 09/12: thumb checked on its own after every regeneration
+        from flowboard.services import kanban_fixnail as fx
+        await fx.thumb_guard(photo_id, users.current_user_id.get())
+    except Exception:  # noqa: BLE001
+        logger.exception("thumb guard failed")
 
 
 async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> None:
