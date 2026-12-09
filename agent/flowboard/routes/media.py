@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import logging
 
+import asyncio
+from pathlib import Path
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -19,26 +23,59 @@ bytes_router = APIRouter(tags=["media"])
 api_router = APIRouter(prefix="/api/media", tags=["media"])
 
 
+# 09/12 perf: media ids never change content -> let the browser keep them.
+_CACHE_HDR = {"Cache-Control": "private, max-age=31536000, immutable"}
+_THUMB_WIDTHS = (160, 320, 480, 800, 1600)
+THUMB_DIR = media_service.MEDIA_CACHE_DIR / "thumbs"
+
+
+def _thumb(src: Path, media_id: str, w: int) -> Optional[Path]:
+    """Downscaled JPEG copy (cached on disk). None when the file is not an image."""
+    if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        return None
+    out = THUMB_DIR / f"{media_id}_w{w}.jpg"
+    if out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
+        return out
+    try:
+        from PIL import Image
+
+        THUMB_DIR.mkdir(parents=True, exist_ok=True)
+        with Image.open(src) as im:
+            if im.width <= w:
+                return None
+            im = im.convert("RGB")
+            im.thumbnail((w, w * 4))
+            tmp = out.with_suffix(".tmp")
+            im.save(tmp, "JPEG", quality=84, optimize=True, progressive=True)
+            tmp.replace(out)
+        return out
+    except Exception:
+        logger.exception("thumb failed for %s", media_id)
+        return None
+
+
 @bytes_router.get("/media/{media_id:path}")
-async def get_media_bytes(media_id: str):
+async def get_media_bytes(media_id: str, w: Optional[int] = None):
     media_id = media_service.normalize_media_id(media_id)
     if not media_service.is_valid_media_id(media_id):
         raise HTTPException(status_code=400, detail="invalid media_id")
 
-    cached = media_service.cached_path(media_id)
-    if cached is not None:
-        return FileResponse(
-            path=str(cached),
-            media_type=media_service._mime_from_ext(cached.suffix),
-        )
-
-    # Cache miss — try one fetch through the stored URL.
-    result = await media_service.fetch_and_cache(media_id)
-    if result is None:
-        status = media_service.status(media_id)
-        return JSONResponse(status_code=404, content=status)
-    _bytes, mime, path = result
-    return FileResponse(path=str(path), media_type=mime)
+    path = media_service.cached_path(media_id)
+    mime = media_service._mime_from_ext(path.suffix) if path is not None else None
+    if path is None:
+        # Cache miss — try one fetch through the stored URL.
+        result = await media_service.fetch_and_cache(media_id)
+        if result is None:
+            status = media_service.status(media_id)
+            return JSONResponse(status_code=404, content=status)
+        _bytes, mime, path = result
+        path = Path(path)
+    if w:
+        width = next((x for x in _THUMB_WIDTHS if x >= w), _THUMB_WIDTHS[-1])
+        th = await asyncio.to_thread(_thumb, path, media_id, width)
+        if th is not None:
+            return FileResponse(path=str(th), media_type="image/jpeg", headers=_CACHE_HDR)
+    return FileResponse(path=str(path), media_type=mime, headers=_CACHE_HDR)
 
 
 @api_router.get("/{media_id}/status")

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { IconClose, IconPlus, IconTrash, IconUpload, IconExternal } from "../../canvas/icons";
-import { mediaUrl, uploadImageLocal } from "../../api/client";
+import { thumbUrl, uploadImageLocal } from "../../api/client";
 import { useBoardStore } from "../../store/board";
 import { useViewStore } from "../../store/view";
 import { useSessionStore } from "../../store/session";
@@ -123,7 +123,7 @@ function CardTile({ c, onOpen, onDragStart, dragging }: {
       onKeyDown={(e) => e.key === "Enter" && onOpen()}
       data-card={c.id}
     >
-      {c.cover_media_id && <img className="kb-card__img" src={mediaUrl(c.cover_media_id)} alt="" loading="lazy" draggable={false} />}
+      {c.cover_media_id && <img className="kb-card__img" src={thumbUrl(c.cover_media_id, 480)} alt="" loading="lazy" draggable={false} />}
       <div className="kb-card__body">
         {c.labels.length > 0 && (
           <div className="kb-labels">{c.labels.map((l, i) => <Label key={i} text={l.text} color={labelColor(l)} />)}</div>
@@ -538,13 +538,30 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
   const setView = useViewStore((s) => s.setView);
   const switchBoard = useBoardStore((s) => s.switchBoard);
 
+  // 09/12 perf: approving 5 photos in a row fired card + board refetches per click
+  // (each re-syncing the whole board). Now: optimistic update, one debounced
+  // refresh after the burst, and polls never overwrite an action still in flight.
+  const inflight = useRef(0);
   const load = useCallback(async () => {
     try {
-      setC(await kb.card(cardId));
+      const out = await kb.card(cardId);
+      if (inflight.current === 0) setC(out);
     } catch {
       onClose();
     }
   }, [cardId, onClose]);
+  const refreshT = useRef<number | null>(null);
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const refreshSoon = useCallback(() => {
+    if (refreshT.current !== null) window.clearTimeout(refreshT.current);
+    refreshT.current = window.setTimeout(() => {
+      refreshT.current = null;
+      void load();
+      onChangedRef.current();
+    }, 1200);
+  }, [load]);
+  useEffect(() => () => { if (refreshT.current !== null) window.clearTimeout(refreshT.current); }, []);
   useEffect(() => {
     void load();
     const t = window.setInterval(() => { if (!document.hidden) void load(); }, POLL_MS);
@@ -562,17 +579,21 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
   }
   // Owner 09/12: "bấm 1 lần chưa ăn" — every photo action locks its button,
   // shows the new state at once, then refreshes card + board.
-  async function act(id: number, fn: () => Promise<KbPhoto>) {
+  async function act(id: number, fn: () => Promise<KbPhoto>, optimistic?: Partial<KbPhoto>) {
     if (doing.has(id)) return;
+    const before = c?.photos?.find((x) => x.id === id);
+    if (optimistic && before) putPhoto({ ...before, ...optimistic });
     setDoing((d) => new Set(d).add(id));
+    inflight.current += 1;
     try {
       putPhoto(await fn());
-      await load();
-      onChanged();
     } catch (e) {
+      if (optimistic && before) putPhoto(before);
       window.alert(e instanceof Error ? e.message : String(e));
     } finally {
+      inflight.current -= 1;
       setDoing((d) => { const n = new Set(d); n.delete(id); return n; });
+      refreshSoon();
     }
   }
 
@@ -683,11 +704,11 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                     <div key={p.id}
                       className={`kb-ph__it${p.status === "rejected" || p.status === "failed" ? " kb-ph__it--bad" : ""}${p.status === "regenerating" ? " kb-ph__it--run" : ""}`}
                       onClick={() => setLb(i)}>
-                      {p.media_id ? <img src={mediaUrl(p.media_id)} alt="" loading="lazy" /> : <div style={{ aspectRatio: "1" }} />}
+                      {p.media_id ? <img src={thumbUrl(p.media_id, 480)} alt="" loading="lazy" /> : <div style={{ aspectRatio: "1" }} />}
                       <span className={`kb-ph__tag ${tag[1]}`}><Ic d={tag[2]} />{tag[0]}</span>
                       {p.status === "pending" && !p.is_reference && (
                         <span className="kb-ph__acts" onClick={(e) => e.stopPropagation()}>
-                          <button type="button" title="Duyệt ảnh này" disabled={doing.has(p.id)} onClick={() => void act(p.id, () => kb.approve(p.id))}>
+                          <button type="button" title="Duyệt ảnh này" disabled={doing.has(p.id)} onClick={() => void act(p.id, () => kb.approve(p.id), { status: "approved" })}>
                             <Ic d={P.tick} style={{ color: "#60dbb0" }} />
                           </button>
                           <button type="button" title="Từ chối, yêu cầu làm lại" onClick={() => setLb(i)}>
@@ -917,14 +938,15 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
 
       {lb !== null && photos[lb] && (
         <PhotoViewer ro={ro} photos={photos} index={lb} code={c.code} onIndex={setLb} onClose={() => setLb(null)}
-          onChanged={() => { void load(); onChanged(); }} onPhoto={putPhoto} />
+          onChanged={refreshSoon} onPhoto={putPhoto} onApprove={(id) => act(id, () => kb.approve(id), { status: "approved" })} />
       )}
     </div>
   );
 }
 
-function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChanged, onPhoto }: {
+function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChanged, onPhoto, onApprove }: {
   ro?: boolean; photos: KbPhoto[]; index: number; code: string | null; onIndex(i: number): void; onClose(): void; onChanged(): void;
+  onApprove(id: number): Promise<void>;
   onPhoto(p: KbPhoto): void;
 }) {
   const lbRef = useRef<HTMLDivElement>(null);
@@ -1003,23 +1025,16 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
     }
   }
 
-  async function approve() {
-    setBusy(true);
-    try {
-      onPhoto(await kb.approve(p.id));
-      onChanged();
-    } catch (e) {
-      window.alert(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+  function approve() {
+    // 09/12 perf: optimistic — no lock, no refetch per click (act() refreshes once after the burst).
+    void onApprove(p.id);
   }
 
   const canReview = !p.is_reference && p.status !== "regenerating";
   return (
     <div className="kb-lb" ref={lbRef} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="kb-lb__stage">
-        {p.media_id && <img ref={imgRef} src={mediaUrl(p.media_id)} alt="" draggable={false} onLoad={() => force((n) => n + 1)}
+        {p.media_id && <img ref={imgRef} src={thumbUrl(p.media_id, 1600)} alt="" draggable={false} onLoad={() => force((n) => n + 1)}
           className={fix ? "kb-fix-img" : undefined}
           onPointerDown={(e) => { if (!fix) return; e.preventDefault(); (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = relPt(e); setFix({ ...fix, sel: null }); }}
           onPointerMove={(e) => {
@@ -1037,7 +1052,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
         </button>
         <div className="kb-lb__strip">
           {photos.map((x, j) => (
-            x.media_id ? <img key={x.id} src={mediaUrl(x.media_id)} alt=""
+            x.media_id ? <img key={x.id} src={thumbUrl(x.media_id, 160)} alt="" loading="lazy"
               className={`${j === index ? "on" : ""}${(x.status === "rejected" || x.status === "failed") && j !== index ? " bad" : ""}`}
               onClick={() => onIndex(j)} /> : null
           ))}
@@ -1092,7 +1107,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
             {pickErr && <div className="kb-rej__ai" style={{ color: "#f66950" }}>{pickErr}</div>}
             {picker && (
               <div className="kb-fix-pick">
-                <img src={mediaUrl(picker.media_id)} alt="" draggable={false} />
+                <img src={thumbUrl(picker.media_id, 800)} alt="" draggable={false} />
                 {picker.cells.map((c) => (
                   <button key={`${c.row}-${c.col}`} type="button" aria-label={`Móng ${c.row ? "dưới" : "trên"} ${c.col + 1}`}
                     className={`kb-fix-cell${fix.pick?.row === c.row && fix.pick?.col === c.col ? " on" : ""}`}
@@ -1136,7 +1151,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
             <div className="kb-sec__t" style={{ marginTop: 6 }}>Lịch sử ảnh này</div>
             {p.history.slice().reverse().map((h, j) => (
               <div key={j} className="kb-gen__row" style={{ color: "var(--fg-3)", gap: 8 }}>
-                <img src={mediaUrl(h.media_id)} alt="" className="kb-hist" />
+                <img src={thumbUrl(h.media_id, 320)} alt="" loading="lazy" className="kb-hist" />
                 <span className={`kb-dot kb-dot--${j === 0 ? "ok" : "wait"}`} />
                 {h.note} · {fmtTime(h.at)}
               </div>

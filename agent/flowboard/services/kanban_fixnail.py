@@ -165,6 +165,8 @@ async def run(photo_id: int, box: dict, row: int, col: int, note: str, user_id: 
                 break
             except Exception as exc:  # noqa: BLE001
                 last = str(exc)[:200]
+                if "UNSAFE_ALL" in last:
+                    break  # _edit already walked the whole UNSAFE ladder
                 await asyncio.sleep(15)
         if raw_mid is None:
             raise RuntimeError(kb.friendly_error(last))

@@ -379,7 +379,7 @@ def upsert_card(body: CardUpsert):
 @router.get("/cards/{ref}")
 def get_card(ref: str, board_id: Optional[int] = None):
     c = kb.find_card(ref, board_id, view=True)
-    kb.sync_board(c.board_id)
+    kb.sync_card(c.id)
     with get_session() as s:
         return kb.card_out(s, s.get(KanbanCard, c.id), full=True)
 
@@ -786,7 +786,7 @@ def approve_photo(photo_id: int):
         s.refresh(p)
         card = s.get(KanbanCard, p.card_id)
         out = kb.photo_out(p)
-    kb.sync_board(card.board_id)
+    kb.sync_card(card.id)  # 09/12 perf: only this card, not the whole board
     return out
 
 

@@ -555,6 +555,12 @@ export function mediaUrl(mediaId: string): string {
   return `/media/${encodeURIComponent(clean)}`;
 }
 
+/** Downscaled JPEG of an image (server-side cached). 09/12 perf: grids/strips
+ *  were loading 2k PNGs (~5 MB each). */
+export function thumbUrl(mediaId: string, w: number): string {
+  return `${mediaUrl(mediaId)}?w=${w}`;
+}
+
 // ── Upload ───────────────────────────────────────────────────────────────────
 
 export interface UploadResponse {

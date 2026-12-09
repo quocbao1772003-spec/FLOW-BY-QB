@@ -279,6 +279,8 @@ def _refresh_photo(s, p: KanbanPhoto) -> bool:
     req = s.get(Request, p.request_id)
     if req is None or req.status in ("queued", "running"):
         return False
+    if p.id in _LADDER:  # _clean_result is about to resend with a softer prompt
+        return False
     rej = dict(p.reject or {})
     if req.status == "done":
         mids = [m for m in ((req.result or {}).get("media_ids") or []) if isinstance(m, str) and m]
@@ -305,6 +307,9 @@ def friendly_error(err: str) -> str:
     """Owner 09/12: raw Google errors ('BOQ_RPC_7_PERMISSION_DENIED — )]}'…') told him nothing."""
     e = str(err or "")
     u = e.upper()
+    if "UNSAFE" in u:
+        return ("Google chặn ảnh này vì bộ lọc nội dung (đã tự đổi câu lệnh, seed và model 3 lần vẫn bị chặn). "
+                "Bấm Thử lại để chạy thêm, hoặc dùng Sửa móng này / Sửa vùng nhỏ hơn.")
     if "MODEL_ACCESS_DENIED" in u or "PERMISSION_DENIED" in u:
         msg = "Google không cho tài khoản Flow này dùng model đã chọn — đã thử model/tài khoản khác"
     elif "QUOTA" in u or "RESOURCE_EXHAUSTED" in u:
@@ -356,40 +361,66 @@ def _photo_counts(photos: list[KanbanPhoto]) -> dict:
     return out
 
 
+def _sync_cards(s, cards: list, by_auto: dict, photos_by_card: dict) -> bool:
+    changed = False
+    for c in cards:
+        photos = photos_by_card.get(c.id, [])
+        for p in photos:
+            changed |= _refresh_photo(s, p)
+        key = None
+        counts = _photo_counts(photos)
+        if counts["total"] and counts["approved"] == counts["total"]:
+            key = "complete"
+        elif counts["regenerating"]:
+            key = "running"
+        else:
+            g = gen_state(s, c.node_id)
+            if g and g["status"] in ("running", "done", "failed"):
+                key = g["status"]
+        if key and key != c.auto_key:
+            first = c.auto_key is None
+            c.auto_key = key
+            # First look at a node that had already finished before it was
+            # attached: just remember the state, don't yank the card.
+            target = None if (first and key in ("done", "failed")) else by_auto.get(key)
+            if target is not None and target.id != c.list_id:
+                c.list_id = target.id
+                c.pos = _end_pos(s, target.id)
+            c.updated_at = now()
+            s.add(c)
+            changed = True
+    return changed
+
+
+def _photos_by_card(s, card_ids: list) -> dict:
+    out: dict = {}
+    if not card_ids:
+        return out
+    for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id.in_(card_ids))).all():
+        out.setdefault(p.card_id, []).append(p)
+    return out
+
+
 def sync_board(board_id: int) -> None:
     """Refresh regenerations and auto-move cards whose job state changed."""
     with get_session() as s:
         lists = s.exec(select(KanbanList).where(KanbanList.board_id == board_id)).all()
         by_auto = {l.auto_status: l for l in lists if l.auto_status}
         cards = s.exec(select(KanbanCard).where(KanbanCard.board_id == board_id)).all()
-        changed = False
-        for c in cards:
-            photos = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id)).all()
-            for p in photos:
-                changed |= _refresh_photo(s, p)
-            key = None
-            counts = _photo_counts(photos)
-            if counts["total"] and counts["approved"] == counts["total"]:
-                key = "complete"
-            elif counts["regenerating"]:
-                key = "running"
-            else:
-                g = gen_state(s, c.node_id)
-                if g and g["status"] in ("running", "done", "failed"):
-                    key = g["status"]
-            if key and key != c.auto_key:
-                first = c.auto_key is None
-                c.auto_key = key
-                # First look at a node that had already finished before it was
-                # attached: just remember the state, don't yank the card.
-                target = None if (first and key in ("done", "failed")) else by_auto.get(key)
-                if target is not None and target.id != c.list_id:
-                    c.list_id = target.id
-                    c.pos = _end_pos(s, target.id)
-                c.updated_at = now()
-                s.add(c)
-                changed = True
-        if changed:
+        # 09/12 perf: one photo query for the whole board instead of one per card.
+        if _sync_cards(s, cards, by_auto, _photos_by_card(s, [c.id for c in cards])):
+            s.commit()
+
+
+def sync_card(card_id: int) -> None:
+    """Same as sync_board but for one card (approve/reject of a single photo)."""
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        if c is None:
+            return
+        lists = s.exec(select(KanbanList).where(KanbanList.board_id == c.board_id)).all()
+        by_auto = {l.auto_status: l for l in lists if l.auto_status}
+        if _sync_cards(s, [c], by_auto, _photos_by_card(s, [c.id])):
             s.commit()
 
 
@@ -435,8 +466,11 @@ def _photoset_summary(c: KanbanCard) -> Optional[dict]:
     return kanban_photoset.summary(c)
 
 
-def card_out(s, c: KanbanCard, full: bool = False) -> dict:
-    photos = sort_photos(s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id)).all())
+def card_out(s, c: KanbanCard, full: bool = False, photos: Optional[list] = None,
+             n_comments: Optional[int] = None) -> dict:
+    if photos is None:
+        photos = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id)).all()
+    photos = sort_photos(photos)
     g = gen_state(s, c.node_id)
     # Owner 03/12: cover = white-background photo; else the node's newest image; else the first photo.
     cover = next((p.media_id for p in photos if p.media_id and is_white(p)), None)
@@ -444,7 +478,8 @@ def card_out(s, c: KanbanCard, full: bool = False) -> dict:
         cover = (g or {}).get("media_id")
     if not cover:
         cover = next((p.media_id for p in photos if p.media_id), None)
-    n_comments = len(s.exec(select(KanbanComment.id).where(KanbanComment.card_id == c.id)).all())
+    if n_comments is None:
+        n_comments = len(s.exec(select(KanbanComment.id).where(KanbanComment.card_id == c.id)).all())
     out = {
         "id": c.id, "board_id": c.board_id, "list_id": c.list_id, "pos": c.pos,
         "code": c.code, "title": c.title, "description": c.description,
@@ -475,12 +510,18 @@ def board_out(board_id: int) -> dict:
         b = s.get(KanbanBoard, board_id)
         lists = s.exec(select(KanbanList).where(KanbanList.board_id == board_id).order_by(KanbanList.pos, KanbanList.id)).all()
         cards = s.exec(select(KanbanCard).where(KanbanCard.board_id == board_id).order_by(KanbanCard.pos, KanbanCard.id)).all()
+        ids = [c.id for c in cards]
+        photos = _photos_by_card(s, ids)
+        n_cm: dict = {}
+        if ids:
+            for cid in s.exec(select(KanbanComment.card_id).where(KanbanComment.card_id.in_(ids))).all():
+                n_cm[cid] = n_cm.get(cid, 0) + 1
         return {
             "id": b.id, "name": b.name, "owner_user_id": b.owner_user_id, "flow_board_id": b.flow_board_id,
             "owner_name": owner_name(b.owner_user_id), "can_edit": can_open(b),
             "can_delete": can_delete(b.owner_user_id),
             "lists": [{"id": l.id, "name": l.name, "pos": l.pos, "auto_status": l.auto_status} for l in lists],
-            "cards": [card_out(s, c) for c in cards],
+            "cards": [card_out(s, c, photos=photos.get(c.id, []), n_comments=n_cm.get(c.id, 0)) for c in cards],
         }
 
 
@@ -503,6 +544,8 @@ _ANALYSE_SYSTEM = (
 _POSE_WORDS = ("dáng", "tư thế", "pose", "ngón thừa", "thừa ngón", "6 ngón", "sáu ngón", "bàn tay")
 _DESIGN_CACHE: dict[int, dict] = {}
 _BG: set = set()
+_LADDER: set = set()  # photo ids whose UNSAFE retry ladder is running
+_STAR_CHIP = "dấu ✦"
 
 
 def _shot_for(label: Optional[str]):
@@ -607,11 +650,50 @@ async def _clean_result(photo_id: int, rid: int, amin: float) -> None:
     """Wait for the request, then strip the ✦ / AI badge like the photoset pipeline."""
     from flowboard.services import kanban_finish as fin
     from flowboard.services import kanban_photoset as ps
+    _LADDER.add(photo_id)
+    try:
+        await _clean_result_inner(photo_id, rid, amin, fin, ps)
+    finally:
+        _LADDER.discard(photo_id)
+        with get_session() as s:  # pull the final state now (marks failed with the friendly text)
+            p = s.get(KanbanPhoto, photo_id)
+            if p is not None and _refresh_photo(s, p):
+                s.commit()
+
+
+async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> None:
     t0 = asyncio.get_event_loop().time()
-    while asyncio.get_event_loop().time() - t0 < 1800:
+    step = 0
+    while asyncio.get_event_loop().time() - t0 < 2400:
         await asyncio.sleep(5)
         with get_session() as s:
             r = s.get(Request, rid)
+            if r is not None and r.status == "failed" and ps.is_unsafe(r.error) and step < len(ps.UNSAFE_LADDER):
+                # Owner 09/12: UNSAFE_GENERATION -> softer prompt / new seed / NB2.1, automatically.
+                level, model = ps.UNSAFE_LADDER[step]
+                step += 1
+                p = s.get(KanbanPhoto, photo_id)
+                if p is None or p.request_id != rid:
+                    return
+                params = dict(r.params or {})
+                params["prompt"] = ps.safe_prompt((p.reject or {}).get("prompt") or params.get("prompt") or "", level)
+                params["image_model"] = model
+                if model != ps.MODEL:
+                    params.pop("thinking_level", None)
+                nreq = Request(node_id=None, type="edit_image", params=params, status="queued")
+                s.add(nreq)
+                s.commit()
+                s.refresh(nreq)
+                rid = nreq.id
+                p.request_id = rid
+                s.add(p)
+                s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True,
+                                    text=f"Ảnh {p.label or p.id}: Google chặn (bộ lọc nội dung) → tự đổi câu lệnh"
+                                         f"{' + Nano Banana 2.1' if model != ps.MODEL else ''}, thử lại lần {step}."))
+                s.commit()
+                from flowboard.worker.processor import get_worker
+                get_worker().enqueue(rid)
+                continue
             if r is None or r.status in ("failed", "timeout", "canceled"):
                 return
             if r.status != "done":
@@ -665,11 +747,13 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
             s.expunge(p)
             if card is not None:
                 s.expunge(card)
-        plan = await _plan_regen(p, card, ref_media)
         shot = _shot_for(p.label)
         amin = shot[5] if shot else 0.10
+        if await _star_only_fix(p, amin):
+            return
+        plan = await _plan_regen(p, card, ref_media)
         params: dict[str, Any] = {
-            "prompt": plan["prompt"], "source_media_id": plan["source"],
+            "prompt": _ps().safe_prompt(plan["prompt"]), "source_media_id": plan["source"],
             "ref_media_ids": [plan.get("ref") or ref_media] if (plan.get("ref") or ref_media) else [],
             "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": REGEN_MODEL,
             "image_resolution": "2k", "thinking_level": "medium", "strict_model": True,
@@ -719,6 +803,44 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
                 s.commit()
     finally:
         users.current_user_id.reset(token)
+
+
+def _ps():
+    from flowboard.services import kanban_photoset as ps
+    return ps
+
+
+async def _star_only_fix(p: KanbanPhoto, amin: float) -> bool:
+    """Owner 09/12: reject only for the ✦ mark -> don't redraw the photo. Strip it by
+    code (crop/inpaint of the known badge spot). False -> fall back to the model edit."""
+    rej = dict(p.reject or {})
+    chips = [str(c).lower() for c in (rej.get("chips") or [])]
+    if (rej.get("reason") or "").strip() or not chips or not all(_STAR_CHIP in c for c in chips) or rej.get("error"):
+        return False
+    from flowboard.services import kanban_finish as fin
+    ps = _ps()
+    path = await ps._media_path(p.media_id)
+    if path is None:
+        return False
+    try:
+        png, note = await asyncio.to_thread(fin.clean, path.read_bytes(), amin)
+    except Exception:  # noqa: BLE001
+        return False
+    if not note.startswith("xoá"):
+        return False  # mark not at the usual spot (e.g. over a nail) -> NB3 edit
+    mid = ps._save_local_media(png)
+    with get_session() as s:
+        q = s.get(KanbanPhoto, p.id)
+        hist = list(q.history or [])
+        hist.append({"media_id": mid, "at": iso(now()), "note": "Xoá dấu ✦ bằng code: " + note})
+        q.history, q.media_id, q.status, q.updated_at = hist, mid, "pending", now()
+        rej.pop("error", None)
+        q.reject = rej
+        s.add(q)
+        s.add(KanbanComment(card_id=q.card_id, author="AI", is_agent=True,
+                            text=f"Ảnh {q.label or q.id}: chỉ lỗi dấu ✦ → đã xoá bằng code, không tạo lại ảnh."))
+        s.commit()
+    return True
 
 
 def start_regenerate(photo_id: int) -> None:
