@@ -323,6 +323,9 @@ class KanbanCard(SQLModel, table=True):
     checklist: list = Field(default_factory=list, sa_column=Column(JSON))   # [{text,done}]
     node_id: Optional[int] = None          # main Flowboard node (progress + cover)
     auto_key: Optional[str] = None         # last auto status that moved the card
+    # Owner 09/12: product-photo-set job started from the "Thẻ mới" popup
+    # (services/kanban_photoset.py): {status,name,shape,collection,step,design,photos,...}
+    photoset: dict = Field(default_factory=dict, sa_column=Column(JSON))
     created_by: str = ""
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)

@@ -217,3 +217,33 @@ def test_cover_is_white_background_photo(client):
         {"label": "1 Nền sạch", "media_id": "ref2", "is_reference": True},
     ]}).json()
     assert c2["cover_media_id"] == "ref2" and c2["photos"][0]["media_id"] == "ref2"
+
+
+def test_photoset_popup_creates_card_and_suggests_code(client, monkeypatch):
+    """Owner 09/12: popup "Thẻ mới" → card in 'Đang tạo ảnh' + white reference + 5 shots queued."""
+    import io
+    from PIL import Image
+    from flowboard.services import kanban_photoset as ps
+
+    started = []
+    monkeypatch.setattr(ps, "start", lambda cid: started.append(cid))
+    b = _board(client)
+    client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "QB_LNY27_20", "labels": ["Tết 2027"]})
+    cols = client.get("/api/kanban/collections").json()["collections"]
+    assert cols[0]["key"] == "LNY27" and cols[0]["next_code"] == "QB_LNY27_21" and cols[0]["name"] == "Tết 2027"
+    assert client.get("/api/kanban/next-code?prefix=PA&collection=SPR27").json()["code"] == "PA_SPR27_01"
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), "white").save(buf, "PNG")
+    up = client.post("/api/upload-local", files={"file": ("w.png", buf.getvalue(), "image/png")}).json()
+    body = {"board_id": b["id"], "name": "bluebell mist", "code": "pa_spr27_01", "collection_key": "spr27",
+            "collection_name": "Spring 2027", "shape": "almond", "white_media_id": up["media_id"]}
+    bad = client.post("/api/kanban/cards/photoset", json={**body, "name": "Aqua Splash Cat-Eye"})
+    assert bad.status_code == 422
+    c = client.post("/api/kanban/cards/photoset", json=body).json()
+    assert started == [c["id"]] and c["code"] == "PA_SPR27_01" and c["title"] == "Bluebell Mist"
+    assert c["list_id"] == next(l["id"] for l in b["lists"] if l["auto_status"] == "running")
+    assert c["photoset"]["status"] == "queued" and c["photo_counts"]["regenerating"] == 5
+    assert c["photos"][0]["is_reference"] and c["photos"][0]["media_id"] == up["media_id"]
+    assert client.post("/api/kanban/cards/photoset", json=body).status_code == 409
+    assert ps.seo_base("PA_SPR27_01", "Bluebell Mist", "Spring 2027", "almond") == \
+        "PA_SPR27_01_bluebell-mist-spring-press-on-nails-almond_"

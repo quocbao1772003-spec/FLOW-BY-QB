@@ -62,6 +62,13 @@ def init_db() -> None:
                 conn.exec_driver_sql("ALTER TABLE board ADD COLUMN owner_user_id INTEGER")
                 conn.commit()
 
+        # KanbanCard.photoset — product-photo-set job (Owner 09/12/2026).
+        if insp.has_table("kanbancard"):
+            kc_cols = {c["name"] for c in insp.get_columns("kanbancard")}
+            if "photoset" not in kc_cols:
+                conn.exec_driver_sql("ALTER TABLE kanbancard ADD COLUMN photoset JSON")
+                conn.commit()
+
     SQLModel.metadata.create_all(engine)
 
 

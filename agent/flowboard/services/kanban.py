@@ -296,6 +296,12 @@ def photo_out(p: KanbanPhoto) -> dict:
     }
 
 
+def _photoset_summary(c: KanbanCard) -> Optional[dict]:
+    from flowboard.services import kanban_photoset
+
+    return kanban_photoset.summary(c)
+
+
 def card_out(s, c: KanbanCard, full: bool = False) -> dict:
     photos = sort_photos(s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id)).all())
     g = gen_state(s, c.node_id)
@@ -313,6 +319,7 @@ def card_out(s, c: KanbanCard, full: bool = False) -> dict:
         "checklist": c.checklist or [], "node_id": c.node_id,
         "cover_media_id": cover, "gen": g, "photo_counts": _photo_counts(photos),
         "comment_count": n_comments, "created_by": c.created_by,
+        "photoset": _photoset_summary(c),
         "created_at": iso(c.created_at), "updated_at": iso(c.updated_at),
     }
     if full:

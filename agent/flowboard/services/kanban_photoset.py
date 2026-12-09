@@ -1,0 +1,633 @@
+"""Product-photo set from one white-background nail photo (Owner 09/12/2026).
+
+The "Thẻ mới" popup on the Kanban page uploads the approved white-background
+tray photo + name/code/collection/shape and starts this job. It runs the SAME
+flow the Owner approved for QB_PT27 / QB_LNY27 v2 (Team-ý-tưởng-2:
+research/ref-official/QUY-TRINH.md + PROMPTS.md, scripts/pt27_set.py,
+scripts/lny27_finish.py) instead of a new pipeline:
+
+1. vision reads the 10 nails (2 rows × thumb→pinky, motif at cuticle vs
+   pointed free edge) — the per-nail text pt27_set.py had typed by hand;
+2. Nano Banana Pro ``edit_image`` on the official reference photos
+   (02 silver ring + 03 gold pearl = TOP row, 06 close-up + 01 deep skin =
+   BOTTOM row, 04 box = both rows), one at a time (parallel edit_image trips
+   Google's UNUSUAL_ACTIVITY), up to 3 tries each;
+3. remove the ✦ / "AI" pill (kanban_finish), store the clean PNG as the card
+   photo (status "pending" → Owner reviews), write SEO-named JPGs to
+   ``<storage>/product_sets/<CODE>/``;
+4. card: "Đang tạo ảnh" while running → "Chờ duyệt" when done.
+
+Fingers pointing UP (02, 03) get the design rotated 180° along the nail
+(never mirrored) + a dedicated THUMB sentence — the rules learnt in Owner
+review rounds (lessons 01–03/12).
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import logging
+import os
+import re
+import time
+import unicodedata
+import uuid
+import zipfile
+from pathlib import Path
+from typing import Any, Optional
+
+from sqlmodel import select
+
+from flowboard.config import STORAGE_DIR
+from flowboard.db import get_session
+from flowboard.db.models import Asset, KanbanCard, KanbanComment, KanbanList, KanbanPhoto, Node, Request
+from flowboard.services import kanban as kb
+from flowboard.services import users
+
+logger = logging.getLogger(__name__)
+
+MODEL = "NANO_BANANA_PRO"
+SETS_DIR = STORAGE_DIR / "product_sets"
+SHAPES = ("almond", "square", "coffin", "stiletto", "oval", "round")
+
+# Official reference photos (ref-official/clean, uploaded to Flow board 36).
+_DEFAULT_REFS = {"02": 942, "03": 943, "06": 944, "01": 945, "04": 946}
+
+
+def ref_nodes() -> dict[str, int]:
+    raw = os.getenv("FLOWBOARD_PHOTOSET_REFS", "")
+    out = dict(_DEFAULT_REFS)
+    for part in raw.split(","):
+        if ":" in part:
+            k, v = part.split(":", 1)
+            if k.strip() in out and v.strip().isdigit():
+                out[k.strip()] = int(v)
+    return out
+
+
+# key, ref, row, card label, SEO suffix, unstar AMIN (lny27_finish.SHOT)
+SHOTS = [
+    ("2_hand02", "02", "top", "2 Tay nhẫn bạc", "02-hand-silver-ring", 0.10),
+    ("3_hand03", "03", "top", "3 Tay nhẫn vàng", "03-hand-gold-pearl", 0.29),
+    ("4_hand06", "06", "bottom", "4 Tay cận", "04-hand-closeup", 0.10),
+    ("5_hand01", "01", "bottom", "5 Tay da đen", "05-hand-deep-skin", 0.29),
+    ("6_box", "04", None, "6 Hộp", "06-box", 0.10),
+]
+WHITE_LABEL = "1 Nền sạch"
+
+# ── prompts: verbatim from scripts/pt27_set.py (ref-official/PROMPTS.md) ──
+
+SCENE = {
+    "02": "a LEFT hand, back of hand to camera, fingers spread pointing up, cream knit sweater cuff, chunky silver ring on the ring finger, soft light-grey wall.",
+    "03": "a LEFT hand flat on a white surface, back of hand to camera, fingers pointing up, gold rings with a pearl, cream cable-knit sweater at the bottom left.",
+    "06": "a RIGHT hand, palm toward camera, fingers curled into a loose fist so the nail tops face the lens, thumb raised along the left side.",
+    "01": "a RIGHT hand with deep brown skin, palm toward camera, four fingers bent toward the lens, thumb horizontal at the left, gold script name rings and gold rings, soft white seamless background.",
+}
+READ = {
+    "02": "The thumb is the single nail at the lower right. The four upright nails from RIGHT to LEFT are index, middle (tallest), ring, pinky (far left).",
+    "03": "The thumb is the single nail at the lower right. The four upright nails from RIGHT to LEFT are index, middle (tallest), ring, pinky (far left).",
+    "06": "The thumb is the single nail pointing up at the top left. The four curled nails from top to bottom are index, middle, ring, pinky.",
+    "01": "Thumb nail is the horizontal one at the lower left (tip pointing right). The four curled nails from the top-left one down to the lowest right one are index, middle, ring, pinky.",
+}
+ORIENT_UP = ("The fingers point UP, so each nail's pointed free edge is at the TOP: rotate each design 180 degrees "
+             "along the nail axis (do not mirror) so the free-edge motif sits at the top.")
+ORIENT_DN = ("The fingers curl toward the camera, so each nail's pointed free edge points DOWN-LEFT; keep the same "
+             "up/down orientation as Image 1.")
+ORIENT = {"02": ORIENT_UP, "03": ORIENT_UP, "06": ORIENT_DN, "01": ORIENT_DN}
+
+
+def _nm(t: str) -> str:
+    """'Image 1/2' in a prompt made the model edit the wrong picture (lesson 03/12)."""
+    return (t.replace("Image 2's", "the edited photo's").replace("Image 2 is the photo to edit:", "Edit this photo:")
+            .replace("in Image 2", "in the photo").replace("of Image 2", "of the photo")
+            .replace("Image 1", "the flat-lay nail image").replace("Image 2", "the photo")
+            .replace(". the flat-lay", ". The flat-lay"))
+
+
+def _shape_line(shape: str) -> str:
+    if shape == "almond":
+        return "keep the almond shape and length of Image 2's nails."
+    return f"give every nail the same {shape} shape and length as the nails in Image 1 (natural, realistic)."
+
+
+def hand_prompt(name: str, shape: str, design: dict, ref: str, row: str) -> str:
+    n = design[row]
+    return _nm(
+        f'Image 2 is the photo to edit: {SCENE[ref]} Image 1 shows the target press-on nails "{name}" ({shape}).\n'
+        f"Only change the nails in Image 2 so they wear the {row} row of Image 1, thumb to pinky:\n"
+        f"thumb = {n[0]}; index = {n[1]}; middle = {n[2]}; ring = {n[3]}; pinky = {n[4]}.\n{READ[ref]}\n{ORIENT[ref]}\n"
+        "THUMB: the thumb nail wears exactly nail 1 of Image 1, with the motif at the same end (cuticle or pointed tip) as in Image 1; do not flip it end-to-end.\n"
+        "Copy each design faithfully from Image 1: same base colour, same motifs in the same places, same line work, same 3D elements, same amount of colour (a pale nail stays pale). Do not redesign, add, remove, simplify, mirror or swap designs between nails.\n"
+        f"Keep the hand, pose, fingers, skin, rings, sleeve, background, framing and lighting of Image 2 unchanged; {_shape_line(shape)}\n"
+        "Photorealism: real glossy gel top coat, nails sit flush on the nail bed with a clean cuticle line, realistic skin texture and knuckle creases on every finger including the thumb, same skin tone on all fingers. Natural, soft, not over-sharpened, not oversaturated.\n"
+        "No added text, no watermark, no sparkle icon.")
+
+
+def box_prompt(name: str) -> str:
+    return _nm(
+        f'Image 2 is the photo to edit: ten press-on nails in a clear plastic box. Image 1 shows the target nails "{name}".\n'
+        "Only change the ten nails in Image 2 so they look exactly like the nails in Image 1: the box's top row = Image 1 top row, left to right; the box's bottom row = Image 1 bottom row, left to right (biggest on the left, smallest on the right), cuticle end up and pointed tip down exactly as in Image 1.\n"
+        "Copy every design faithfully: same colours, motifs in the same places, same 3D elements, same amount of colour. Do not add, remove or mirror anything.\n"
+        'Keep every nail exactly where it is in Image 2 - same size, shape, angle and position inside the white insert - and keep the box, lid, props, "Handora Nails" text, background and lighting unchanged.\n'
+        "Natural, soft, not over-sharpened, not oversaturated. No added text, no watermark, no sparkle icon.")
+
+
+# ── design read-out (the per-nail text pt27_set.py had typed by hand) ─────
+
+_DESIGN_SYSTEM = (
+    "You describe press-on nail designs so an image-editing model can copy them onto a hand. "
+    "The image is a flat-lay of ten press-on nails on a white background in two rows of five. On every nail the "
+    "CUTICLE end is at the TOP and the POINTED FREE EDGE is at the BOTTOM. In each row nail 1 (left, biggest) is the "
+    "thumb and nail 5 (right, smallest) is the pinky. For EACH nail write one short English description (12-35 words): "
+    "base colour and finish, then every motif and exactly where it sits (near the cuticle / in the middle / at the "
+    "pointed free edge / left or right side), 3D elements, crystals, pearls, gold or silver lines. Describe only what "
+    "you see; never invent elements; a pale nail stays pale. Never write the words cat-eye, magnetic, velvet or chrome "
+    "band: for a shimmer or glow finish write '<colour> fine shimmer finish with the same soft glow as Image 1, no "
+    "diagonal band'. Reply with JSON only: "
+    '{"top": ["thumb", "index", "middle", "ring", "pinky"], "bottom": [same 5], '
+    '"summary_vi": "<1 câu tiếng Việt tóm tắt mẫu>"}'
+)
+
+
+def _fallback_design() -> dict:
+    out = {}
+    for row in ("top", "bottom"):
+        out[row] = [f"exactly the design of nail {i} of the {row} row of Image 1" for i in range(1, 6)]
+    out["summary_vi"] = "Không đọc được design bằng AI — prompt chép theo vị trí móng."
+    out["fallback"] = True
+    return out
+
+
+def _parse_design(text: str) -> Optional[dict]:
+    m = re.search(r"\{.*\}", text or "", re.S)
+    if not m:
+        return None
+    try:
+        d = json.loads(m.group(0))
+    except ValueError:
+        return None
+    out: dict[str, Any] = {}
+    for row in ("top", "bottom"):
+        v = d.get(row)
+        if not isinstance(v, list) or len(v) != 5 or not all(isinstance(x, str) and x.strip() for x in v):
+            return None
+        out[row] = [re.sub(r"\s+", " ", x).strip().rstrip(".;") for x in v]
+    out["summary_vi"] = str(d.get("summary_vi") or "").strip()
+    return out
+
+
+async def read_design(white_path: str, name: str) -> dict:
+    from flowboard.services.llm.registry import run_llm
+
+    user = f'Product name: "{name}". Describe the ten nails as instructed.'
+    for _ in range(2):
+        try:
+            text = await run_llm("vision", user, system_prompt=_DESIGN_SYSTEM, attachments=[white_path], timeout=180.0)
+            d = _parse_design(text)
+            if d:
+                return d
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("photoset design read failed: %s", exc)
+    return _fallback_design()
+
+
+_QA_SYSTEM = (
+    "You QA an AI product photo of press-on nails for an online shop. Image 1 is the generated photo, Image 2 is the "
+    "approved flat-lay (cuticle at the top, pointed tip at the bottom; left = thumb). {what} Check: every nail wears "
+    "the right design in the right order; the thumb design is not flipped end-to-end; no element added, removed or "
+    "mirrored; colours not shifted; no text/watermark/sparkle; skin looks real (texture on every finger). Reply JSON "
+    'only: {{"ok": true|false, "issues_vi": "<ngắn, tiếng Việt; rỗng nếu ok>"}}'
+)
+
+
+async def qa_photo(photo_path: str, white_path: str, row: Optional[str]) -> dict:
+    from flowboard.services.llm.registry import run_llm
+
+    what = ("The photo is a box holding both rows (top row = Image 2 top row)." if row is None
+            else f"The hand must wear the {'TOP' if row == 'top' else 'BOTTOM'} row of Image 2, thumb to pinky.")
+    try:
+        text = await run_llm("vision", "QA this photo.", system_prompt=_QA_SYSTEM.format(what=what),
+                             attachments=[photo_path, white_path], timeout=150.0)
+        m = re.search(r"\{.*\}", text or "", re.S)
+        d = json.loads(m.group(0)) if m else {}
+        return {"ok": bool(d.get("ok")), "issues": str(d.get("issues_vi") or "").strip()}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("photoset QA failed: %s", exc)
+        return {"ok": None, "issues": ""}
+
+
+# ── naming ────────────────────────────────────────────────────────────────
+
+def slugify(text: str) -> str:
+    t = unicodedata.normalize("NFKD", (text or "").replace("đ", "d").replace("Đ", "D"))
+    t = "".join(ch for ch in t if not unicodedata.combining(ch)).lower()
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+
+
+def seo_base(code: str, name: str, collection_name: str, shape: str) -> str:
+    """QB_LNY27_11_jade-koi-blossom-lunar-new-year-press-on-nails-almond_ (lny27_finish / pt27_finish)."""
+    coll = slugify(re.sub(r"\b(19|20)\d{2}\b", "", collection_name or ""))
+    parts = [slugify(name)] + ([coll] if coll and coll not in slugify(name) else [])
+    return f"{code}_{'-'.join(p for p in parts if p)}-press-on-nails-{shape}_"
+
+
+def name_errors(name: str) -> list[str]:
+    """Handora product name: max 2 meaningful English words, no tech words (lesson 03/12)."""
+    errs = []
+    words = name.split()
+    if not 1 <= len(words) <= 2:
+        errs.append("Tên tối đa 2 từ tiếng Anh")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z' -]*", name or ""):
+        errs.append("Tên chỉ dùng chữ cái tiếng Anh")
+    if re.search(r"\b(cat-?eye|polka|french|3d|chrome)\b", name, re.I):
+        errs.append("Không dùng từ kỹ thuật (Cat-Eye/Polka/French/3D)")
+    return errs
+
+
+def code_parts(code: str) -> Optional[tuple[str, str, int]]:
+    m = re.fullmatch(r"([A-Z]{2,4})_([A-Z0-9]{2,10})_(\d{1,3})", (code or "").strip().upper())
+    return (m.group(1), m.group(2), int(m.group(3))) if m else None
+
+
+def collections() -> list[dict]:
+    """Collections seen on Kanban cards: code part (LNY27) + name (first label) + next code."""
+    with get_session() as s:
+        cards = s.exec(select(KanbanCard)).all()
+    seen: dict[str, dict] = {}
+    for c in cards:
+        p = code_parts(c.code or "")
+        if not p:
+            continue
+        pre, coll, n = p
+        d = seen.setdefault(coll, {"key": coll, "name": "", "prefix": pre, "max": 0, "count": 0, "_last": 0})
+        d["count"] += 1
+        d["max"] = max(d["max"], n)
+        if c.id > d["_last"]:
+            d["_last"], d["prefix"] = c.id, pre
+        if not d["name"]:
+            lab = next((l.get("text") for l in (c.labels or []) if isinstance(l, dict) and l.get("text")), "")
+            d["name"] = (c.photoset or {}).get("collection_name") or lab or ""
+    out = []
+    for d in seen.values():
+        d.pop("_last", None)
+        d["next_code"] = f"{d['prefix']}_{d['key']}_{d['max'] + 1:02d}"
+        out.append(d)
+    return sorted(out, key=lambda d: -d["count"])
+
+
+def next_code(prefix: str, coll: str) -> str:
+    prefix, coll = prefix.strip().upper(), coll.strip().upper()
+    mx = 0
+    with get_session() as s:
+        for code in s.exec(select(KanbanCard.code)).all():
+            p = code_parts(code or "")
+            if p and p[1] == coll and p[0] == prefix:
+                mx = max(mx, p[2])
+    return f"{prefix}_{coll}_{mx + 1:02d}"
+
+
+# ── job ───────────────────────────────────────────────────────────────────
+
+_GEN_LOCK: Optional[asyncio.Lock] = None
+_RUNNING: set[int] = set()
+
+
+def _lock() -> asyncio.Lock:
+    global _GEN_LOCK
+    if _GEN_LOCK is None:
+        _GEN_LOCK = asyncio.Lock()
+    return _GEN_LOCK
+
+
+def _set_meta(card_id: int, **kw) -> dict:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        meta = dict(c.photoset or {})
+        meta.update(kw)
+        c.photoset = meta
+        c.updated_at = kb.now()
+        s.add(c)
+        s.commit()
+        return meta
+
+
+def _comment(card_id: int, text: str) -> None:
+    with get_session() as s:
+        s.add(KanbanComment(card_id=card_id, author="Phòng Ảnh SP", is_agent=True, text=text[:4000]))
+        s.commit()
+
+
+def _move(card_id: int, auto: str) -> None:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        l = s.exec(select(KanbanList).where(KanbanList.board_id == c.board_id,
+                                            KanbanList.auto_status == auto)).first()
+        if l is not None and l.id != c.list_id:
+            c.list_id = l.id
+            c.pos = kb._end_pos(s, l.id)
+        c.auto_key = auto
+        c.updated_at = kb.now()
+        s.add(c)
+        s.commit()
+
+
+def _save_local_media(raw: bytes, mime: str = "image/png") -> str:
+    from flowboard.services import media as media_service
+
+    mid = str(uuid.uuid4())
+    ext = ".png" if mime == "image/png" else ".jpg"
+    path = media_service.MEDIA_CACHE_DIR / f"{mid}{ext}"
+    path.write_bytes(raw)
+    with get_session() as s:
+        s.add(Asset(uuid_media_id=mid, kind="image", local_path=str(path), mime=mime))
+        s.commit()
+    return mid
+
+
+async def _media_path(mid: str) -> Optional[Path]:
+    from flowboard.services import media as media_service
+
+    p = media_service.cached_path(mid)
+    if p is None:
+        got = await media_service.fetch_and_cache(mid)
+        p = got[2] if got else None
+    return p
+
+
+def _node_media(node_id: int) -> Optional[str]:
+    with get_session() as s:
+        n = s.get(Node, node_id)
+        m = kb._node_media(n)
+    return m[0] if m else None
+
+
+async def _edit(card_id: int, photo_id: int, src: str, white: str, prompt: str, user_id: Optional[int]) -> str:
+    """One edit_image request, waited on. Returns the raw media id."""
+    from flowboard.worker.processor import get_worker
+
+    params: dict[str, Any] = {
+        "prompt": prompt, "source_media_id": src, "ref_media_ids": [white],
+        "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": MODEL,
+        "_kanban_photoset": card_id, "_kanban_photoset_photo": photo_id,
+    }
+    if user_id is not None:
+        params["_user_id"] = user_id
+    with get_session() as s:
+        req = Request(node_id=None, type="edit_image", params=params, status="queued")
+        s.add(req)
+        s.commit()
+        s.refresh(req)
+        rid = req.id
+    get_worker().enqueue(rid)
+    t0 = time.time()
+    while True:
+        await asyncio.sleep(4)
+        with get_session() as s:
+            r = s.get(Request, rid)
+            st, res, err = r.status, dict(r.result or {}), r.error
+        if st == "done":
+            mids = [m for m in (res.get("media_ids") or []) if isinstance(m, str) and m]
+            if not mids:
+                raise RuntimeError("no_media_returned")
+            return mids[0]
+        if st in ("failed", "timeout", "canceled"):
+            raise RuntimeError(f"{st}: {(err or '')[:200]}")
+        if time.time() - t0 > 1500:
+            raise RuntimeError("timeout_25min")
+
+
+async def run(card_id: int, user_id: Optional[int]) -> None:
+    if card_id in _RUNNING:
+        return
+    _RUNNING.add(card_id)
+    token = users.current_user_id.set(user_id)
+    try:
+        await _run(card_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("photoset job failed")
+        _set_meta(card_id, status="failed", step=f"Lỗi: {str(exc)[:200]}", error=str(exc)[:300])
+        _comment(card_id, f"Bộ ảnh SP dừng vì lỗi: {str(exc)[:300]}")
+    finally:
+        users.current_user_id.reset(token)
+        _RUNNING.discard(card_id)
+
+
+async def _run(card_id: int, user_id: Optional[int]) -> None:
+    from flowboard.services import kanban_finish as fin
+
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        meta = dict(c.photoset or {})
+        code = c.code or f"CARD{card_id}"
+        photos = {p.id: p for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id)).all()}
+    name, shape = meta.get("name") or code, meta.get("shape") or "almond"
+    ids = meta.get("photos") or {}
+    white_p = photos.get(ids.get("white"))
+    if white_p is None or not white_p.media_id:
+        raise RuntimeError("thiếu ảnh nền trắng")
+    white = white_p.media_id
+    white_path = await _media_path(white)
+    if white_path is None:
+        raise RuntimeError("không đọc được file ảnh nền trắng")
+
+    folder = SETS_DIR / re.sub(r"[^A-Za-z0-9_-]", "_", code)
+    folder.mkdir(parents=True, exist_ok=True)
+    base = seo_base(code, name, meta.get("collection_name") or "", shape)
+    flat = folder / f"{base}01-flat-lay.jpg"
+    if not flat.exists():
+        flat.write_bytes(fin.to_jpg(white_path.read_bytes(), 1080))
+    (folder / "07_SIZE_CHART.txt").write_text(
+        "Ảnh 7 = size chart chung Shopify gid://shopify/MediaImage/27156316520544 "
+        "(+ toolkit 27332952227936), gắn lúc up.\n", encoding="utf-8")
+    meta = _set_meta(card_id, status="queued", step="Đang xếp hàng (chạy lần lượt từng thẻ)",
+                     folder=str(folder), seo_base=base)
+
+    async with _lock():
+        _move(card_id, "running")
+        design = meta.get("design")
+        if not design:
+            _set_meta(card_id, status="running", step="AI đang đọc design 10 móng")
+            design = await read_design(str(white_path.resolve()), name)
+            _set_meta(card_id, design=design)
+            rows = "\n".join(f"{'Trên' if r == 'top' else 'Dưới'} {i + 1}: {t}"
+                             for r in ("top", "bottom") for i, t in enumerate(design[r]))
+            _comment(card_id, f"AI đọc design ({design.get('summary_vi') or name}):\n{rows}")
+        refs = ref_nodes()
+        total = len(SHOTS)
+        for i, (key, ref, row, label, suffix, amin) in enumerate(SHOTS, 1):
+            pid = ids.get(key)
+            with get_session() as s:
+                p = s.get(KanbanPhoto, pid) if pid else None
+                if p is None or p.status != "regenerating":
+                    continue
+            src = _node_media(refs[ref])
+            if not src:
+                raise RuntimeError(f"không thấy ảnh ref {ref} (node {refs[ref]})")
+            prompt = box_prompt(name) if row is None else hand_prompt(name, shape, design, ref, row)
+            raw_mid, last_err = None, ""
+            for attempt in range(3):
+                _set_meta(card_id, status="running", step=f"Tạo ảnh {i}/{total} · {label[2:]}"
+                          + (f" (thử lại {attempt})" if attempt else ""), current=key)
+                try:
+                    raw_mid = await _edit(card_id, pid, src, white, prompt, user_id)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_err = str(exc)[:200]
+                    logger.warning("photoset %s %s try %d: %s", code, key, attempt + 1, exc)
+                    await asyncio.sleep(20)
+            if raw_mid is None:
+                with get_session() as s:
+                    p = s.get(KanbanPhoto, pid)
+                    p.status = "failed"
+                    p.reject = {"error": last_err}
+                    p.updated_at = kb.now()
+                    s.add(p)
+                    s.commit()
+                _comment(card_id, f"Ảnh {label}: lỗi sau 3 lần thử ({last_err}).")
+                continue
+            _set_meta(card_id, step=f"Làm sạch ✦ ảnh {i}/{total} · {label[2:]}")
+            raw_path = await _media_path(raw_mid)
+            note, clean_mid = "không tải được ảnh thô để làm sạch", raw_mid
+            if raw_path is not None:
+                try:
+                    png, note = await asyncio.to_thread(fin.clean, raw_path.read_bytes(), amin)
+                    clean_mid = _save_local_media(png)
+                    (folder / f"{base}{suffix}.jpg").write_bytes(await asyncio.to_thread(fin.to_jpg, png, 1600))
+                except Exception as exc:  # noqa: BLE001
+                    note = f"làm sạch lỗi: {exc}"
+            with get_session() as s:
+                p = s.get(KanbanPhoto, pid)
+                hist = list(p.history or [])
+                hist.append({"media_id": raw_mid, "at": kb.iso(kb.now()), "note": "Ảnh thô Nano Banana"})
+                if clean_mid != raw_mid:
+                    hist.append({"media_id": clean_mid, "at": kb.iso(kb.now()), "note": "Đã làm sạch: " + note})
+                p.history = hist
+                p.media_id = clean_mid
+                p.status = "pending"
+                p.reject = {}
+                p.updated_at = kb.now()
+                s.add(p)
+                s.commit()
+            clean_path = await _media_path(clean_mid)
+            qa = await qa_photo(str(clean_path.resolve()), str(white_path.resolve()), row) if clean_path else {"ok": None}
+            qa_txt = ("AI soát: đạt" if qa.get("ok") else f"AI soát: nghi lỗi — {qa.get('issues')}" if qa.get("ok") is False
+                      else "AI soát: không chạy được")
+            _comment(card_id, f"Ảnh {label}: xong ({note}). {qa_txt}.")
+        with get_session() as s:
+            ps = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id)).all()
+            failed = [p for p in ps if p.status == "failed"]
+            n_ok = len([p for p in ps if not p.is_reference and p.status == "pending"])
+        files = sorted(x.name for x in folder.iterdir() if x.is_file())
+        _set_meta(card_id, status="done" if not failed else "partial",
+                  step=f"Xong {n_ok}/{total} ảnh" + (f", lỗi {len(failed)}" if failed else ""),
+                  current=None, files=files, finished_at=kb.iso(kb.now()))
+        _move(card_id, "done")
+        _comment(card_id, f"Bộ ảnh SP xong {n_ok}/{total} ảnh → cột Chờ duyệt. Thư mục: {folder} "
+                          f"({len(files)} file, tên SEO {base}NN-…).")
+
+
+def start(card_id: int) -> None:
+    uid = users.current_user_id.get()
+    asyncio.get_event_loop().create_task(run(card_id, uid))
+
+
+def resume_all() -> int:
+    """After a restart/deploy: continue every photoset job that had not finished."""
+    with get_session() as s:
+        rows = s.exec(select(KanbanCard)).all()
+        todo = []
+        for c in rows:
+            st = (c.photoset or {}).get("status")
+            if st in ("queued", "running"):
+                b = s.get(kb.KanbanBoard, c.board_id)
+                todo.append((c.id, (c.photoset or {}).get("user_id"), b))
+    for cid, uid, _b in todo:
+        asyncio.get_event_loop().create_task(run(cid, uid))
+    return len(todo)
+
+
+def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, collection_key: str,
+                collection_name: str, shape: str, white_media: str) -> int:
+    """Card + photo rows (white = approved reference, 5 shots 'regenerating'); job not started yet."""
+    uid = users.current_user_id.get()
+    labels = [{"text": collection_name, "color": ""}] if collection_name else []
+    desc = (f"Tạo từ popup Thẻ mới: ảnh nền trắng → 3 tay (nhẫn bạc, nhẫn vàng, cận) → tay da đen → hộp, "
+            f"bộ ref chính thức, Nano Banana Pro, xoá ✦/nhãn AI. Dáng {shape}.")
+    if shape != "almond":
+        desc += (" Lưu ý: chưa có bộ ref dáng riêng đã duyệt (QUY-TRINH nhánh B) — AI đổi dáng trên ref almond, "
+                 "soi kỹ dáng móng.")
+    with get_session() as s:
+        if list_id is None:
+            l = s.exec(select(KanbanList).where(KanbanList.board_id == board_id, KanbanList.auto_status == "running")).first() \
+                or s.exec(select(KanbanList).where(KanbanList.board_id == board_id).order_by(KanbanList.pos)).first()
+            list_id = l.id
+        c = KanbanCard(board_id=board_id, list_id=list_id, pos=kb._end_pos(s, list_id), code=code, title=name,
+                       description=desc, labels=labels, created_by=kb.actor_name(),
+                       checklist=[{"text": "Tạo đủ 5 ảnh SP", "done": False}, {"text": "Owner duyệt bộ ảnh", "done": False},
+                                  {"text": "Up Shopify", "done": False}])
+        s.add(c)
+        s.commit()
+        s.refresh(c)
+        ids: dict[str, int] = {}
+        w = KanbanPhoto(card_id=c.id, pos=1.0, label=WHITE_LABEL, media_id=white_media, status="approved",
+                        is_reference=True, history=[{"media_id": white_media, "at": kb.iso(kb.now()), "note": "Ảnh gốc"}])
+        s.add(w)
+        s.flush()
+        ids["white"] = w.id
+        for i, (key, _ref, _row, label, _suf, _a) in enumerate(SHOTS, 2):
+            p = KanbanPhoto(card_id=c.id, pos=float(i), label=label, status="regenerating")
+            s.add(p)
+            s.flush()
+            ids[key] = p.id
+        c.photoset = {"status": "queued", "step": "Đang xếp hàng", "name": name, "shape": shape,
+                      "collection_key": collection_key, "collection_name": collection_name,
+                      "photos": ids, "user_id": uid, "started_at": kb.iso(kb.now())}
+        s.add(c)
+        s.commit()
+        return c.id
+
+
+def retry_failed(card_id: int) -> int:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        keys = (c.photoset or {}).get("photos") or {}
+        n = 0
+        for key, pid in keys.items():
+            if key == "white":
+                continue
+            p = s.get(KanbanPhoto, pid)
+            if p is not None and p.status == "failed":
+                p.status = "regenerating"
+                p.reject = {}
+                s.add(p)
+                n += 1
+        meta = dict(c.photoset or {})
+        meta.update(status="queued", step="Đang xếp hàng (chạy lại ảnh lỗi)")
+        c.photoset = meta
+        s.add(c)
+        s.commit()
+    return n
+
+
+def zip_bytes(card_id: int) -> tuple[bytes, str]:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        meta = dict(c.photoset or {})
+        code = c.code or f"card{card_id}"
+    folder = Path(meta.get("folder") or "")
+    if not folder.is_dir():
+        raise FileNotFoundError("chưa có thư mục bộ ảnh")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for f in sorted(folder.iterdir()):
+            if f.is_file():
+                z.write(f, f"{code}/{f.name}")
+    return buf.getvalue(), f"{code}.zip"
+
+
+def summary(c: KanbanCard) -> Optional[dict]:
+    m = c.photoset or {}
+    if not m:
+        return None
+    return {k: m.get(k) for k in ("status", "step", "name", "shape", "collection_key", "collection_name",
+                                  "folder", "files", "started_at", "finished_at", "error")}

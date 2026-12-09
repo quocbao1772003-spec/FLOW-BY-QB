@@ -56,7 +56,22 @@ export interface KbCard {
   updated_at: string | null;
   photos?: KbPhoto[];
   comments?: KbComment[];
+  photoset?: KbPhotoset | null;
 }
+export interface KbPhotoset {
+  status: "queued" | "running" | "done" | "partial" | "failed";
+  step: string | null;
+  name: string | null;
+  shape: string | null;
+  collection_key: string | null;
+  collection_name: string | null;
+  folder: string | null;
+  files: string[] | null;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+}
+export interface KbCollection { key: string; name: string; prefix: string; max: number; count: number; next_code: string }
 export interface KbList { id: number; name: string; pos: number; auto_status: string | null }
 export interface KbBoard { id: number; name: string; owner_user_id: number | null; flow_board_id: number | null; lists: KbList[]; cards: KbCard[] }
 export interface KbBoardSummary { id: number; name: string; owner_user_id: number | null; card_count: number }
@@ -104,6 +119,13 @@ export const kb = {
   regenerate: (photoId: number) => call<KbPhoto>("POST", `/photos/${photoId}/regenerate`),
   updatePhoto: (photoId: number, patch: Record<string, unknown>) => call<KbPhoto>("PATCH", `/photos/${photoId}`, patch),
   deletePhoto: (photoId: number) => call<{ ok: boolean }>("DELETE", `/photos/${photoId}`),
+  collections: () => call<{ collections: KbCollection[]; shapes: string[] }>("GET", "/collections"),
+  nextCode: (prefix: string, collection: string) =>
+    call<{ code: string }>("GET", `/next-code?prefix=${encodeURIComponent(prefix)}&collection=${encodeURIComponent(collection)}`),
+  createPhotoset: (body: { board_id: number; name: string; code: string; collection_key: string; collection_name: string; shape: string; white_media_id: string }) =>
+    call<KbCard>("POST", "/cards/photoset", body),
+  retryPhotoset: (id: number) => call<{ ok: boolean; retry: number }>("POST", `/cards/${id}/photoset/retry`),
+  photosetZipUrl: (id: number) => `/api/kanban/cards/${id}/photoset.zip`,
 };
 
 export const AUTO_LABEL: Record<string, string> = {

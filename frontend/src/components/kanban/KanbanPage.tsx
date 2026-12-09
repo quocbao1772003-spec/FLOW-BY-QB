@@ -8,6 +8,7 @@ import {
   AUTO_LABEL, REJECT_CHIPS, avatarColor, fmtDue, fmtTime, initials, kb, labelColor,
   type KbBoard, type KbBoardSummary, type KbCard, type KbPhoto,
 } from "./api";
+import { NewCardDialog } from "./NewCardDialog";
 import "./kanban.css";
 
 // Kanban (Owner 02/12/2026) — Trello-style board. Layout follows the mockup
@@ -55,6 +56,11 @@ function Label({ text, color }: { text: string; color: string }) {
 
 function genView(c: KbCard): { st: string; txt: string; right: string; pct: number } | null {
   const pc = c.photo_counts;
+  const ps = c.photoset;
+  if (ps && (ps.status === "queued" || ps.status === "running")) {
+    const made = pc.total - pc.regenerating - pc.failed;
+    return { st: "run", txt: ps.step || "Đang tạo bộ ảnh", right: `${made}/${pc.total}`, pct: Math.max(5, Math.round((made / Math.max(1, pc.total)) * 100)) };
+  }
   if (pc.total > 0) {
     const pct = Math.round((pc.approved / pc.total) * 100);
     if (pc.regenerating) return { st: "run", txt: `Đang tạo lại ${pc.regenerating} ảnh`, right: `${pc.approved}/${pc.total} đạt`, pct };
@@ -143,6 +149,7 @@ export function KanbanPage() {
   const [addingIn, setAddingIn] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const [tab, setTab] = useState<number | null>(null);
+  const [newCard, setNewCard] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
 
   const loadBoards = useCallback(async () => {
@@ -292,7 +299,7 @@ export function KanbanPage() {
         <input className="kb-search" placeholder="Tìm thẻ theo tên, mã, nhãn…" value={q} onChange={(e) => setQ(e.target.value)} />
         {people.length > 0 && <div className="kb-avatars">{people.map((p) => <Avatar key={p} name={p} />)}</div>}
         {board && lists[0] && (
-          <button type="button" className="page__cta" onClick={() => setAddingIn(lists[0].id)}>
+          <button type="button" className="page__cta" onClick={() => setNewCard(true)}>
             <IconPlus size={13} /> <span className="kb-cta-txt">Thẻ mới</span>
           </button>
         )}
@@ -360,7 +367,9 @@ export function KanbanPage() {
                 {addingIn === l.id ? (
                   <AddCard onAdd={(t) => void addCard(l.id, t)} onClose={() => setAddingIn(null)} />
                 ) : (
-                  <button type="button" className="kb-col__add" onClick={() => setAddingIn(l.id)}>
+                  <button type="button" className="kb-col__add" onClick={() => setNewCard(true)}
+                    onContextMenu={(e) => { e.preventDefault(); setAddingIn(l.id); }}
+                    title="Tạo thẻ + bộ ảnh SP (chuột phải: thẻ trống chỉ có tên)">
                     <IconPlus size={12} /> Thêm thẻ
                   </button>
                 )}
@@ -373,6 +382,15 @@ export function KanbanPage() {
             </button>
           </div>
         </div>
+      )}
+
+      {newCard && board && (
+        <NewCardDialog
+          boardId={board.id}
+          boardName={board.name}
+          onClose={() => setNewCard(false)}
+          onCreated={(c) => { setNewCard(false); void loadBoard(); setOpenCard(c.id); }}
+        />
       )}
 
       {openCard !== null && board && (
@@ -581,6 +599,21 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                   {pc.pending ? ` · ${pc.pending} chờ duyệt` : ""}
                 </span>
               </div>
+              {c.photoset && (
+                <div className="kb-pset">
+                  <span className={`kb-dot kb-dot--${c.photoset.status === "done" ? "ok" : c.photoset.status === "failed" || c.photoset.status === "partial" ? "err" : "run"}`} />
+                  <span className="kb-pset__t">
+                    <b>{c.photoset.step || "Bộ ảnh SP"}</b>
+                    {c.photoset.folder && <small title={c.photoset.folder}>Thư mục: {c.photoset.folder}</small>}
+                  </span>
+                  {(c.photoset.status === "partial" || c.photoset.status === "failed") && (
+                    <button type="button" className="accounts-btn" onClick={async () => { await kb.retryPhotoset(c.id); void load(); onChanged(); }}>Chạy lại ảnh lỗi</button>
+                  )}
+                  {(c.photoset.files?.length ?? 0) > 0 && (
+                    <a className="accounts-btn" href={kb.photosetZipUrl(c.id)} download>Tải bộ ảnh (.zip)</a>
+                  )}
+                </div>
+              )}
               <div className="kb-ph">
                 {photos.map((p, i) => {
                   const tag = p.is_reference ? (["Ảnh chuẩn", "kb-ph__tag--ok", P.star] as const) : PH_TAG[p.status];

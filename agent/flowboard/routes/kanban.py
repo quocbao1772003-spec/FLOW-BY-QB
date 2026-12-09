@@ -5,9 +5,10 @@ can upsert/move cards without remembering ids.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlmodel import select
 
@@ -17,6 +18,7 @@ from flowboard.db.models import (
 )
 from flowboard.services import access
 from flowboard.services import kanban as kb
+from flowboard.services import kanban_photoset as ps
 
 router = APIRouter(prefix="/api/kanban", tags=["kanban"])
 
@@ -397,6 +399,84 @@ def delete_card(ref: str, board_id: Optional[int] = None):
         s.delete(s.get(KanbanCard, c0.id))
         s.commit()
     return {"ok": True}
+
+
+# ── "Thẻ mới" popup: product-photo set (Owner 09/12/2026) ─────────────────
+
+@router.get("/collections")
+def list_collections():
+    """Collections seen on card codes (QB_LNY27_xx → LNY27) with the next free code."""
+    return {"collections": ps.collections(), "shapes": list(ps.SHAPES)}
+
+
+@router.get("/next-code")
+def suggest_code(prefix: str, collection: str):
+    if not re.fullmatch(r"[A-Za-z]{2,4}", prefix or "") or not re.fullmatch(r"[A-Za-z0-9]{2,10}", collection or ""):
+        raise HTTPException(422, "prefix 2-4 chữ cái, collection 2-10 ký tự")
+    return {"code": ps.next_code(prefix, collection)}
+
+
+class PhotosetCreate(BaseModel):
+    board_id: int
+    name: str = Field(min_length=1, max_length=60)
+    code: str = Field(min_length=3, max_length=30)
+    collection_key: str = ""
+    collection_name: str = ""
+    shape: str = "almond"
+    white_media_id: str = Field(min_length=8)
+
+
+@router.post("/cards/photoset")
+async def create_photoset(body: PhotosetCreate):
+    kb.require_board(body.board_id)
+    name = re.sub(r"\s+", " ", body.name).strip()
+    name = " ".join(w[:1].upper() + w[1:] for w in name.split(" "))
+    errs = ps.name_errors(name)
+    if errs:
+        raise HTTPException(422, "; ".join(errs))
+    code = body.code.strip().upper()
+    if not ps.code_parts(code):
+        raise HTTPException(422, "Mã dạng XX_COLL_01 (vd QB_LNY27_21)")
+    shape = body.shape.strip().lower()
+    if shape not in ps.SHAPES:
+        raise HTTPException(422, f"Dáng móng: {', '.join(ps.SHAPES)}")
+    from flowboard.services import media as media_service
+
+    if media_service.cached_path(body.white_media_id) is None:
+        raise HTTPException(422, "Chưa có ảnh nền trắng (tải ảnh lên lại)")
+    with get_session() as s:
+        if s.exec(select(KanbanCard.id).where(KanbanCard.code == code)).first():
+            raise HTTPException(409, f"Mã {code} đã có thẻ, chọn mã khác")
+    cid = ps.create_card(board_id=body.board_id, list_id=None, code=code, name=name,
+                         collection_key=body.collection_key.strip().upper(),
+                         collection_name=body.collection_name.strip(), shape=shape,
+                         white_media=body.white_media_id)
+    ps.start(cid)
+    with get_session() as s:
+        return kb.card_out(s, s.get(KanbanCard, cid), full=True)
+
+
+@router.post("/cards/{ref}/photoset/retry")
+async def retry_photoset(ref: str):
+    c0 = kb.find_card(ref)
+    if not (c0.photoset or {}):
+        raise HTTPException(409, "Thẻ này không tạo từ popup bộ ảnh SP")
+    if c0.id in ps._RUNNING:
+        raise HTTPException(409, "Bộ ảnh đang chạy")
+    n = ps.retry_failed(c0.id)
+    ps.start(c0.id)
+    return {"ok": True, "retry": n}
+
+
+@router.get("/cards/{ref}/photoset.zip")
+def photoset_zip(ref: str):
+    c0 = kb.find_card(ref)
+    try:
+        data, fname = ps.zip_bytes(c0.id)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc))
+    return Response(content=data, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store"})
 
 
 # ── comments ──────────────────────────────────────────────────────────────

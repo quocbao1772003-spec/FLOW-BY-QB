@@ -132,6 +132,14 @@ async def lifespan(app: FastAPI):
     ws_task = asyncio.create_task(run_ws_server(), name="ext-ws-server")
     worker_task = asyncio.create_task(worker.start(), name="request-worker")
     logger.info("flowboard agent started (ws:9223 + worker)")
+    try:  # Kanban "Thẻ mới" photo sets cut off by a deploy/restart carry on.
+        from flowboard.services import kanban_photoset
+
+        resumed = kanban_photoset.resume_all()
+        if resumed:
+            logger.info("resumed %d kanban photo-set job(s)", resumed)
+    except Exception:  # noqa: BLE001
+        logger.exception("kanban photo-set resume failed")
     # Hosted MCP (/mcp/<token>) needs its session manager running.
     from contextlib import AsyncExitStack
 

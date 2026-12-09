@@ -1,0 +1,141 @@
+"""Clean-up of Nano Banana product photos (Owner 09/12/2026, "Thẻ mới" photo-set job).
+
+Same steps as the hand-run scripts the Owner approved (Team-ý-tưởng-2:
+scripts/lny27_finish.py + scripts/unstar_one.py):
+
+* grey "AI" pill in the bottom-right corner -> inpaint just that pill;
+* otherwise the fixed semi-transparent ✦ (2048px frame, top-left 1606,1606,
+  mask ``assets/starmask2.png``) -> un-blend the white layer (alpha picked by
+  minimum edge energy) and lightly inpaint the 1-2px rim. Nail/skin pixels are
+  recovered, not repainted (LaMa is not used on the server).
+
+A star is only removed when one is actually there (lesson 03/12: un-starring a
+photo without a star prints a dark ghost star).
+"""
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+STAR_MASK = Path(__file__).resolve().parent.parent / "assets" / "starmask2.png"
+STAR_XY = 1606
+FRAME = 2048
+
+
+def _cv():
+    import cv2  # noqa: PLC0415 — heavy, only for this job
+    import numpy as np  # noqa: PLC0415
+
+    return cv2, np
+
+
+def _decode(raw: bytes):
+    cv2, np = _cv()
+    im = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    if im is None:
+        raise ValueError("cannot decode image")
+    if im.shape[:2] != (FRAME, FRAME):
+        im = cv2.resize(im, (FRAME, FRAME), interpolation=cv2.INTER_LANCZOS4)
+    return im
+
+
+def _badge(im) -> Optional[tuple[int, int, int, int]]:
+    """Find + inpaint the grey 'AI' pill (bottom-right). Returns its rect or None."""
+    cv2, np = _cv()
+    x0 = 1748
+    r = im[x0:, x0:]
+    bg = cv2.medianBlur(r, 61)
+    m = (np.abs(r.astype(int) - bg.astype(int)).max(2) > 10).astype(np.uint8)
+    n, _lab, st, _ = cv2.connectedComponentsWithStats(m)
+    best = None
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if (60 < w < 160 and 30 < h < 110 and 100 < x + w / 2 < 280 and 100 < y + h / 2 < 280
+                and w > 1.3 * h and (best is None or a > st[best][4])):
+            best = i
+    if best is None:
+        return None
+    x, y, w, h, _a = st[best]
+    mask = np.zeros(r.shape[:2], np.uint8)
+    cv2.rectangle(mask, (x - 8, y - 8), (x + w + 8, y + h + 8), 255, -1)
+    im[x0:, x0:] = cv2.inpaint(r.copy(), mask, 15, cv2.INPAINT_TELEA)
+    return int(x), int(y), int(w), int(h)
+
+
+def _has_star(im, m8) -> float:
+    """Brightness of the star core minus the ring just outside it (>~10 = star)."""
+    cv2, np = _cv()
+    s = m8.shape[0]
+    crop = im[STAR_XY:STAR_XY + s, STAR_XY:STAR_XY + s].astype(np.float32).mean(2)
+    core = m8 > 200
+    ring = (cv2.dilate(m8, np.ones((15, 15), np.uint8)) > 0) & ~(cv2.dilate(m8, np.ones((5, 5), np.uint8)) > 0)
+    if not core.any() or not ring.any():
+        return 0.0
+    return float(crop[core].mean() - crop[ring].mean())
+
+
+def _unstar(im, amin: float):
+    cv2, np = _cv()
+    m8 = cv2.imread(str(STAR_MASK), cv2.IMREAD_GRAYSCALE)
+    m = m8.astype(np.float32) / 255
+    s = m.shape[0]
+    crop = im[STAR_XY:STAR_XY + s, STAR_XY:STAR_XY + s].astype(np.float32)
+
+    def edge_energy(rec, ring):
+        g = rec.mean(2).astype(np.float32)
+        return float((np.hypot(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)) * ring).sum() / ring.sum())
+
+    best = None
+    for blur in (0.8, 1.2, 1.6):
+        tb = cv2.GaussianBlur(m, (0, 0), blur)
+        ring = ((tb > .05) & (tb < .95)).astype(np.float32)
+        for a_ in np.arange(amin, 0.50, 0.01):
+            a = (a_ * tb)[..., None]
+            e = edge_energy((crop - a * 255) / (1 - a), ring)
+            if best is None or e < best[0]:
+                best = (e, float(a_), blur)
+    _e, a_, blur = best
+    tb = cv2.GaussianBlur(m, (0, 0), blur)
+    a = (a_ * tb)[..., None]
+    out = im.copy()
+    out[STAR_XY:STAR_XY + s, STAR_XY:STAR_XY + s] = np.clip((crop - a * 255) / (1 - a), 0, 255).astype(np.uint8)
+    rim = cv2.dilate(m8, np.ones((7, 7), np.uint8)) - cv2.erode(m8, np.ones((5, 5), np.uint8))
+    full = np.zeros(out.shape[:2], np.uint8)
+    full[STAR_XY:STAR_XY + s, STAR_XY:STAR_XY + s] = rim
+    return cv2.inpaint(out, full, 3, cv2.INPAINT_TELEA), a_
+
+
+def clean(raw: bytes, amin: float = 0.10) -> tuple[bytes, str]:
+    """-> (PNG bytes 2048x2048, note). Never raises on 'nothing to clean'."""
+    cv2, _np = _cv()
+    im = _decode(raw)
+    rect = _badge(im)
+    if rect is not None:
+        note = f"xoá nhãn AI {rect}"
+    else:
+        m8 = cv2.imread(str(STAR_MASK), cv2.IMREAD_GRAYSCALE)
+        d = _has_star(im, m8) if m8 is not None else 0.0
+        if m8 is not None and d > 10.0:
+            im, a_ = _unstar(im, amin)
+            note = f"xoá dấu ✦ (A={a_:.2f}, lệch sáng {d:.1f})"
+        else:
+            note = f"không thấy ✦/nhãn AI (lệch sáng {d:.1f})"
+    ok, buf = cv2.imencode(".png", im)
+    if not ok:
+        raise ValueError("encode failed")
+    return buf.tobytes(), note
+
+
+def to_jpg(raw: bytes, size: int, quality: int = 92) -> bytes:
+    """Square JPEG at ``size`` px (SEO files: 1080 flat-lay, 1600 others)."""
+    import io
+
+    from PIL import Image
+
+    im = Image.open(io.BytesIO(raw)).convert("RGB").resize((size, size), Image.LANCZOS)
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=quality)
+    return out.getvalue()
