@@ -40,7 +40,7 @@ from sqlmodel import select
 
 from flowboard.config import STORAGE_DIR
 from flowboard.db import get_session
-from flowboard.db.models import Asset, KanbanCard, KanbanComment, KanbanList, KanbanPhoto, Node, Request
+from flowboard.db.models import Asset, KanbanBoard, KanbanCard, KanbanComment, KanbanList, KanbanPhoto, Node, Request
 from flowboard.services import kanban as kb
 from flowboard.services import users
 
@@ -666,6 +666,42 @@ def resume_all() -> int:
     for cid, uid, _b in todo:
         asyncio.get_event_loop().create_task(run(cid, uid))
     return len(todo)
+
+
+def board_for_collection(board_id: int, key: str, name: str) -> int:
+    """Owner 09/12: a popup card goes to its collection's board (one board per collection).
+
+    Match a visible board by name (key or collection name) or by the real (non-test) cards already
+    on it; keep the current board when it matches; else create "KEY · Name" with the default lists."""
+    key, name = (key or "").strip().upper(), (name or "").strip()
+    if not key:
+        return board_id
+    boards = kb.visible_boards(True)
+    def named(b) -> bool:
+        n = (b.name or "").lower()
+        return key.lower() in re.split(r"[^a-z0-9]+", n) or (len(name) >= 4 and name.lower() in n)
+    with get_session() as s:
+        cards = s.exec(select(KanbanCard)).all()
+    score: dict[int, int] = {}
+    for c in cards:
+        p = code_parts(c.code or "")
+        if p and p[0] != TEST_PREFIX and p[1] == key:
+            score[c.board_id] = score.get(c.board_id, 0) + 1
+    cur = next((b for b in boards if b.id == board_id), None)
+    if cur is not None and (named(cur) or score.get(cur.id)):
+        return board_id
+    hit = [b for b in boards if named(b)] or sorted((b for b in boards if score.get(b.id)), key=lambda b: -score[b.id])
+    if hit:
+        return hit[0].id
+    with get_session() as s:
+        b = KanbanBoard(name=f"{key} · {name or key}", owner_user_id=users.current_user_id.get())
+        s.add(b)
+        s.commit()
+        s.refresh(b)
+        for i, (ln, auto) in enumerate(kb.DEFAULT_LISTS):
+            s.add(KanbanList(board_id=b.id, name=ln, pos=float(i + 1), auto_status=auto))
+        s.commit()
+        return b.id
 
 
 def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, collection_key: str,

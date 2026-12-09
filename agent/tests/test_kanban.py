@@ -241,7 +241,8 @@ def test_photoset_popup_creates_card_and_suggests_code(client, monkeypatch):
     assert bad.status_code == 422
     c = client.post("/api/kanban/cards/photoset", json=body).json()
     assert started == [c["id"]] and c["code"] == "PA_SPR27_01" and c["title"] == "Bluebell Mist"
-    assert c["list_id"] == next(l["id"] for l in b["lists"] if l["auto_status"] == "running")
+    cb = client.get(f"/api/kanban/boards/{c['board_id']}").json()  # SPR27 card -> its own collection board
+    assert cb["name"].startswith("SPR27") and c["list_id"] == next(l["id"] for l in cb["lists"] if l["auto_status"] == "running")
     assert c["photoset"]["status"] == "queued" and c["photo_counts"]["regenerating"] == 5
     assert c["photos"][0]["is_reference"] and c["photos"][0]["media_id"] == up["media_id"]
     assert client.post("/api/kanban/cards/photoset", json=body).status_code == 409
@@ -349,3 +350,11 @@ def test_popup_empty_fields_are_filled_by_ai(client, monkeypatch):
     assert c["title"] == "Sakura Mist" and c["code"] == "TST_SPR27_02"
     assert set(c["photoset"]["ai_guessed"]) == {"tên SP", "collection", "dáng móng"}
     assert "AI tự đoán" in c["description"]
+    # Owner 09/12: the card lands on its collection's board (auto-created), not the board on screen
+    sb = client.get(f"/api/kanban/boards/{c['board_id']}").json()
+    assert c["board_id"] != b["id"] and sb["name"] == "SPR27 · Spring 2027"
+    assert [l["name"] for l in sb["lists"]][:3] == ["Ý tưởng", "Đang tạo ảnh", "Chờ duyệt"]
+    counts = {x["name"]: x["card_count"] for x in client.get("/api/kanban/boards").json()}
+    assert counts["SPR27 · Spring 2027"] == 1
+    from flowboard.services import kanban_photoset as ps2
+    assert ps2.board_for_collection(b["id"], "SPR27", "Spring 2027") == c["board_id"]

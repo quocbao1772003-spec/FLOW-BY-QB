@@ -513,7 +513,8 @@ async def create_photoset(body: PhotosetCreate):
 
     if chk["shopify"] is None and shopify_sku.configured():
         raise HTTPException(503, "Chưa kiểm được SKU trên Shopify, thử lại sau ít phút")
-    cid = ps.create_card(board_id=body.board_id, list_id=None, code=code, name=name,
+    target = ps.board_for_collection(body.board_id, body.collection_key, body.collection_name)
+    cid = ps.create_card(board_id=target, list_id=None, code=code, name=name,
                          collection_key=body.collection_key.strip().upper(),
                          collection_name=body.collection_name.strip(), shape=shape,
                          white_media=white_media, ai_guessed=[_AI_LABEL[g] for g in guessed])

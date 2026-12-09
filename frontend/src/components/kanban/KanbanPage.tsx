@@ -389,7 +389,9 @@ export function KanbanPage() {
           boardId={board.id}
           boardName={board.name}
           onClose={() => setNewCard(false)}
-          onCreated={(c) => { setNewCard(false); void loadBoard(); setOpenCard(c.id); }}
+          onCreated={(c) => { setNewCard(false); void loadBoards();
+            if (c.board_id !== boardId) setBoardId(c.board_id); else void loadBoard();
+            setOpenCard(c.id); }}
         />
       )}
 
