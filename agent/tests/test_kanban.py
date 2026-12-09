@@ -90,7 +90,7 @@ def test_photo_reject_regenerates_and_completes(client, monkeypatch):
     assert ph["Nền trắng"]["status"] == "approved" and ph["Hộp"]["status"] == "pending"
     assert c["photo_counts"]["total"] == 2
 
-    async def fake_analyse(rej, ref, reason, chips):
+    async def fake_analyse(rej, ref, reason, chips, label=""):
         assert rej == "bbb2" and ref == "aaa1" and "tràn" in reason
         return {"analysis": "Móng to quá", "prompt": "keep nails inside the tray"}
     monkeypatch.setattr(kb, "_analyse", fake_analyse)
@@ -247,3 +247,16 @@ def test_photoset_popup_creates_card_and_suggests_code(client, monkeypatch):
     assert client.post("/api/kanban/cards/photoset", json=body).status_code == 409
     assert ps.seo_base("PA_SPR27_01", "Bluebell Mist", "Spring 2027", "almond") == \
         "PA_SPR27_01_bluebell-mist-spring-press-on-nails-almond_"
+
+
+def test_regen_plan_reuses_prompt_after_failure_and_detects_pose():
+    import asyncio
+    from types import SimpleNamespace
+    from flowboard.services import kanban as kb
+
+    assert kb._shot_for("5 Tay da đen")[1] == "01"
+    assert kb._shot_for("Ảnh lạ") is None
+    p = SimpleNamespace(reject={"reason": "x", "prompt": "P", "source": "S", "error": "timeout", "mode": "edit"},
+                        label="5 Tay da đen", media_id="M")
+    plan = asyncio.run(kb._plan_regen(p, None, "W"))
+    assert plan == {"source": "S", "prompt": "P", "analysis": None, "mode": "edit"}

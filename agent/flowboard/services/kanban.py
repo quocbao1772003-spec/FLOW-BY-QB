@@ -392,12 +392,30 @@ def board_out(board_id: int) -> dict:
 
 _ANALYSE_SYSTEM = (
     "You review AI-generated product photos of press-on nails for an online shop. "
-    "Image 1 is the REJECTED photo. Image 2 (if given) is the APPROVED reference of the same nail set "
-    "(white background) — the nails in the photo must match it exactly (shape, colours, art, which motif is on "
-    "which nail and at which end). The owner's reason for rejecting is given. Find the concrete cause and write "
-    "a short edit instruction for an image-editing model that fixes ONLY that problem and keeps everything else. "
+    "Two pictures are attached. The FIRST attachment is the REJECTED product photo (a hand wearing the nails, "
+    "or nails in a box — its label is given). The SECOND attachment, if present, is the white-background "
+    "flat-lay of the 10 nails: it is only the DESIGN reference (shape, colours, art, which motif is on which nail "
+    "and at which end). Never describe the rejected photo as a flat-lay and never ask to turn it into one. "
+    "The owner's reason for rejecting is given. Find the concrete cause and write a short edit instruction for an "
+    "image-editing model that fixes ONLY that problem and keeps everything else. In the instruction call the "
+    "pictures 'the photo' and 'the flat-lay nail image' — never 'Image 1' / 'Image 2'. "
     "Reply with JSON only: {\"analysis\": \"<1-2 sentences in Vietnamese>\", \"prompt\": \"<edit instruction in English>\"}"
 )
+
+# Reasons that an edit cannot fix: the pose/hand itself is wrong → redo the shot
+# from the official pose reference (same pipeline as the "+ Thẻ mới" popup).
+_POSE_WORDS = ("dáng", "tư thế", "pose", "ngón thừa", "thừa ngón", "6 ngón", "sáu ngón", "bàn tay")
+_DESIGN_CACHE: dict[int, dict] = {}
+_BG: set = set()
+
+
+def _shot_for(label: Optional[str]):
+    from flowboard.services.kanban_photoset import SHOTS
+    lab = (label or "").strip().lower()
+    for sh in SHOTS:
+        if lab == sh[3].lower():
+            return sh
+    return None
 
 
 def _parse_json(text: str) -> dict:
@@ -410,7 +428,8 @@ def _parse_json(text: str) -> dict:
         return {}
 
 
-async def _analyse(rejected_media: str, ref_media: Optional[str], reason: str, chips: list[str]) -> dict:
+async def _analyse(rejected_media: str, ref_media: Optional[str], reason: str, chips: list[str],
+                   label: str = "") -> dict:
     from flowboard.services import media as media_service
     from flowboard.services.llm.registry import run_llm
 
@@ -425,7 +444,8 @@ async def _analyse(rejected_media: str, ref_media: Optional[str], reason: str, c
         if p is not None:
             paths.append(str(p.resolve()))
     why = "; ".join([*chips, reason]).strip("; ")
-    user = f"Owner's reason: {why or '(no reason given)'}"
+    user = (f"Rejected photo label: {label or '(none)'}\n"
+            f"Owner's reason: {why or '(no reason given)'}")
     try:
         text = await run_llm("vision", user, system_prompt=_ANALYSE_SYSTEM, attachments=paths, timeout=150.0)
         out = _parse_json(text)
@@ -435,11 +455,86 @@ async def _analyse(rejected_media: str, ref_media: Optional[str], reason: str, c
     prompt = (out.get("prompt") or "").strip()
     analysis = (out.get("analysis") or "").strip()
     if not prompt:
-        prompt = (f"Fix this problem: {why}. Make the nails match the reference image exactly "
+        prompt = (f"Fix this problem: {why}. Make the nails match the flat-lay nail image exactly "
                   "(shape, colours, nail art, motif positions). Keep the hand, pose, box, background, "
                   "lighting and framing unchanged.")
         analysis = analysis or "Không gọi được AI phân tích, tạo lại theo lý do của anh."
     return {"analysis": analysis, "prompt": prompt}
+
+
+async def _plan_regen(p: KanbanPhoto, card: Optional[KanbanCard], ref_media: Optional[str]) -> dict:
+    """Decide source/prompt for one regeneration. Returns {source, prompt, analysis, mode}."""
+    rej = dict(p.reject or {})
+    # "Thử lại" after a failed attempt: same plan again — re-analysing gave a
+    # different (sometimes wrong) instruction each time.
+    if rej.get("prompt") and rej.get("error") and rej.get("source"):
+        return {"source": rej["source"], "prompt": rej["prompt"], "analysis": None, "mode": rej.get("mode") or "edit"}
+    reason = " ".join([*(rej.get("chips") or []), rej.get("reason") or ""]).lower()
+    shot = _shot_for(p.label)
+    if shot and ref_media and any(w in reason for w in _POSE_WORDS):
+        from flowboard.services import kanban_photoset as ps
+        key, ref, row, label, _suffix, _amin = shot
+        src = ps._node_media(ps.ref_nodes()[ref])
+        if src:
+            meta = dict((card.photoset if card else None) or {})
+            name = meta.get("name") or (card.title if card else "") or "press-on nails"
+            shape = meta.get("shape") or "almond"
+            design = meta.get("design") or (_DESIGN_CACHE.get(card.id) if card else None)
+            if row is not None and not design:
+                wp = await ps._media_path(ref_media)
+                design = await ps.read_design(str(wp.resolve()), name) if wp else ps._fallback_design()
+                if card:
+                    _DESIGN_CACHE[card.id] = design
+            prompt = ps.box_prompt(name) if row is None else ps.hand_prompt(name, shape, design, ref, row)
+            return {"source": src, "prompt": prompt, "mode": "pose",
+                    "analysis": f"Lỗi về dáng tay → tạo lại từ ảnh dáng tay chuẩn (ref {ref}) + ảnh nền trắng, "
+                                "đúng quy trình bộ ảnh chính thức."}
+    res = await _analyse(p.media_id, ref_media, rej.get("reason", ""), rej.get("chips") or [], p.label or "")
+    return {"source": p.media_id, "prompt": res["prompt"], "analysis": res["analysis"], "mode": "edit"}
+
+
+async def _clean_result(photo_id: int, rid: int, amin: float) -> None:
+    """Wait for the request, then strip the ✦ / AI badge like the photoset pipeline."""
+    from flowboard.services import kanban_finish as fin
+    from flowboard.services import kanban_photoset as ps
+    t0 = asyncio.get_event_loop().time()
+    while asyncio.get_event_loop().time() - t0 < 1800:
+        await asyncio.sleep(5)
+        with get_session() as s:
+            r = s.get(Request, rid)
+            if r is None or r.status in ("failed", "timeout", "canceled"):
+                return
+            if r.status != "done":
+                continue
+            mids = [m for m in ((r.result or {}).get("media_ids") or []) if isinstance(m, str) and m]
+        if not mids:
+            return
+        raw = mids[0]
+        path = await ps._media_path(raw)
+        if path is None:
+            return
+        try:
+            png, note = await asyncio.to_thread(fin.clean, path.read_bytes(), amin)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("kanban clean failed: %s", exc)
+            return
+        clean = ps._save_local_media(png)
+        with get_session() as s:
+            p = s.get(KanbanPhoto, photo_id)
+            if p is None or p.request_id != rid:
+                return
+            _refresh_photo(s, p)  # pull the raw result first if the board has not yet
+            if p.media_id != raw:
+                s.commit()
+                return
+            hist = list(p.history or [])
+            hist.append({"media_id": clean, "at": iso(now()), "note": "Đã làm sạch: " + note})
+            p.history = hist
+            p.media_id = clean
+            p.updated_at = now()
+            s.add(p)
+            s.commit()
+        return
 
 
 async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
@@ -452,11 +547,15 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
             ref = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == p.card_id,
                                                    KanbanPhoto.is_reference == True)).first()  # noqa: E712
             ref_media = ref.media_id if ref and ref.id != p.id else None
-            rej = dict(p.reject or {})
-            source = p.media_id
-        res = await _analyse(source, ref_media, rej.get("reason", ""), rej.get("chips") or [])
+            card = s.get(KanbanCard, p.card_id)
+            s.expunge(p)
+            if card is not None:
+                s.expunge(card)
+        plan = await _plan_regen(p, card, ref_media)
+        shot = _shot_for(p.label)
+        amin = shot[5] if shot else 0.10
         params: dict[str, Any] = {
-            "prompt": res["prompt"], "source_media_id": source,
+            "prompt": plan["prompt"], "source_media_id": plan["source"],
             "ref_media_ids": [ref_media] if ref_media else [],
             "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": REGEN_MODEL,
             "_kanban_photo_id": photo_id,
@@ -470,14 +569,18 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
             s.refresh(req)
             p = s.get(KanbanPhoto, photo_id)
             rej = dict(p.reject or {})
-            rej.update(analysis=res["analysis"], prompt=res["prompt"])
+            rej.update(prompt=plan["prompt"], source=plan["source"], mode=plan["mode"])
+            rej.pop("error", None)
+            if plan["analysis"]:
+                rej["analysis"] = plan["analysis"]
             p.reject = rej
             p.request_id = req.id
             p.updated_at = now()
             s.add(p)
             c = s.get(KanbanCard, p.card_id)
-            s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True,
-                                text=f"Ảnh {p.label or p.id}: {res['analysis']} → đang tạo lại."))
+            text = (f"Ảnh {p.label or p.id}: {plan['analysis']} → đang tạo lại." if plan["analysis"]
+                    else f"Ảnh {p.label or p.id}: thử lại theo đúng hướng sửa trước.")
+            s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True, text=text))
             if c:
                 c.updated_at = now()
                 s.add(c)
@@ -485,11 +588,14 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
             rid = req.id
         from flowboard.worker.processor import get_worker
         get_worker().enqueue(rid)
+        t = asyncio.get_running_loop().create_task(_clean_result(photo_id, rid, amin))
+        _BG.add(t)
+        t.add_done_callback(_BG.discard)
     except Exception as exc:  # noqa: BLE001
         logger.exception("kanban regenerate failed")
         with get_session() as s:
             p = s.get(KanbanPhoto, photo_id)
-            if p is not None:
+            if p is not None and p.status == "regenerating":
                 rej = dict(p.reject or {})
                 rej["error"] = str(exc)[:300]
                 p.reject = rej
