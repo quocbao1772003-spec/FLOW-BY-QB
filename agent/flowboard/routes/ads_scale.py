@@ -566,7 +566,7 @@ def _twin_prompt(lines: list) -> str:
     txt = "; ".join(f'"{x}"' for x in keep[:6])
     return (
         "Recreate this advertisement as a clean layered SVG for the nail brand Handora Nails. "
-        "Keep the layout, composition, color mood and decorative elements as separate layers. "
+        "Keep the layout, composition and decorative elements as separate layers (background, cards and each product photo on its own layer). "
         + (f"Replace ALL text with exactly these lines, each as its own editable text element: {txt}. " if txt else
            "Keep the text as editable text but remove every brand name, price, percentage, date and handle. ")
         + 'Replace every competitor logo or brand name with the text "Handora Nails". '
@@ -645,7 +645,89 @@ def _swap_hand(ljid: str, hand: bytes) -> str:
     return ""
 
 
-async def _twin_run(iid: str, ljid: str, ref_url: Optional[str]) -> None:
+def _swap_roles(ljid: str, regions: list, flat: Optional[bytes], hand: Optional[bytes]) -> str:
+    """09/12 (Owner nhắc nhiều lần, Ersa -> Pearl Koi): thay lớp ảnh SP THEO NHÃN VÙNG của bước phân tích, không thay
+    mọi lớp bằng cùng 1 ảnh tay. product_flatlay_white -> ảnh SP nền trắng; product_hand -> tay đã tách nền Canva (PNG RGBA).
+    Trả '' nếu ok, ghi chú nếu phải chèn thêm lớp."""
+    import cv2  # noqa: PLC0415
+    import numpy as np  # noqa: PLC0415
+    from flowboard.services import image_layers as IL  # noqa: PLC0415
+
+    d = IL.job_dir(ljid)
+    svg = (d / "design.svg").read_text(encoding="utf-8")
+    root = _attrs(re.search(r"<svg\b[^>]*>", svg).group(0))
+    vb = [_num(x) for x in (root.get("viewBox") or "").replace(",", " ").split()]
+    cw, ch = (vb[2], vb[3]) if len(vb) == 4 else (_num(root.get("width"), 1), _num(root.get("height"), 1))
+    assets = {}
+    if flat:
+        (d / "prod_flat.png").write_bytes(flat)
+        assets["product_flatlay_white"] = ("prod_flat.png", "xMidYMid slice", "Ảnh SP nền trắng")
+    full_hand = False
+    if hand:
+        hm = cv2.imdecode(np.frombuffer(hand, np.uint8), cv2.IMREAD_UNCHANGED)
+        full_hand = hm is not None and hm.shape[1] >= 800 and abs(hm.shape[1] / hm.shape[0] - cw / ch) < 0.02
+        (d / "prod_hand.png").write_bytes(hand)
+        assets["product_hand"] = ("prod_hand.png", "xMidYMid meet", "Ảnh tay SP thật (tách nền Canva)")
+    regs = []
+    for r in regions or []:
+        try:
+            if r.get("role") in assets:
+                x0, y0, x1, y1 = [float(v) for v in r["bbox"]]
+                regs.append((r["role"], (x0 * cw, y0 * ch, x1 * cw, y1 * ch)))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not regs:
+        return "không có vùng SP gắn nhãn để thay"
+    layers: list = []
+    for m in re.finditer(r"<image\b[^>]*>", svg):
+        a = _attrs(m.group(0))
+        href = a.get("href") or a.get("xlink:href") or ""
+        if not re.match(r"^[A-Za-z0-9._-]+$", href) or IL._BG_NAME.search(href) or not (d / href).exists():
+            continue
+        im = cv2.imdecode(np.frombuffer((d / href).read_bytes(), np.uint8), cv2.IMREAD_UNCHANGED)
+        if im is None:
+            continue
+        ex, ey = _num(a.get("x")), _num(a.get("y"))
+        ew, eh = _num(a.get("width"), im.shape[1]), _num(a.get("height"), im.shape[0])
+        if ew * eh >= 0.92 * cw * ch:
+            continue
+        layers.append((m.start(), m.end(), (ex, ey, ex + ew, ey + eh)))
+
+    def iou(a, b):
+        ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+        iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+        inter = ix * iy
+        u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+        return inter / u if u > 0 else 0.0
+
+    end = svg.rfind("</svg>")
+    subs: list = []
+    missing: list = []
+    used: set = set()
+    for role, rb in regs:
+        best = max(((iou(rb, L[2]), i) for i, L in enumerate(layers) if i not in used), default=(0.0, -1))
+        href, par, name = assets[role]
+        box = rb
+        if role == "product_hand" and full_hand:   # runner gửi lớp tay full khung (đã tràn mép đúng như bản ghép)
+            box, par = (0.0, 0.0, cw, ch), "none"
+        tag = (f'<image href="{href}" x="{box[0]:.1f}" y="{box[1]:.1f}" width="{box[2] - box[0]:.1f}" '
+               f'height="{box[3] - box[1]:.1f}" preserveAspectRatio="{par}" data-name="{name}"/>')
+        if best[0] >= 0.2:
+            used.add(best[1])
+            s0, s1, _ = layers[best[1]]
+            subs.append((s0, s1, tag))
+        else:   # NB3 không tách lớp đúng vùng -> chèn lớp SP trên cùng đúng bbox vùng
+            missing.append(role)
+            subs.append((end, end, tag))
+    out = svg
+    for s0, s1, tag in sorted(subs, key=lambda t: -t[0]):
+        out = out[:s0] + tag + out[s1:]
+    (d / "design.nb3.svg").write_text(svg, encoding="utf-8")
+    (d / "design.svg").write_text(out, encoding="utf-8")
+    return ("chèn thêm lớp SP cho vùng: " + ", ".join(missing)) if missing else ""
+
+
+async def _twin_run(iid: str, ljid: str, ref_url: Optional[str], roles: Optional[dict] = None) -> None:
     from flowboard.services import image_layers as IL  # noqa: PLC0415
     try:
         t = IL._tasks.get(ljid)
@@ -662,6 +744,16 @@ async def _twin_run(iid: str, ljid: str, ref_url: Optional[str]) -> None:
             _twin_set(iid, status="failed", error=str(err)[:300])
             return
         note = "không có ảnh tay SP (item thiếu ref_url)"
+        if roles and roles.get("regions"):   # 09/12: thay theo nhãn vùng (nền trắng / tay tách nền), không gộp hết thành ảnh tay
+            def _rd(k: str) -> Optional[bytes]:
+                return _media_path(roles[k]).read_bytes() if roles.get(k) and _media_path(roles[k]).is_file() else None
+            try:
+                note = _swap_roles(ljid, roles["regions"], _rd("flat_path"), _rd("hand_path"))
+            except Exception as exc:  # noqa: BLE001
+                note = f"thay lớp SP theo vùng lỗi: {exc}"[:200]
+            _twin_set(iid, status="done", error=None, hand_swapped=not note or note.startswith("chèn"), note=note or None,
+                      svg=f"/api/layer-jobs/{ljid}/files/design.svg")
+            return
         if ref_url:
             try:
                 note = _swap_hand(ljid, await IL.fetch_public(ref_url))
@@ -677,7 +769,9 @@ async def _twin_run(iid: str, ljid: str, ref_url: Optional[str]) -> None:
 
 @router.post("/items/{iid}/twin")
 async def item_twin(iid: str, source: str = Form("source"), texts: Optional[str] = Form(None),
-                    aspect: str = Form("4:5"), file: Optional[UploadFile] = File(None)) -> dict:
+                    aspect: str = Form("4:5"), file: Optional[UploadFile] = File(None),
+                    regions: Optional[str] = Form(None), flat: Optional[UploadFile] = File(None),
+                    hand: Optional[UploadFile] = File(None)) -> dict:
     """Tạo Bản tự chỉnh (NB3 SVG nhiều lớp) cho 1 creative.
     Ảnh ad nguồn: runner gửi kèm file; bấm Tạo lại thì dùng lại ảnh đã lưu.
     ('Tách lớp để chỉnh' trên Bản đẹp GPT chạy thẳng trình sửa, không qua đây.)"""
@@ -699,6 +793,21 @@ async def item_twin(iid: str, source: str = Form("source"), texts: Optional[str]
         raw, source = _media_path(it["image_path"]).read_bytes(), "gpt"
     if not raw:
         raise HTTPException(422, "Thiếu ảnh nguồn")
+    # 09/12: runner gửi nhãn vùng + ảnh SP nền trắng + tay tách nền Canva -> thay đúng tài sản theo vùng
+    roles = {k: prev.get(k) for k in ("regions", "flat_path", "hand_path") if prev.get(k)}
+    if regions:
+        try:
+            rg = json.loads(regions)
+            roles["regions"] = [r for r in rg if isinstance(r, dict) and r.get("role") and r.get("bbox")][:24]
+        except ValueError:
+            pass
+    for key, up in (("flat_path", flat), ("hand_path", hand)):
+        b = await up.read() if up is not None else b""
+        if b:
+            rel = f"{_safe(it['job_id'])}/twin/{_safe(iid)}_{key.split('_')[0]}.png"
+            _media_path(rel).parent.mkdir(parents=True, exist_ok=True)
+            _media_path(rel).write_bytes(b)
+            roles[key] = rel
     lines: list = []
     if texts:
         try:
@@ -721,8 +830,8 @@ async def item_twin(iid: str, source: str = Form("source"), texts: Optional[str]
         _twin_set(iid, status="failed", error=f"Không tạo được job NB3: {exc}"[:300], source=source)
         return _item(_get_item(iid))
     _twin_set(iid, iid=iid, status="running", error=None, note=None, layer_job_id=job["id"], source=source,
-              src_path=src_rel, texts=lines, hand_swapped=None, started=_now())
-    _twin_tasks[iid] = asyncio.create_task(_twin_run(iid, job["id"], it.get("ref_url")))
+              src_path=src_rel, texts=lines, hand_swapped=None, started=_now(), **roles)
+    _twin_tasks[iid] = asyncio.create_task(_twin_run(iid, job["id"], it.get("ref_url"), roles or None))
     return _item(_get_item(iid))
 
 
