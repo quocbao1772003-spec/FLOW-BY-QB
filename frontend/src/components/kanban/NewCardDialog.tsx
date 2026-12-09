@@ -5,7 +5,7 @@ import { kb, type KbCard, type KbCollection } from "./api";
 
 // Popup "Thẻ mới" (Owner 09/12/2026): 1 ảnh móng nền trắng + thông tin SP →
 // tạo thẻ và chạy nguyên luồng bộ ảnh SP (3 tay → tay da đen → hộp, bộ ref
-// chính thức, Nano Banana Pro, xoá ✦). Thẻ tự đi Đang tạo ảnh → Chờ duyệt.
+// chính thức, Nano Banana 3, xoá ✦). Thẻ tự đi Đang tạo ảnh → Chờ duyệt.
 
 const SHAPES: { v: string; t: string }[] = [
   { v: "almond", t: "Almond" }, { v: "square", t: "Square" }, { v: "coffin", t: "Coffin" },

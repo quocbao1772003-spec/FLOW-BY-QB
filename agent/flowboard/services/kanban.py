@@ -218,7 +218,7 @@ def friendly_error(err: str) -> str:
     e = str(err or "")
     u = e.upper()
     if "MODEL_ACCESS_DENIED" in u or "PERMISSION_DENIED" in u:
-        msg = "Tài khoản Flow không được dùng model Nano Banana Pro (gói Google/extension cũ)"
+        msg = "Google không cho tài khoản Flow này dùng model đã chọn — đã thử model/tài khoản khác"
     elif "QUOTA" in u or "RESOURCE_EXHAUSTED" in u:
         msg = "Tài khoản Flow hết lượt tạo ảnh hôm nay"
     elif "UNUSUAL_ACTIVITY" in u:

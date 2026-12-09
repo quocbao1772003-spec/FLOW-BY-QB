@@ -8,7 +8,7 @@ scripts/lny27_finish.py) instead of a new pipeline:
 
 1. vision reads the 10 nails (2 rows × thumb→pinky, motif at cuticle vs
    pointed free edge) — the per-nail text pt27_set.py had typed by hand;
-2. Nano Banana Pro ``edit_image`` on the official reference photos
+2. Nano Banana 3 (falls back to 2.1) ``edit_image`` on the official reference photos
    (02 silver ring + 03 gold pearl = TOP row, 06 close-up + 01 deep skin =
    BOTTOM row, 04 box = both rows), one at a time (parallel edit_image trips
    Google's UNUSUAL_ACTIVITY), up to 3 tries each;
@@ -195,7 +195,8 @@ _QA_SYSTEM = (
     "You QA an AI product photo of press-on nails for an online shop. Image 1 is the generated photo, Image 2 is the "
     "approved flat-lay (cuticle at the top, pointed tip at the bottom; left = thumb). {what} Check: every nail wears "
     "the right design in the right order; the thumb design is not flipped end-to-end; no element added, removed or "
-    "mirrored; colours not shifted; no text/watermark/sparkle; skin looks real (texture on every finger). Reply JSON "
+    "mirrored; colours not shifted; no AI text/watermark/sparkle (the brand words \"Handora Nails\" on the "
+    "gold name ring or embossed on the box come from the official reference photos and are CORRECT — never flag them); skin looks real (texture on every finger). Reply JSON "
     'only: {{"ok": true|false, "issues_vi": "<ngắn, tiếng Việt; rỗng nếu ok>"}}'
 )
 
@@ -552,7 +553,7 @@ def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, 
     uid = users.current_user_id.get()
     labels = [{"text": collection_name, "color": ""}] if collection_name else []
     desc = (f"Tạo từ popup Thẻ mới: ảnh nền trắng → 3 tay (nhẫn bạc, nhẫn vàng, cận) → tay da đen → hộp, "
-            f"bộ ref chính thức, Nano Banana Pro, xoá ✦/nhãn AI. Dáng {shape}.")
+            f"bộ ref chính thức, Nano Banana 3 (tự lùi 2.1 nếu Google chưa mở), xoá ✦/nhãn AI. Dáng {shape}.")
     if shape != "almond":
         desc += (" Lưu ý: chưa có bộ ref dáng riêng đã duyệt (QUY-TRINH nhánh B) — AI đổi dáng trên ref almond, "
                  "soi kỹ dáng móng.")
