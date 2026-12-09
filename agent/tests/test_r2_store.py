@@ -199,6 +199,20 @@ def test_evict_keeps_files_served_recently(r2):
     assert not idle.exists()
 
 
+def test_sync_uploads_fresh_files_before_an_old_backlog(r2):
+    for i in range(5):
+        _write(r2, f"media/backlog{i:04d}.png", b"b%d" % i, age_s=48 * 3600)
+    _write(r2, "media/hotnew0001.png", b"hot", age_s=120)
+
+    res = r2_store.sync_once(max_upload=2)  # one slot left after the hot file
+
+    assert res["uploaded"] == 2, res
+    assert res["pending"] == 4, res
+    keys = _keys()
+    assert "media/hotnew0001.png" in keys, "file mới phải lên trước backlog cũ"
+    assert len(keys) == 2
+
+
 def test_cache_settings_come_from_env(r2, monkeypatch):
     monkeypatch.setenv("R2_CACHE_GB", "5")
     monkeypatch.setenv("R2_CACHE_MIN_AGE_H", "6")

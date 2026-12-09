@@ -101,7 +101,7 @@ def client():
                     retries={"max_attempts": 4, "mode": "standard"},
                     connect_timeout=10,
                     read_timeout=120,
-                    max_pool_connections=16,
+                    max_pool_connections=32,
                 ),
             )
         return _client
@@ -325,11 +325,16 @@ def _upload_threads() -> int:
 
 def _upload_one(item: tuple[str, os.stat_result]) -> Optional[tuple]:
     key, st = item
+    path = STORAGE_DIR / key
+    extra = {"ContentType": _content_type(key), "CacheControl": "public, max-age=31536000, immutable"}
     try:
-        client().upload_file(
-            str(STORAGE_DIR / key), bucket(), key,
-            ExtraArgs={"ContentType": _content_type(key), "CacheControl": "public, max-age=31536000, immutable"},
-        )
+        if st.st_size <= 8 << 20:
+            # File nhỏ (thumb/ảnh): 1 PUT thẳng — `upload_file` dựng TransferManager
+            # riêng cho từng file, 17GB toàn file nhỏ nên chậm hơn nhiều.
+            with open(path, "rb") as fh:
+                client().put_object(Bucket=bucket(), Key=key, Body=fh, **extra)
+        else:
+            client().upload_file(str(path), bucket(), key, ExtraArgs=extra)
         return (key, st.st_size, st.st_mtime, time.time(), max(st.st_atime, st.st_mtime))
     except Exception:  # noqa: BLE001
         logger.exception("r2: đẩy %s thất bại", key)
@@ -352,7 +357,15 @@ def sync_once(max_upload: int = 2000) -> dict:
         if now - st.st_mtime < _MIN_FILE_AGE_S:
             continue
         todo.append((key, st))
-    todo = todo[:max_upload]
+    pending = max(0, len(todo) - max_upload)
+    # Ưu tiên file mới (trong 24h): ảnh vừa tạo phải lên R2 trong 1-2 vòng,
+    # kể cả khi còn cả chục nghìn file cũ đang chờ đẩy. Phần còn lại theo thứ tự
+    # cũ-trước để dọn ổ (evict chỉ xoá file đã lên R2 và > R2_CACHE_MIN_AGE_H).
+    fresh = [t for t in todo if now - t[1].st_mtime < 86400]
+    stale = [t for t in todo if now - t[1].st_mtime >= 86400]
+    fresh.sort(key=lambda t: t[1].st_mtime, reverse=True)
+    fresh = fresh[: min(500, max_upload)]
+    todo = fresh + stale[: max(0, max_upload - len(fresh))]
     up = fail = 0
     done: list[tuple] = []
 
@@ -387,7 +400,7 @@ def sync_once(max_upload: int = 2000) -> dict:
     _flush()
     ev = evict(local)
     return {"enabled": True, "local_files": len(local), "uploaded": up, "failed": fail,
-            "pending": max(0, len(todo) - max_upload), **ev}
+            "pending": pending, **ev}
 
 
 def evict(local: Optional[list] = None, limit_bytes: Optional[int] = None) -> dict:
