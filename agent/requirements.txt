@@ -10,3 +10,4 @@ cryptography>=42
 mcp>=2.3,<3
 numpy>=1.26
 opencv-python-headless>=4.9
+boto3>=1.34

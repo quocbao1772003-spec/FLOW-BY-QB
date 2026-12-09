@@ -26,6 +26,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from flowboard.config import STORAGE_DIR
+from flowboard.services import r2_store
 
 AS_DIR = STORAGE_DIR / "ads_scale"
 DB_FILE = AS_DIR / "scale.sqlite"
@@ -183,13 +184,15 @@ def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", name)[:120] or "x"
 
 
-def _media_path(rel: str):
+def _media_path(rel: str, fetch: bool = True):
     root = MEDIA.resolve()
     f = (root / rel.replace("\\", "/")).resolve()
     try:
         f.relative_to(root)
     except ValueError:
         raise HTTPException(400, "bad_path")
+    if fetch and not f.is_file():
+        r2_store.ensure_local(f)  # bản local đã dọn lên R2 → tải lại về cache
     return f
 
 
@@ -440,7 +443,7 @@ async def item_part(iid: str, kind: str = Form(...), label: Optional[str] = Form
         parts = [x for x in (parts or []) if isinstance(x, dict)]
         for x in [x for x in parts if x.get("kind") == kind]:
             try:
-                _media_path(x["path"]).unlink(missing_ok=True)
+                _media_path(x["path"], fetch=False).unlink(missing_ok=True)
             except Exception:
                 pass
         parts = [x for x in parts if x.get("kind") != kind] + [{"kind": kind, "path": rel, "label": label or kind, "ts": _now()}]
@@ -455,7 +458,7 @@ def item_parts_clear(iid: str) -> dict:
     it = _get_item(iid)
     for x in _loads(it["parts_json"]) or []:
         try:
-            _media_path(x["path"]).unlink(missing_ok=True)
+            _media_path(x["path"], fetch=False).unlink(missing_ok=True)
         except Exception:
             pass
     _write("update items set parts_json=null, updated_at=? where id=?", (_now(), iid))
@@ -476,7 +479,7 @@ async def item_image(iid: str, file: UploadFile = File(...)) -> dict:
     old = it["image_path"]
     if old and old != rel:
         try:
-            _media_path(old).unlink(missing_ok=True)
+            _media_path(old, fetch=False).unlink(missing_ok=True)
         except Exception:
             pass
     _write("update items set image_path=?, updated_at=? where id=?", (rel, _now(), iid))
@@ -511,9 +514,13 @@ def item_redo(iid: str) -> dict:
 
 @router.get("/media/{path:path}")
 def media(path: str):
-    f = _media_path(path)
+    f = _media_path(path, fetch=False)
     if not f.is_file():
+        rd = r2_store.redirect(f, 3600)
+        if rd is not None:
+            return rd
         raise HTTPException(404, "not_found")
+    r2_store.note_use(f)
     return FileResponse(str(f), headers={"Cache-Control": "public, max-age=3600"})
 
 

@@ -26,6 +26,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from flowboard.config import STORAGE_DIR
+from flowboard.services import r2_store
 
 AL_DIR = STORAGE_DIR / "ads_library"
 DB_FILE = AL_DIR / "ads_library.sqlite"
@@ -483,12 +484,26 @@ def media(path: str, w: Optional[int] = Query(None)):
         f.relative_to(root)
     except ValueError:
         raise HTTPException(status_code=400, detail="bad_path")
+    if w and w in _THUMB_W and not f.is_file():
+        tf = AL_DIR / "thumbs" / str(w) / (rel + ".webp")
+        if tf.is_file():
+            r2_store.note_use(tf)
+            return FileResponse(str(tf), media_type="image/webp", headers={"Cache-Control": "public, max-age=604800, immutable"})
+        rd = r2_store.redirect(tf, 604800)
+        if rd is not None:
+            return rd
     if not f.is_file():
+        rd = r2_store.redirect(f, 86400)
+        if rd is not None:
+            return rd
         raise HTTPException(status_code=404, detail="not_found")
     cache = {"Cache-Control": "public, max-age=604800, immutable"} if w else {"Cache-Control": "public, max-age=86400"}
     if w and w in _THUMB_W and f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
         try:
-            return FileResponse(str(_thumb(f, str(f.relative_to(root)).replace("\\", "/"), w)), media_type="image/webp", headers=cache)
+            th = _thumb(f, str(f.relative_to(root)).replace("\\", "/"), w)
+            r2_store.note_use(th)
+            return FileResponse(str(th), media_type="image/webp", headers=cache)
         except Exception:
             pass  # ảnh hỏng/không đọc được → trả ảnh gốc
+    r2_store.note_use(f)
     return FileResponse(str(f), headers=cache)

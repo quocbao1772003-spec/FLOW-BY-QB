@@ -72,8 +72,19 @@ def _cache_glob(media_id: str) -> Optional[Path]:
     return None
 
 
-def cached_path(media_id: str) -> Optional[Path]:
-    return _cache_glob(media_id)
+def cached_path(media_id: str, fetch: bool = True) -> Optional[Path]:
+    """File local của media. Đã bị dọn khỏi ổ (lên R2) → tải lại về cache khi fetch=True."""
+    p = _cache_glob(media_id)
+    if p is not None or not fetch or not is_valid_media_id(media_id):
+        return p
+    from flowboard.services import r2_store
+
+    if not r2_store.enabled():
+        return None
+    key = r2_store.find_key(f"media/{media_id}.")
+    if key and r2_store.ensure_local(r2_store.path_for(key)):
+        return r2_store.path_for(key)
+    return None
 
 
 def ingest_urls(urls: list[dict[str, Any]]) -> int:

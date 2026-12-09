@@ -21,6 +21,7 @@ from flowboard.db import get_session
 from flowboard.db.models import Node, Request
 from flowboard.services.users import current_user_id
 from flowboard.worker.processor import get_worker
+from flowboard.services import r2_store
 
 router = APIRouter(prefix="/api/music", tags=["music"])
 
@@ -256,10 +257,16 @@ def media(path: str, request: HttpRequest):
         raise HTTPException(400, "bad path")
     base = (STORAGE_DIR / "music").resolve()
     f = (base / Path(*parts)).resolve()
-    if base not in f.parents or not f.is_file():
+    if base not in f.parents:
+        raise HTTPException(404, "not found")
+    if not f.is_file():
+        rd = r2_store.redirect(f, 3600)
+        if rd is not None:
+            return rd
         raise HTTPException(404, "not found")
     ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
     if f.suffix == ".mp3":
         ctype = "audio/mpeg"
     # FileResponse (starlette >= 0.39) honours Range requests.
+    r2_store.note_use(f)
     return FileResponse(f, media_type=ctype, headers={"Cache-Control": "no-store"})

@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 
 from flowboard.services import media as media_service
+from flowboard.services import r2_store
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +61,20 @@ async def get_media_bytes(media_id: str, w: Optional[int] = None):
     if not media_service.is_valid_media_id(media_id):
         raise HTTPException(status_code=400, detail="invalid media_id")
 
-    path = media_service.cached_path(media_id)
+    path = media_service.cached_path(media_id, fetch=False)
+    if path is None and r2_store.enabled():
+        # Bản local đã dọn (09/12: kho media trên R2) → trả thẳng từ media.flowytb.app.
+        if w:
+            width = next((x for x in _THUMB_WIDTHS if x >= w), _THUMB_WIDTHS[-1])
+            rd = r2_store.redirect(THUMB_DIR / f"{media_id}_w{width}.jpg")
+            if rd is not None:
+                return rd
+            path = await asyncio.to_thread(media_service.cached_path, media_id)
+        else:
+            key = r2_store.find_key(f"media/{media_id}.")
+            rd = r2_store.redirect(r2_store.path_for(key)) if key else None
+            if rd is not None:
+                return rd
     mime = media_service._mime_from_ext(path.suffix) if path is not None else None
     if path is None:
         # Cache miss — try one fetch through the stored URL.
@@ -74,7 +88,9 @@ async def get_media_bytes(media_id: str, w: Optional[int] = None):
         width = next((x for x in _THUMB_WIDTHS if x >= w), _THUMB_WIDTHS[-1])
         th = await asyncio.to_thread(_thumb, path, media_id, width)
         if th is not None:
+            r2_store.note_use(th)
             return FileResponse(path=str(th), media_type="image/jpeg", headers=_CACHE_HDR)
+    r2_store.note_use(path)
     return FileResponse(path=str(path), media_type=mime, headers=_CACHE_HDR)
 
 

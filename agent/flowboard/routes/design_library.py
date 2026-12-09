@@ -26,6 +26,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from flowboard.config import STORAGE_DIR
+from flowboard.services import r2_store
 
 DL_DIR = STORAGE_DIR / "design_library"
 DB_FILE = DL_DIR / "design_library.sqlite"
@@ -407,5 +408,9 @@ def img(kind: str, name: str):
         raise HTTPException(status_code=400, detail="bad_path")
     f = DL_DIR / "thumbs" / kind / name
     if not f.exists():
+        rd = r2_store.redirect(f, 604800)
+        if rd is not None:
+            return rd
         raise HTTPException(status_code=404, detail="not_found")
+    r2_store.note_use(f)
     return FileResponse(str(f), media_type="image/webp", headers={"Cache-Control": "public, max-age=604800, immutable"})

@@ -132,6 +132,13 @@ async def lifespan(app: FastAPI):
         logger.info("re-enqueued %d queued request(s) left by the previous run", requeued)
     ws_task = asyncio.create_task(run_ws_server(), name="ext-ws-server")
     worker_task = asyncio.create_task(worker.start(), name="request-worker")
+    try:  # 09/12: đẩy media lên Cloudflare R2 + giữ ổ server chỉ là cache.
+        from flowboard.services import r2_store
+
+        r2_task = asyncio.create_task(r2_store.sync_loop(), name="r2-sync")
+    except Exception:  # noqa: BLE001
+        r2_task = None
+        logger.exception("r2 sync disabled")
     logger.info("flowboard agent started (ws:9223 + worker)")
     try:  # Kanban "Thẻ mới" photo sets cut off by a deploy/restart carry on.
         from flowboard.services import kanban_photoset
@@ -165,9 +172,10 @@ async def lifespan(app: FastAPI):
             await asyncio.wait_for(worker.drain(), timeout=5.0)
         except asyncio.TimeoutError:
             logger.warning("worker drain timed out")
-        for t in (ws_task, worker_task):
+        tasks = [t for t in (ws_task, worker_task, r2_task) if t is not None]
+        for t in tasks:
             t.cancel()
-        await asyncio.gather(ws_task, worker_task, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         logger.info("flowboard agent stopped")
 
 
