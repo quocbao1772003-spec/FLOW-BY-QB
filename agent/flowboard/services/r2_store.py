@@ -33,12 +33,13 @@ from flowboard.config import STORAGE_DIR
 logger = logging.getLogger(__name__)
 
 # Thư mục (tương đối STORAGE_DIR) được đẩy lên R2 + được phép xoá bản local.
+# design_library/thumbs KHÔNG nằm ở đây: 160k file ~10KB (1,7GB) — đẩy lên R2 sẽ
+# tốn vài giờ và 160k object chỉ để lấy 1,7GB; để nguyên trên ổ cho rẻ.
 OFFLOAD_DIRS = (
     "media",
     "ads_scale/media",
     "ads_library/media",
     "ads_library/thumbs",
-    "design_library/thumbs",
     "music",
 )
 _SKIP_SUFFIX = (".tmp", ".part", ".sqlite", ".sqlite-wal", ".sqlite-shm", ".db", ".db-wal", ".db-shm", ".lock")
@@ -480,6 +481,10 @@ async def sync_loop() -> None:
             r = await asyncio.to_thread(sync_once)
             if r.get("uploaded") or r.get("evicted") or r.get("failed"):
                 logger.info("r2 sync: %s", r)
+            # Còn tồn đọng (lần đầu 17GB) → chạy tiếp ngay, đừng chờ 1 phút.
+            if r.get("pending"):
+                await asyncio.sleep(5)
+                continue
         except Exception:  # noqa: BLE001
             logger.exception("r2 sync lỗi")
         await asyncio.sleep(period)
