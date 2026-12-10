@@ -29,6 +29,7 @@ from flowboard.routes import video_ui as video_ui_route
 from flowboard.routes import design_library as design_library_route
 from flowboard.routes import kanban as kanban_route
 from flowboard.routes import ads_library as ads_library_route
+from flowboard.routes import kw_trend as kw_trend_route
 from flowboard.routes import ads_scale as ads_scale_route
 from flowboard.routes import ads_feed as ads_feed_route
 from flowboard.routes import openai_image as openai_image_route
@@ -152,6 +153,12 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(kanban_photoset.quota_watch(), name="kanban-quota-watch")
     except Exception:  # noqa: BLE001
         logger.exception("kanban photo-set resume failed")
+    try:  # Chân dung KH · Từ khoá & trend: cập nhật cache Keyword Planner + GSC mỗi tuần.
+        from flowboard.services import kw_trend
+
+        asyncio.create_task(kw_trend.trend_loop(), name="kw-trend-loop")
+    except Exception:  # noqa: BLE001
+        logger.exception("kw-trend loop disabled")
     # Hosted MCP (/mcp/<token>) needs its session manager running.
     from contextlib import AsyncExitStack
 
@@ -326,6 +333,7 @@ app.include_router(flow_import_route.router)
 app.include_router(design_library_route.router)
 app.include_router(kanban_route.router)
 app.include_router(ads_library_route.router)
+app.include_router(kw_trend_route.router)
 app.include_router(ads_scale_route.router)
 app.include_router(ads_feed_route.router)
 app.include_router(openai_image_route.router)

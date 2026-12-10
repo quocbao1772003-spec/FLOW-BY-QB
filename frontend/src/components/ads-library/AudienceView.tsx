@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { alApi2, type AlAudRow } from "./api2";
 import { BE, DualChart, Note, SortTable, num, pct, r2, usd, type Col } from "./AlShared";
+import { TrendView } from "./TrendView";
 
 type S = Record<string, AlAudRow[]>;
 const GEN: Record<string, string> = { female: "Nữ", male: "Nam", unknown: "Không rõ" };
@@ -92,7 +93,7 @@ function HBars({ rows, label, val, fmt, cap }: { rows: AlAudRow[]; label: (r: Al
   );
 }
 
-export function AudienceView() {
+function AudiencePortrait() {
   const [s, setS] = useState<S | null>(null);
   const [err, setErr] = useState(false);
   useEffect(() => { alApi2.audience().then((r) => setS(r.sections)).catch(() => setErr(true)); }, []);
@@ -278,5 +279,41 @@ export function AudienceView() {
         </Blk>
       </div>
     </div>
+  );
+}
+
+// Tab con: chân dung (Meta · Shopify) + 4 mục từ khoá & trend cho team idea. Lưu trên hash (#al?v=aud&t=nails).
+const SUB = [["meta", "Chân dung (Meta · Shopify)"], ["nails", "Nails"], ["fashion", "Thời trang"], ["trend", "Trend chung"], ["colors", "Màu sắc"]] as const;
+type Sub = (typeof SUB)[number][0];
+const readSub = (): Sub => {
+  const t = new URLSearchParams(window.location.hash.replace(/^#al\?/, "")).get("t");
+  return (SUB.some(([k]) => k === t) ? t : "meta") as Sub;
+};
+
+export function AudienceView() {
+  const [t, setT] = useState<Sub>(readSub);
+  useEffect(() => {
+    const f = () => setT(readSub());
+    window.addEventListener("hashchange", f);
+    return () => window.removeEventListener("hashchange", f);
+  }, []);
+  const go = (k: Sub) => {
+    const p = new URLSearchParams(window.location.hash.replace(/^#al\?/, ""));
+    if (k === "meta") p.delete("t"); else p.set("t", k);
+    window.history.replaceState(null, "", `#al?${p.toString()}`);
+    setT(k);
+  };
+  return (
+    <>
+      <div className="tr-subtabs" role="tablist">
+        {SUB.map(([k, l], i) => (
+          <Fragment key={k}>
+            {i === 1 && <span className="tr-subtabs__sep" />}
+            <button type="button" className={t === k ? "on" : ""} onClick={() => go(k)}>{l}</button>
+          </Fragment>
+        ))}
+      </div>
+      {t === "meta" ? <AudiencePortrait /> : <TrendView cat={t} />}
+    </>
   );
 }
