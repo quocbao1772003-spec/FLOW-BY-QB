@@ -443,7 +443,10 @@ async def _clean_star(mid: str) -> str:
         return mid
     try:
         png, note = await asyncio.to_thread(fin.clean, p.read_bytes(), 0.10)
-        return ps._save_local_media(png) if note.startswith("xoá") else mid
+        # Owner 10/12: the faint ✦ of a white tray is often not at the fixed spot -> also clear the plain white
+        # bottom-right corner (never a nail pixel).
+        png2, note2 = await asyncio.to_thread(fin.clean_white_corner, png)
+        return ps._save_local_media(png2) if (note.startswith("xoá") or note2.startswith("xoá")) else mid
     except Exception:  # noqa: BLE001
         return mid
 
@@ -489,8 +492,11 @@ _QA_SYSTEM = (
     "not touching the nail edge. true if there are no dots.\n"
     "layout_ok: 2 neat rows of 5, thumb..pinky sizes, cuticle at top; the set reads like the main photo (same "
     "structure per position), each row has >=3 different designs, no two identical neighbours, no motif overused.\n"
-    "real_ok: looks like real glossy gel press-on nails, not a flat cartoon / vector drawing, no drop shadow.\n"
-    "Reply JSON only: {{\"score\": 0-10, \"palette_ok\": bool, \"dots_ok\": bool, \"layout_ok\": bool, "
+    "motif_ok: every intended new motif above is visible on 1-3 nails, in a palette colour (true if none intended); "
+    "the set must not be a plain copy of photo 1.\n"
+    "real_ok: looks like real glossy gel press-on nails, not a flat cartoon / vector drawing, no drop shadow; "
+    "no star / sparkle mark or logo in the background.\n"
+    "Reply JSON only: {{\"score\": 0-10, \"palette_ok\": bool, \"dots_ok\": bool, \"layout_ok\": bool, \"motif_ok\": bool, "
     "\"real_ok\": bool, \"issues\": [\"<short English fix instruction>\", ...]}}"
 )
 
@@ -511,7 +517,7 @@ async def qa_check(job: dict, mid: str) -> dict:
                              attachments=main + [str(p.resolve())], timeout=180.0)
         m = re.search(r"\{.*\}", text or "", re.S)
         d = json.loads(m.group(0)) if m else {}
-        oks = {k: bool(d.get(k, True)) for k in ("palette_ok", "dots_ok", "layout_ok", "real_ok")}
+        oks = {k: bool(d.get(k, True)) for k in ("palette_ok", "dots_ok", "layout_ok", "motif_ok", "real_ok")}
         try:
             score = float(d.get("score") or 0)
         except (TypeError, ValueError):
@@ -527,7 +533,7 @@ def _qa_note(qa: dict) -> str:
     if qa.get("skipped"):
         return "chưa tự chấm được"
     bad = [lbl for k, lbl in (("palette_ok", "màu"), ("dots_ok", "chấm bi"), ("layout_ok", "bố cục"),
-                              ("real_ok", "độ thật")) if not qa.get(k, True)]
+                              ("motif_ok", "hoạ tiết cảm hứng"), ("real_ok", "độ thật")) if not qa.get(k, True)]
     return f"tự chấm {qa.get('score', 0):g}/10" + (f" (lỗi: {', '.join(bad)})" if bad else " đạt")
 
 

@@ -58,3 +58,23 @@ def test_failed_self_check_regenerates_once(monkeypatch, tmp_path):
     v = d.load(job["id"])["variants"]["nb3"]
     assert calls == ["", "make dots even"]
     assert v["media_id"] == "mid2" and v["qa"]["score"] == 8.5 and "tự chấm 8.5/10 đạt" in v["history"][-1]["note"]
+
+
+def test_white_corner_mark_removed_nail_untouched():
+    import cv2
+    import numpy as np
+
+    from flowboard.services import kanban_finish as fin
+
+    im = np.full((1024, 1024, 3), 252, np.uint8)
+    cv2.ellipse(im, (790, 700), (40, 90), 0, 0, 360, (30, 20, 170), -1)  # a red nail reaching into the corner
+    star = np.array([[860, 820], [872, 856], [908, 868], [872, 880], [860, 916], [848, 880], [812, 868], [848, 856]])
+    cv2.polylines(im, [star], True, (244, 244, 244), 2)  # faint Gemini mark
+    raw = cv2.imencode(".png", im)[1].tobytes()
+    out, note = fin.clean_white_corner(raw)
+    res = cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_COLOR)
+    assert note.startswith("xoá")
+    on_star = np.zeros((1024, 1024), np.uint8)
+    cv2.polylines(on_star, [star], True, 255, 2)
+    assert np.abs(res[on_star > 0].astype(int) - 252).max() <= 1
+    assert (res[640:780, 760:820] == im[640:780, 760:820]).all()  # nail pixels unchanged

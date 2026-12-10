@@ -195,3 +195,63 @@ def clean_source(raw: bytes) -> tuple[bytes, str]:
     if not ok:
         raise ValueError("encode failed")
     return buf.tobytes(), note
+
+
+def clean_white_corner(raw: bytes, frac: float = 0.24) -> tuple[bytes, str]:
+    """White-background tray (Tạo ảnh mẫu, Owner 10/12): remove a faint Gemini ✦ / mark of any size from the
+    bottom-right corner. Only blobs lying wholly inside the corner, on plain white, away from every nail, are
+    painted out (inpaint); a nail reaching into the corner is never touched. -> (PNG bytes, note)."""
+    cv2, np = _cv()
+    im = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    if im is None:
+        raise ValueError("cannot decode image")
+    h, w = im.shape[:2]
+    g = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).astype(np.int16)
+    bg = int(np.median(g[: h // 20, : w // 20]))  # plain white of the frame
+    fg = (np.abs(g - bg) > 4).astype(np.uint8)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(fg)
+    x0, y0 = int(w * (1 - frac)), int(h * (1 - frac))
+    nails = np.zeros((h, w), np.uint8)
+    mask = np.zeros((h, w), np.uint8)
+    hits = []
+    for i in range(1, n):
+        x, y, bw, bh, a = st[i]
+        if a > (w * h) * 0.004:
+            nails[lab == i] = 255
+            continue
+        if x < x0 or y < y0 or max(bw, bh) < w * 0.015 or max(bw, bh) > w * 0.12:
+            continue
+        hits.append(i)
+    if not hits:
+        return raw, "không thấy dấu ✦ góc"
+    # Nail body = clearly non-white pixels only (the faint halo of a nail can merge with the ✦ in ``fg``).
+    solid = (np.abs(g - bg) > 30).astype(np.uint8)
+    ns, slab, sst, _ = cv2.connectedComponentsWithStats(solid)
+    nails = np.zeros((h, w), np.uint8)
+    for k in range(1, ns):
+        if sst[k][4] > (w * h) * 0.002:
+            nails[slab == k] = 255
+    near = cv2.dilate(nails, np.ones((max(7, w // 90),) * 2, np.uint8))
+    # The ✦ is a faint white-on-white shape (rim slightly darker, body slightly brighter). The background of a
+    # white tray must be plain white, so every near-white pixel of the corner that is not next to a nail is
+    # set to the frame's white; nail pixels and their margin are never changed.
+    cb = im[y0:, x0:]
+    plain = (cb.min(2) > 200) & (near[y0:, x0:] == 0)
+    hit = np.zeros((h, w), bool)
+    for i in hits:
+        x, y, bw, bh, _a = st[i]
+        pad = int(max(bw, bh) * 0.8) + int(w * 0.04)  # the rim found may be only part of the ✦
+        hit[max(0, y - pad):y + bh + pad, max(0, x - pad):x + bw + pad] = True
+    sel = plain & hit[y0:, x0:]
+    if not sel.any():
+        return raw, "dấu góc sát móng, không xoá"
+    white = np.median(im[: h // 20, : w // 20].reshape(-1, 3), axis=0).astype(np.uint8)
+    out = im.copy()
+    out[y0:, x0:][sel] = white
+    mask[y0:, x0:][sel] = 255
+    ys, xs = np.nonzero(mask)
+    ok, buf = cv2.imencode(".png", out)
+    if not ok:
+        raise ValueError("encode failed")
+    return buf.tobytes(), f"xoá dấu ✦ góc ({xs.min()},{ys.min()})-({xs.max()},{ys.max()})"
