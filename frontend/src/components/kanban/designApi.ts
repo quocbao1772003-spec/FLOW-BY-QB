@@ -25,6 +25,8 @@ export interface DVariant {
   status?: "running" | "done" | "failed"; step?: string; error?: string; media_id?: string; model?: string;
   history?: { media_id: string; model: string; note: string; at: string }[];
   last_edit?: { before: string; after: string; box: Box; request: string };
+  flat_media_id?: string;
+  qa?: { pass?: boolean; score?: number; palette_ok?: boolean; dots_ok?: boolean; layout_ok?: boolean; real_ok?: boolean; issues?: string[]; skipped?: string };
 }
 export interface Box { x: number; y: number; w: number; h: number }
 export interface DJob {

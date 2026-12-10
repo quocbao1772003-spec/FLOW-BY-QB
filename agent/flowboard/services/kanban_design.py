@@ -150,36 +150,47 @@ def _spawn(job_id: str, key: str, coro) -> None:
 
 _ANALYZE_SYSTEM = (
     "You are a senior press-on nail designer for the shop Handora Nails. You receive {n} nail photo(s), in this "
-    "order. The FIRST photo is the MAIN design: its layout is fixed and the new set keeps it. The other photos are "
-    "INSPIRATION: borrow whole nails or elements from them into the main layout where they fit the collection.\n"
-    "Target collection: {coll}. Pick a palette and style that fit this collection.\n"
+    "order. The FIRST photo is the MAIN design. It decides the PALETTE and the LAYOUT of the new set. The other "
+    "photos are INSPIRATION: they may only lend 1-2 MOTIFS (e.g. a heart, a star, a bow), never their colours.\n"
+    "Target collection: {coll} (only a mood hint; it never changes the main photo's palette).\n"
     "The product is a flat-lay tray of 10 press-on nails on a pure white background, 2 rows x 5 (each row: thumb, "
     "index, middle, ring, pinky from left to right), cuticle at the top, pointed free edge at the bottom.\n"
     "Study the main photo nail by nail: base colour and finish (cream, jelly/sheer, shimmer, cat-eye, chrome, "
-    "glitter, matte), French tip (classic / deep / v-tip / slanted, colour), ombre (direction), dots, lines, "
-    "hand-painted art (what and where: near the cuticle / mid-nail / at the free edge), 3D charms. Then decide "
-    "which nails or elements to take from each inspiration photo.\n"
-    "Palette rules (Owner): clean bright colours; never the pink-to-purple 'AI' gradient; give exact hex codes.\n"
+    "glitter, matte), French tip (classic / deep / v-tip / slanted, colour), ombre (direction), dots (size, how "
+    "many, spacing), lines, hand-painted art (what and where), 3D charms.\n"
     "Reply with JSON only, no prose:\n"
     '{{"shape": "almond|square|coffin|stiletto|oval|round", "length": "short|medium|long|xl", '
     '"style_vi": "<phong cách, 1 câu tiếng Việt>", '
-    '"palette": [{{"hex": "#RRGGBB", "name": "<English colour name>"}}] (3-6 colours), '
+    '"palette": [{{"hex": "#RRGGBB", "name": "<English colour name>"}}] (3-4 colours, ALL sampled from the MAIN '
+    'photo: its main base colour, its nude/sheer base, its accent/dot colour, optionally one deeper or lighter '
+    'shade of the main colour), '
+    '"motifs": [{{"photo": <inspiration photo number>, "motif": "<English, e.g. small puffy heart>", '
+    '"color": "#RRGGBB" (a palette colour it is repainted in)}}] (0-2 items), '
     '"sources": [{{"photo": 1, "take_vi": "<lấy gì từ ảnh này, tiếng Việt>"}}] (one per photo), '
     '"top": [5 nails], "bottom": [5 nails], "summary_vi": "<tóm tắt bộ mới, tiếng Việt>"}}\n'
-    'Each nail: {{"technique": "{tech}", "colors": ["#RRGGBB", ...] (from the palette), '
-    '"source": <photo number it comes from>, "desc": "<English, 10-30 words: base + every element and where it sits '
-    'on the nail using cuticle / mid-nail / free edge / left / right>"}}.\n'
-    "REDESIGN RULES (Owner): this is a NEW set built on the main photo, not a copy and not a mix-up.\n"
-    "1. Layout: read BOTH rows of the main photo position by position (top 1-5, bottom 1-5). Each position keeps the "
-    "main photo's layout idea for that spot (where the French / lace / charm / accent nail sits), so the set still "
-    "reads like the main photo at a glance.\n"
-    "2. Redesign: rework 3-4 of the 10 positions with a nail or element taken from the inspiration photos (mark "
-    "\"source\" with that photo), and refresh colours with the collection palette. Never copy the main photo 1:1.\n"
-    "3. No spam: one element (dots, lace, stars, hearts, stripes...) on at most 4 of the 10 nails; each row has at "
-    "least 3 different designs; never two identical neighbours; do not repeat one idea twice in the same row. Mix "
-    "in calm solid / French nails so the accent nails breathe.\n"
-    "4. Bottom row: if the main photo's bottom row differs from its top row, follow it; otherwise use the same "
-    "designs in a different order (never the same design in the same column as the top row)."
+    'Each nail: {{"technique": "{tech}", "colors": ["#RRGGBB", ...] (ONLY palette hex codes), '
+    '"source": <photo number the idea comes from>, "desc": "<English, 10-30 words: base + every element and where '
+    'it sits on the nail using cuticle / mid-nail / free edge / left / right>"}}.\n'
+    "RULES (Owner 10/12 - the last sets were ugly: messy random dots, red + baby pink + nude + gold mixed up):\n"
+    "1. PALETTE LOCK: every nail uses only the 3-4 palette colours taken from the main photo. Never bring a colour "
+    "from an inspiration photo (no baby pink, no gold, no lilac unless the main photo has it). One nude tone for "
+    "every nude nail. Colours bright, clean and saturated, never muddy or greyed; no pink-to-purple gradient.\n"
+    "2. LAYOUT: read both rows of the main photo position by position (top 1-5, bottom 1-5). Each position keeps "
+    "the main photo's idea for that spot (where the French / dots / bow / cat-eye / accent nail sits), so the set "
+    "still reads like the main photo at a glance. Both rows mirror the main photo's structure.\n"
+    "3. INSPIRATION: take at most 2 motifs from the inspiration photos, repaint them in a palette colour, and put "
+    "them on at most 2-3 accent positions (replacing an accent of the main photo, not a calm nail). Each motif is "
+    "used on at most 2 nails in the whole set and only once per row.\n"
+    "4. REPEATED PATTERNS ARE EVEN: dots are all the same size, evenly spaced on a neat grid or one row following "
+    "the nail curve (e.g. 3-6 dots, never scattered at random), never touching or cut by the nail edge; stripes "
+    "parallel with equal gaps. Write the count and arrangement in desc (e.g. 'five equal small white dots in two "
+    "staggered rows on the mid-nail').\n"
+    "5. RHYTHM: per row alternate calm and accent - calm (solid / French) - accent - calm - accent - calm style; "
+    "each row has at least 3 different designs, never two identical neighbours, never one idea twice in a row; "
+    "dots on at most 4 of the 10 nails; one hero (bow / 3D charm) per row at most.\n"
+    "6. Bottom row: same 5 designs family as the top row but shuffled (never the same design in the same column), "
+    "unless the main photo's bottom row is different - then follow it.\n"
+    "7. No 'AI look': no perfectly identical painted flowers, no drop shadows, no glow, no gradient haze."
 )
 
 
@@ -188,6 +199,18 @@ def _clean_hex(h: Any) -> Optional[str]:
     if re.fullmatch(r"#?[0-9a-fA-F]{6}", s):
         return "#" + s.lstrip("#").upper()
     return None
+
+
+def _rgb(h: str) -> tuple[int, int, int]:
+    return int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+
+
+def snap_to_palette(h: str, pal: list[str]) -> str:
+    """Owner 10/12: every nail colour must be one of the main photo's palette colours."""
+    if not pal or h in pal:
+        return h
+    r, g, b = _rgb(h)
+    return min(pal, key=lambda p: (lambda q: (q[0] - r) ** 2 * 2 + (q[1] - g) ** 2 * 4 + (q[2] - b) ** 2 * 3)(_rgb(p)))
 
 
 def _norm_nail(n: Any, n_inputs: int) -> dict:
@@ -212,12 +235,16 @@ def normalize_form(d: dict, n_inputs: int) -> dict:
         h = _clean_hex(p.get("hex") if isinstance(p, dict) else p)
         if h and h not in [x["hex"] for x in pal]:
             pal.append({"hex": h, "name": str((p.get("name") if isinstance(p, dict) else "") or "")[:40]})
+    pal = pal[:4]  # 3-4 colours from the main photo (Owner 10/12)
+    hexes = [x["hex"] for x in pal]
     rows = {}
     for row in ("top", "bottom"):
         v = d.get(row) if isinstance(d.get(row), list) else []
         v = [_norm_nail(x, n_inputs) for x in v[:5]]
         while len(v) < 5:
             v.append(dict(v[-1]) if v else _norm_nail({}, n_inputs))
+        for n in v:
+            n["colors"] = list(dict.fromkeys(snap_to_palette(c, hexes) for c in n["colors"]))
         rows[row] = v
     srcs = []
     for s0 in d.get("sources") or []:
@@ -227,8 +254,14 @@ def normalize_form(d: dict, n_inputs: int) -> dict:
             except (TypeError, ValueError):
                 continue
             srcs.append({"photo": ph, "take_vi": str(s0.get("take_vi") or "")[:300]})
+    motifs = []
+    for m0 in (d.get("motifs") or [])[:2]:
+        if isinstance(m0, dict) and str(m0.get("motif") or "").strip():
+            c = _clean_hex(m0.get("color"))
+            motifs.append({"motif": str(m0["motif"]).strip()[:80],
+                           "color": snap_to_palette(c, hexes) if c else (hexes[0] if hexes else "#FFFFFF")})
     return {"shape": shape if shape in ps.SHAPES else "almond", "length": length if length in LENGTHS else "medium",
-            "style_vi": str(d.get("style_vi") or "")[:300], "palette": pal[:8], "sources": srcs,
+            "style_vi": str(d.get("style_vi") or "")[:300], "palette": pal, "sources": srcs, "motifs": motifs,
             "top": rows["top"], "bottom": rows["bottom"], "summary_vi": str(d.get("summary_vi") or "")[:400]}
 
 
@@ -319,23 +352,38 @@ def _nail_line(i: int, n: dict) -> str:
     return f"{FINGERS[i]}: {n['technique']} — {n['desc'] or ', '.join(n['colors'])} (colours {', '.join(n['colors'])})"
 
 
-def design_prompt(form: dict, coll: dict, n_inputs: int) -> str:
+DESIGN_RULES = (
+    "Design rules: use ONLY the exact palette colours listed, nothing else (no extra pink, gold, lilac or nude "
+    "tones; every nude nail is the same nude). Colours bright, clean and saturated, never muddy, greyed or hazy. "
+    "Repeated dots are all exactly the same size and evenly spaced in a neat grid or a row following the nail "
+    "curve, never scattered at random, never touching or cut by the nail edge; stripes parallel with equal gaps. "
+    "Calm solid / French nails alternate with accent nails. Hand-painted motifs look hand-made but tidy; no drop "
+    "shadow, no glow, no gradient haze."
+)
+
+
+def design_prompt(form: dict, coll: dict, n_inputs: int, fix: str = "") -> str:
     pal = ", ".join(f"{p['hex']}{(' ' + p['name']) if p['name'] else ''}" for p in form["palette"]) or "as in the photos"
     rows = []
     for row, label in (("top", "Top row"), ("bottom", "Bottom row")):
         rows.append(f"{label}: " + "; ".join(_nail_line(i, n) for i, n in enumerate(form[row])) + ".")
-    refs = ("The first reference photo is the MAIN design: keep its layout, technique placement and nail-art style. "
-            + ("The other reference photos are inspiration only: take from them just the elements named below. "
-               if n_inputs > 1 else ""))
+    # Owner 10/12: only the main photo goes to the model as a reference (inspiration photos made it copy
+    # their colours); inspiration motifs are described in words, repainted in the palette.
+    refs = "The reference photo is the MAIN design: keep its layout, technique placement, colours and nail-art style. "
+    motifs = form.get("motifs") or []
+    if motifs:
+        refs += ("New motifs to add exactly where the nail list says, painted only in the given palette colour: "
+                 + "; ".join(f"{m['motif']} in {m['color']}" for m in motifs) + ". ")
     return (
         f"{LAYOUT} {refs}Shape: {form['shape']}, length: {form['length']}. "
         f"Collection: {coll.get('name') or coll.get('key')}. Style: {form.get('style_vi') or ''}. "
-        f"Exact palette: {pal}. " + " ".join(rows) + " "
-        "Real gel polish look: smooth glossy top coat, crisp hand-painted line work. " + WHITE_RULES)
+        f"Exact palette (only these colours): {pal}. " + " ".join(rows) + " " + DESIGN_RULES + " "
+        "Real gel polish look: smooth glossy top coat with natural highlights, crisp hand-painted line work. "
+        + (f"FIX from the previous attempt: {fix} " if fix else "") + WHITE_RULES)
 
 
 REALER_PROMPT = (
-    "Turn this rendered nail-tray image into a real product photograph of handmade gel press-on nails. Keep the "
+    "Turn this flat rendered nail-tray image into a real product photograph of handmade gel press-on nails. Keep the "
     "exact layout: the same 10 nails in the same 2 rows of 5, same order, same shape and length, same position "
     "and size of every nail, same colours and the same design on every nail - change nothing in the design. Make "
     "it look real and hand-made: brush strokes and line work like gel painted by hand (slightly imperfect, not "
@@ -429,6 +477,63 @@ async def _flow_image(prompt: str, refs: list[str], source: Optional[str] = None
     raise RuntimeError(f"UNSAFE_ALL: {last}")
 
 
+# ── self check (Owner 10/12): vision QA before showing, one automatic retry ──
+
+_QA_SYSTEM = (
+    "You are the strict QA of a press-on nail shop. Photo 1 is the MAIN design the new set must follow; photo 2 "
+    "is the generated new set (10 nails, 2 rows x 5). Intended palette: {pal}. Check:\n"
+    "palette_ok: photo 2 uses only the intended palette colours (no extra pink / gold / lilac / second nude), "
+    "colours clean and bright, not muddy.\n"
+    "dots_ok: repeated dots / stripes are even (same size, even spacing, neat grid or row), not scattered at random, "
+    "not touching the nail edge. true if there are no dots.\n"
+    "layout_ok: 2 neat rows of 5, thumb..pinky sizes, cuticle at top; the set reads like the main photo (same "
+    "structure per position), each row has >=3 different designs, no two identical neighbours, no motif overused.\n"
+    "real_ok: looks like real glossy gel press-on nails, not a flat cartoon / vector drawing, no drop shadow.\n"
+    "Reply JSON only: {{\"score\": 0-10, \"palette_ok\": bool, \"dots_ok\": bool, \"layout_ok\": bool, "
+    "\"real_ok\": bool, \"issues\": [\"<short English fix instruction>\", ...]}}"
+)
+
+
+async def qa_check(job: dict, mid: str) -> dict:
+    """Score one result against the main photo. Fail-open (QA error -> pass)."""
+    from flowboard.services.llm.registry import run_llm
+
+    try:
+        main = (await _input_paths(job))[:1]
+        p = await ps._media_path(mid)
+        if not main or p is None:
+            return {"pass": True, "skipped": "no image"}
+        pal = ", ".join(x["hex"] for x in job["form"].get("palette") or []) or "as in photo 1"
+        text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA_SYSTEM.format(pal=pal),
+                             attachments=main + [str(p.resolve())], timeout=180.0)
+        m = re.search(r"\{.*\}", text or "", re.S)
+        d = json.loads(m.group(0)) if m else {}
+        oks = {k: bool(d.get(k, True)) for k in ("palette_ok", "dots_ok", "layout_ok", "real_ok")}
+        try:
+            score = float(d.get("score") or 0)
+        except (TypeError, ValueError):
+            score = 0.0
+        issues = [str(x)[:200] for x in (d.get("issues") or []) if str(x).strip()][:6]
+        return {"pass": all(oks.values()) and score >= 7, "score": score, **oks, "issues": issues}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("design qa failed: %s", exc)
+        return {"pass": True, "skipped": str(exc)[:120]}
+
+
+def _qa_note(qa: dict) -> str:
+    if qa.get("skipped"):
+        return "chưa tự chấm được"
+    bad = [lbl for k, lbl in (("palette_ok", "màu"), ("dots_ok", "chấm bi"), ("layout_ok", "bố cục"),
+                              ("real_ok", "độ thật")) if not qa.get(k, True)]
+    return f"tự chấm {qa.get('score', 0):g}/10" + (f" (lỗi: {', '.join(bad)})" if bad else " đạt")
+
+
+def realer_prompt(form: Optional[dict] = None) -> str:
+    pal = ", ".join(x["hex"] for x in (form or {}).get("palette") or [])
+    return REALER_PROMPT + (f" Keep exactly these colours and no others: {pal}." if pal else "") + \
+        " Dots stay the same size and evenly spaced as in the render."
+
+
 # ── 2. generation ─────────────────────────────────────────────────────────
 
 def _push_result(job: dict, v: str, mid: str, model: str, note: str) -> None:
@@ -440,44 +545,73 @@ def _push_result(job: dict, v: str, mid: str, model: str, note: str) -> None:
     job["variants"][v] = cur
 
 
+async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str, dict]:
+    """One attempt of variant ``v`` -> (media id, model, note, extra fields)."""
+    form, coll = job["form"], job["collection"]
+    main = list(job["inputs"])[:1]
+    if v == "nb3":
+        await _set_var(job_id, v, status="running", step="Nano Banana 3 đang tạo (Flow)", rid=None)
+        mid, used = await _flow_image(design_prompt(form, coll, len(job["inputs"]), fix), main)
+        return mid, used, "Tạo từ form", {}
+    if v == "gpt":
+        await _set_var(job_id, v, status="running", step="Đang xếp hàng Codex (gói ChatGPT)", rid=None)
+        params = {"prompt": design_prompt(form, coll, len(job["inputs"]), fix), "ref_media_ids": main,
+                  "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": GPT_MODEL, "quality": "high",
+                  "background": "opaque"}
+        mid, used = await _request("gen_image", params, timeout_s=3600)
+        return mid, (used if used and not used.startswith("OPENAI:") else "GPT Image (Codex)"), "Tạo từ form", {}
+    if v == "clawzy":
+        await _set_var(job_id, v, status="running", step="Claude đang chỉnh tham số Clawzy")
+        spec = await clawzy_spec(job, fix)
+        await _set_var(job_id, v, step="Engine Clawzy đang vẽ", spec=spec)
+        flat = await clawzy_render(spec)
+        # Owner 10/12: the flat render looks like a cartoon -> it is only the reference; the shown result is the
+        # Nano Banana 3 "real gel" pass on top of it. Flow down -> fall back to the flat render.
+        await _set_var(job_id, v, step="Nano Banana 3 làm thật bản Clawzy", flat_media_id=flat, rid=None)
+        try:
+            mid, used = await _flow_image(realer_prompt(form), [flat])
+            return mid, f"Clawzy + {used}", "Clawzy làm khung, Nano Banana 3 làm thật", {"flat_media_id": flat}
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("clawzy realer failed, showing the flat render: %s", exc)
+            return flat, "Clawzy engine (canvaskit)", f"Bản phẳng (chưa làm thật được: {_friendly(str(exc))[:80]})", \
+                {"flat_media_id": flat}
+    if v == "real":
+        src = ((job["variants"].get("clawzy") or {}).get("flat_media_id")
+               or (job["variants"].get("clawzy") or {}).get("media_id"))
+        if not src:
+            raise RuntimeError("chưa có bản đồ hoạ Clawzy")
+        await _set_var(job_id, v, status="running", step="Nano Banana 3 đang làm thật hơn", source=src, rid=None)
+        mid, used = await _flow_image(realer_prompt(form), [src])
+        return mid, used, "Ảnh Clawzy làm tham chiếu", {}
+    raise RuntimeError(f"bản không hợp lệ: {v}")
+
+
 async def _run_variant(job_id: str, v: str) -> None:
     _CUR.set((job_id, v))
     try:
         job = load(job_id)
-        form = job.get("form")
-        if not form:
+        if not job.get("form"):
             raise RuntimeError("chưa có form (chờ AI phân tích xong)")
-        coll = job["collection"]
-        if v == "nb3":
-            await _set_var(job_id, v, status="running", step="Nano Banana 3 đang tạo (Flow)", rid=None)
-            mid, used = await _flow_image(design_prompt(form, coll, len(job["inputs"])), list(job["inputs"]))
-            note = "Tạo từ form"
-        elif v == "gpt":
-            await _set_var(job_id, v, status="running", step="Đang xếp hàng Codex (gói ChatGPT)", rid=None)
-            params = {"prompt": design_prompt(form, coll, len(job["inputs"])), "ref_media_ids": list(job["inputs"])[:5],
-                      "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": GPT_MODEL, "quality": "high",
-                      "background": "opaque"}
-            mid, used = await _request("gen_image", params, timeout_s=3600)
-            used = used if used and not used.startswith("OPENAI:") else "GPT Image (Codex)"
-            note = "Tạo từ form"
-        elif v == "clawzy":
-            await _set_var(job_id, v, status="running", step="Claude đang chỉnh tham số Clawzy")
-            spec = await clawzy_spec(job)
-            await _set_var(job_id, v, step="Engine Clawzy đang vẽ", spec=spec)
-            mid = await clawzy_render(spec)
-            used, note = "Clawzy engine (canvaskit)", "Claude chỉ đạo tham số"
-        elif v == "real":
-            src = ((job["variants"].get("clawzy") or {}).get("media_id"))
-            if not src:
-                raise RuntimeError("chưa có bản đồ hoạ Clawzy")
-            await _set_var(job_id, v, status="running", step="Nano Banana 3 đang làm thật hơn", source=src, rid=None)
-            mid, used = await _flow_image(REALER_PROMPT, [src])
-            note = "Ảnh Clawzy làm tham chiếu"
-        else:
-            raise RuntimeError(f"bản không hợp lệ: {v}")
+        mid, used, note, extra = await _make(job_id, job, v, "")
+        await _set_var(job_id, v, step="AI tự chấm (màu, chấm bi, bố cục)")
+        qa = await qa_check(job, mid)
+        if not qa.get("pass"):
+            # Owner 10/12: failed self-check -> regenerate once with the issues as fixes, keep the better one.
+            fix = "; ".join(qa.get("issues") or []) or "follow the palette and make the dots even"
+            await _set_var(job_id, v, step=f"Tự chấm trượt ({_qa_note(qa)}) — tạo lại 1 lần", qa_first=qa)
+            try:
+                mid2, used2, note2, extra2 = await _make(job_id, load(job_id), v, fix)
+                await _set_var(job_id, v, step="AI tự chấm lần 2")
+                qa2 = await qa_check(job, mid2)
+                if qa2.get("pass") or float(qa2.get("score") or 0) >= float(qa.get("score") or 0):
+                    mid, used, note, extra, qa = mid2, used2, note2 + " · tạo lại sau tự chấm", extra2, qa2
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("design retry %s/%s failed: %s", job_id, v, exc)
+        note = f"{note} · {_qa_note(qa)}"
 
         def f(j):
             _push_result(j, v, mid, used, note)
+            j["variants"][v].update(extra, qa=qa)
         await _update(job_id, f)
     except asyncio.CancelledError:
         raise
@@ -493,7 +627,8 @@ def generate(job_id: str, variants: list[str]) -> dict:
     for v in variants:
         if v not in VARIANTS:
             raise ValueError(f"bản không hợp lệ: {v}")
-        if v == "real" and not (job["variants"].get("clawzy") or {}).get("media_id"):
+        if v == "real" and not ((job["variants"].get("clawzy") or {}).get("flat_media_id")
+                                or (job["variants"].get("clawzy") or {}).get("media_id")):
             raise ValueError("Chưa có bản đồ hoạ Clawzy để làm thật hơn")
         cur = dict(job["variants"].get(v) or {})
         cur.update(status="running", step="Đang xếp hàng", at=kb.iso(kb.now()))
@@ -509,7 +644,8 @@ def generate(job_id: str, variants: list[str]) -> dict:
 
 _SPEC_SYSTEM = (
     "You design a 10-nail set INSIDE the Clawzy nail-studio app, exactly as a real user would with the app's own "
-    "tools and limits. Reply with JSON only:\n"
+    "tools and limits. Use ONLY the palette colours of the form (plus white for dots); dots always on the grid, "
+    "small (1-2 mm), density 3-5, never scattered. Reply with JSON only:\n"
     '{"top": [5 nails], "bottom": [5 nails]}  (thumb..pinky).\n'
     "Nail = {\n"
     ' "base": {"hex": "#RRGGBB", "group": "cream|matte|jelly|cateye|chrome|glitter|shimmer|metallic|holographic"},\n'
@@ -577,7 +713,36 @@ def _spec_fallback(form: dict) -> dict:
     return {"top": [one(n) for n in form["top"]], "bottom": [one(n) for n in form["bottom"]]}
 
 
-async def clawzy_spec(job: dict) -> dict:
+def _tidy_spec(spec: dict, form: dict) -> dict:
+    """Owner 10/12: palette lock + even dots in the Clawzy spec too."""
+    pal = [x["hex"] for x in form.get("palette") or []]
+
+    def fix(o: Any) -> Any:
+        if isinstance(o, dict):
+            o = {k: fix(v) for k, v in o.items()}
+            for k in ("hex", "colorize"):
+                h = _clean_hex(o.get(k))
+                if h and pal:
+                    o[k] = snap_to_palette(h, pal + ["#FFFFFF"])
+            if isinstance(o.get("colors"), list):
+                o["colors"] = [snap_to_palette(c, pal + ["#FFFFFF"]) if _clean_hex(c) and pal else c
+                               for c in (_clean_hex(x) or x for x in o["colors"])]
+            return o
+        if isinstance(o, list):
+            return [fix(x) for x in o]
+        return o
+    spec = fix(spec)
+    for row in ("top", "bottom"):
+        for n in spec.get(row) or []:
+            d = n.get("dots") if isinstance(n, dict) else None
+            if isinstance(d, dict):
+                d["grid"] = True
+                d["size"] = min(max(float(d.get("size") or 1.5), 1.0), 2.5)
+                d["density"] = min(max(int(d.get("density") or 4), 2), 5)
+    return spec
+
+
+async def clawzy_spec(job: dict, fix: str = "") -> dict:
     from flowboard.services.llm.registry import run_llm
 
     form = job["form"]
@@ -586,7 +751,8 @@ async def clawzy_spec(job: dict) -> dict:
     pats = " ".join(f"{p['id']}:{p['slots']}" for p in cat.get("patterns") or []) or _PATTERNS_FALLBACK
     spec = None
     try:
-        text = await run_llm("vision", "Design form:\n" + json.dumps(form, ensure_ascii=False),
+        text = await run_llm("vision", "Design form:\n" + json.dumps(form, ensure_ascii=False)
+                             + (f"\nFIX from the previous attempt: {fix}" if fix else ""),
                              system_prompt=_SPEC_SYSTEM.replace("{patterns}", pats)
                              .replace("{charms}", " ".join(cat.get("charms") or []) or "dc-pearl-white dc-gem-round-crystal")
                              .replace("{stickers}", " ".join(cat.get("stickers") or []) or "st-star-gold st-bow-pink"),
@@ -599,6 +765,7 @@ async def clawzy_spec(job: dict) -> dict:
         logger.warning("clawzy spec via Claude failed: %s", exc)
     if spec is None:
         spec = _spec_fallback(form)
+    spec = _tidy_spec(spec, form)
     spec.update(shape=_SHAPE_MAP.get(form["shape"], form["shape"]), length=form["length"], size="M", size_px=1600,
                 name=f"flowboard {job.get('id', '')}")
     return spec

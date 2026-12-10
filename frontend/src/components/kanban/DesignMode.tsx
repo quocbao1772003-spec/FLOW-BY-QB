@@ -19,7 +19,7 @@ const FINGERS = ["Cái", "Trỏ", "Giữa", "Áp út", "Út"];
 const CARDS: { v: VariantKey; t: string; sub: string }[] = [
   { v: "nb3", t: "Nano Banana 3", sub: "Google Flow · tự đổi tài khoản khi hết lượt" },
   { v: "gpt", t: "ChatGPT", sub: "Hàng đợi Codex (gói ChatGPT)" },
-  { v: "clawzy", t: "Đồ hoạ Clawzy", sub: "Claude chỉnh tham số → engine Clawzy vẽ" },
+  { v: "clawzy", t: "Đồ hoạ Clawzy", sub: "Clawzy dựng khung → Nano Banana 3 làm thật" },
   { v: "real", t: "Clawzy · Làm thật hơn", sub: "Ảnh Clawzy làm tham chiếu cho Nano Banana 3" },
 ];
 
@@ -297,7 +297,7 @@ export function DesignMode({ collection, disabled, onChoice }: {
               const run = v.status === "running";
               return (
                 <div key={c.v} className={`kd-card${pick === c.v ? " kd-card--on" : ""}`}>
-                  <div className="kd-card__h"><b>{c.t}</b><small>{v.model || c.sub}</small></div>
+                  <div className="kd-card__h"><b>{c.t}</b><small>{v.model || c.sub}{v.qa && !v.qa.skipped && v.status !== "running" ? ` · AI chấm ${v.qa.score ?? "?"}/10` : ""}</small></div>
                   <button type="button" className="kd-card__img" disabled={!v.media_id || run}
                     onClick={() => v.media_id && setPick(c.v)} aria-pressed={pick === c.v}>
                     {img ? <img src={thumbUrl(img, 900)} alt={c.t} /> : <span className="kd-card__ph">{run ? "" : v.status === "failed" ? "Lỗi" : "Chưa có ảnh"}</span>}
