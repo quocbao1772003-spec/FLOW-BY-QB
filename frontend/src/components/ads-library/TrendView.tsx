@@ -58,7 +58,7 @@ function LineMulti({ months, rows, mode }: { months: string[]; rows: TrRow[]; mo
   return (
     <div className="al-chart" ref={ref}>
       <div className="al-legend">
-        {rows.map((r, i) => <span key={r.kw}><i className="al-lg" style={{ background: PAL[i % PAL.length] }} />{r.kw}</span>)}
+        {rows.map((r, i) => <span key={r.kw}><i className="al-lg" style={{ borderTopColor: PAL[i % PAL.length] }} />{r.kw}</span>)}
       </div>
       <div className="al-chart__box">
         <svg width={w} height={H} role="img" aria-label="Volume tìm kiếm theo tháng" onMouseLeave={() => setHv(null)}>
@@ -69,7 +69,7 @@ function LineMulti({ months, rows, mode }: { months: string[]; rows: TrRow[]; mo
             </g>
           ))}
           {mode === "idx" && <line x1={P.l} x2={w - P.r} y1={Y(100)} y2={Y(100)} stroke="rgba(255,255,255,.28)" strokeDasharray="4 3" />}
-          {months.map((m, i) => ((n - 1 - i) % step === 0 ? <text key={m} x={X(i)} y={H - 7} textAnchor="middle" className="al-ax">{mLabel(m)}</text> : null))}
+          {months.map((m, i) => ((n - 1 - i) % step === 0 ? <text key={m} x={X(i)} y={H - 7} textAnchor={i === n - 1 ? "end" : i === 0 ? "start" : "middle"} className="al-ax">{mLabel(m)}</text> : null))}
           {ser.map((s, k) => {
             let d = "";
             s.forEach((v, i) => { if (v != null) d += `${i > 0 && s[i - 1] != null ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; });
@@ -93,7 +93,7 @@ function LineMulti({ months, rows, mode }: { months: string[]; rows: TrRow[]; mo
 function CatView({ d, isColor }: { d: TrCat; isColor: boolean }) {
   const rows = useMemo(() => d.rows.filter((r) => !r.missing), [d]);
   const missing = d.rows.filter((r) => r.missing).map((r) => r.kw);
-  const rising = useMemo(() => [...rows].filter((r) => r.group === "up" && r.avg >= 1000).sort((a, b) => (b.g12 ?? -1e9) - (a.g12 ?? -1e9)), [rows]);
+  const rising = useMemo(() => [...rows].filter((r) => r.g12 != null && r.avg >= 1000).sort((a, b) => (b.g12 ?? -1e9) - (a.g12 ?? -1e9)), [rows]);
   const [sel, setSel] = useState<string[]>([]);
   const [mode, setMode] = useState<"idx" | "vol">("idx");
   const [grp, setGrp] = useState<string>("all");
@@ -132,7 +132,7 @@ function CatView({ d, isColor }: { d: TrCat; isColor: boolean }) {
 
   const colorTiles = isColor ? [...rows].filter((r) => r.hex).sort((a, b) => (b.g12 ?? -1e9) - (a.g12 ?? -1e9)) : [];
   const gscHave = hasGsc ? rows.filter((r) => (r.gsc?.impr || 0) > 0).length : 0;
-  const gscGap = hasGsc ? rising.filter((r) => !(r.gsc?.c_impr)).slice(0, 6).map((r) => r.kw) : [];
+  const gscGap = hasGsc ? rising.filter((r) => r.group === "up" && !(r.gsc?.c_impr)).slice(0, 6).map((r) => r.kw) : [];
 
   return (
     <>
@@ -141,7 +141,7 @@ function CatView({ d, isColor }: { d: TrCat; isColor: boolean }) {
         <div className="dl-kpi"><span className="dl-kpi__l">Đang lên</span><span className="dl-kpi__v al-g">{cnt.up}</span><span className="dl-kpi__s">Δ cùng kỳ ≥ +20%</span></div>
         <div className="dl-kpi"><span className="dl-kpi__l">Ổn định</span><span className="dl-kpi__v">{cnt.flat}</span><span className="dl-kpi__s">trong ±20%</span></div>
         <div className="dl-kpi"><span className="dl-kpi__l">Đang giảm</span><span className="dl-kpi__v al-rd">{cnt.down}</span><span className="dl-kpi__s">Δ cùng kỳ ≤ −20%</span></div>
-        <div className="dl-kpi"><span className="dl-kpi__l">Tăng mạnh nhất (≥1K/tháng)</span><span className="dl-kpi__v dl-kpi__v--sm">{top?.kw ?? "—"}</span><span className="dl-kpi__s">{top ? `${gp(top.g12)} · ${num(top.avg)}/tháng` : ""}</span></div>
+        <div className="dl-kpi"><span className="dl-kpi__l">Δ cùng kỳ cao nhất (≥1K/th)</span><span className="dl-kpi__v dl-kpi__v--sm">{top?.kw ?? "—"}</span><span className="dl-kpi__s">{top ? `${gp(top.g12)} · ${num(top.avg)}/tháng` : ""}</span></div>
         {hasGsc
           ? <div className="dl-kpi"><span className="dl-kpi__l">Site đã có hiển thị</span><span className="dl-kpi__v">{gscHave}/{rows.length}</span><span className="dl-kpi__s">từ khoá khớp đúng truy vấn GSC</span></div>
           : <div className="dl-kpi"><span className="dl-kpi__l">Dữ liệu tới</span><span className="dl-kpi__v dl-kpi__v--sm">{mLabel(m[m.length - 1])}</span><span className="dl-kpi__s">{m.length} tháng · {d.geo.main}</span></div>}
@@ -158,7 +158,7 @@ function CatView({ d, isColor }: { d: TrCat; isColor: boolean }) {
           </div>
           {chartRows.length ? <LineMulti months={m} rows={chartRows} mode={mode} /> : <p className="page__empty">Chọn từ khoá trong bảng để vẽ.</p>}
           <div className="tr-chips">
-            {rising.slice(0, 12).map((r) => <button type="button" key={r.kw} className={sel.includes(r.kw) ? "on" : ""} onClick={() => toggle(r.kw)}>{r.kw} <small className="al-g">{gp(r.g12)}</small></button>)}
+            {rising.slice(0, 12).map((r) => <button type="button" key={r.kw} className={sel.includes(r.kw) ? "on" : ""} onClick={() => toggle(r.kw)}>{r.kw} <small className={gCls(r.g12)}>{gp(r.g12)}</small></button>)}
           </div>
         </div>
         <AiBlock ai={d.ai} />

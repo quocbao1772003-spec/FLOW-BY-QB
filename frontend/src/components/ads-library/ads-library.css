@@ -605,3 +605,8 @@
   .tr-tiles { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
   .tr-ideas { max-height: none; }
 }
+@media (max-width: 767px) {
+  .tr-subtabs { flex-wrap: wrap; border-radius: 14px; width: 100%; }
+  .tr-subtabs .tr-subtabs__sep { display: none; }
+  .tr-subtabs button { padding: 6px 11px; }
+}
