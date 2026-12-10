@@ -854,6 +854,20 @@ async def edit_image(
     return content
 
 
+async def _video_via_tab() -> bool:
+    """Server flag decides (a local MCP install may point at a remote server)."""
+    env = os.getenv("VIDEO_VIA_TAB", "").strip().lower()
+    if env in ("0", "false", "no", "off"):
+        return False
+    try:
+        h = await fb.get("/api/health")
+        if isinstance(h, dict) and "video_via_tab" in h:
+            return bool(h["video_via_tab"])
+    except Exception:  # noqa: BLE001
+        pass
+    return True
+
+
 @mcp.tool(annotations=SPEND, structured_output=False)
 async def generate_video(
     prompt: str,
@@ -914,7 +928,7 @@ async def generate_video(
         else:
             params["start_media_id"] = _resolve_media_from_node(first, variant_index)
             variants = 1
-    if os.getenv("VIDEO_VIA_TAB", "1").strip().lower() not in ("0", "false", "no", "off"):
+    if await _video_via_tab():
         # Flow Video through the signed-in Flow tab (extension) instead of the API path.
         # Default ON: the API path needs a Flow bearer token that is no longer issued
         # (every request failed with NO_FLOW_KEY). Omni Flash: every source is an
