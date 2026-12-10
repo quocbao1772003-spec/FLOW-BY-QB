@@ -12,49 +12,62 @@
 // generating, download. Manual Mode = Flow Agent toggle off, so normally no
 // "Approve credits" button appears (approve step is then skipped after 5 s).
 
+// Flow UI 10/12/2026 (Flow Agent side panel). Selectors avoid UI text: Material
+// icon ligatures (videocam, crop_free, upload...), roles, classes. Model names are
+// not translated. The few text regexes match English + Vietnamese.
 const VU_DEFAULT = {
-  prompt_box: 'div.ProseMirror[aria-label="What do you want to create?"]',
-  start_button: 'button[aria-label="Start generation"]',
-  add_ingredients: 'button[aria-label="Add ingredients to the prompt box"]',
-  upload_media: 'button[aria-label="Upload media"]',
-  add_media_menu: 'button[aria-label="Add media menu"]',
-  settings_button: 'button[aria-label="Settings"]',
-  settings_trigger: 'button[aria-label="Settings trigger"]',
-  asset_list: '[aria-label="Asset list"]',
-  asset_item: '.asset-item',
-  add_to_prompt_text: '^Add to prompt$',
-  download_button: 'button[aria-label="Download"]',
-  more_options: 'button[aria-label="More options"]',
-  file_input: 'input[type="file"]',
-  menu_sel: 'button,[role=button],[role=option],[role=menuitem],[role=menuitemradio],[role=radio],[role=tab],[role=switch],li',
-  approve_text: '^Approve( \\d+)? credits?',
-  always_approve_text: 'Always approve in project',
-  silent_toggle_text: 'Return silent videos',
-  no_credits_text: 'not enough credits|insufficient',
-  rejected_text: "couldn.t generate|violat|policy",
-  credits_text: '([\\d,]+)\\s*credits?',
-  cost_text: 'Generating will use (\\d+) credits?',
-  flow_agent_text: 'Flow Agent',
-  mode_video_text: '^Video$',
-  video_type_frames_text: '^Frames$',
-  video_type_ingredients_text: '^Ingredients$',
-  aspect_text: { '16:9': '^16:9$|Landscape', '9:16': '^9:16$|Portrait' },
+  composer_anchor: 'button[class*=settings-trigger]',
+  prompt_box: 'div.ProseMirror[role=textbox],div.ProseMirror',
+  start_button: 'button[type=submit]',
+  add_ingredients: 'button[aria-haspopup=true]',
+  add_ingredients_text: '^add$',
+  side_panel_close: 'button',
+  side_panel_close_text: '^right_panel_close$',
+  agent_switch: 'button.switch[aria-pressed]',
+  settings_button: 'button[aria-haspopup=menu]',
+  settings_button_text: '^settings_2$',
+  settings_trigger: 'button[class*=settings-trigger]',
+  silent_icon: 'mic',
+  popover: '.cdk-overlay-container',
+  radio_sel: '.cdk-overlay-container button[role=radio]',
+  mode_video_text: '^videocam',
+  video_type_frames_text: '^crop_free',
+  video_type_ingredients_text: '^chrome_extension',
+  aspect_text: { '16:9': '^crop_16_9', '9:16': '^crop_9_16' },
+  model_family_sel: '.cdk-overlay-container button[aria-haspopup=menu]',
+  model_family_text: 'Veo|Omni|Banana|Imagen',
+  model_item_sel: '.cdk-overlay-container [role=menuitem],.cdk-overlay-container [role=menuitemradio],.cdk-overlay-container [role=option]',
   model_text: {
     veo_lite: 'Veo 3\\.1 - Lite(?! \\[)',
-    veo_lite_lowprio: 'Veo 3\\.1 - Lite \\[Lower Priority\\]',
+    veo_lite_lowprio: 'Veo 3\\.1 - Lite \\[',
     omni_flash: 'Omni 1\\.2 Flash',
     veo_fast: 'Veo 3\\.1 - Fast',
     veo_quality: 'Veo 3\\.1 - Quality',
   },
   model_scan_text: 'Veo 3\\.1 - [A-Za-z]+(?: \\[[^\\]]+\\])?|Omni [\\d.]+ Flash',
-  leaving_text: 'Leaving[^\\n]*',
-  resolution_text: '^{res}$',
-  duration_text: '^{n}s?$',
-  count_text: '^x?1$',
-  start_frame_text: '^Start$',
-  download_menu_text: '^Download$',
-  download_1080: '1080p Upscaled',
-  download_720: '720p Original',
+  leaving_text: '(Leaving|Ngừng|Sẽ bị gỡ)[^\\n]*',
+  resolution_text: '^{res}',
+  duration_text: '^{n} ?s',
+  count_text: '^x1$',
+  cost_sel: '.credit-cost-label',
+  frame_slot: '.frame-trigger',
+  frame_chip: '.chip-container',
+  picker_upload: '.cdk-overlay-container button',
+  picker_upload_text: '^upload',
+  agree_button: '.agree-actions-group button',
+  picker_add: '.cdk-overlay-container button[class*=detail-add-to-prompt]',
+  asset_item: '.cdk-overlay-container .asset-item',
+  file_input: 'input[type="file"]',
+  more_text: '^more_vert$',
+  menu_sel: 'button,[role=button],[role=option],[role=menuitem],[role=menuitemradio],[role=radio],[role=tab],[role=switch],li',
+  approve_text: '^(Approve|Phê duyệt|Duyệt)( \\d+)? (credits?|tín dụng)',
+  always_approve_text: 'Always approve in project|Luôn phê duyệt',
+  no_credits_text: 'not enough credits|insufficient|không đủ (tín dụng|credit)',
+  rejected_text: "couldn.t generate|violat|không thể tạo|vi phạm",
+  credits_text: '([\\d,.]+)\\s*(credits?|tín dụng)',
+  download_menu_text: '^(download\\s*)?(Download|Tải xuống)$',
+  download_1080: '^1080p',
+  download_720: '^720p',
   approve_timeout_s: 5,
   generate_timeout_s: 480,
 };
@@ -81,10 +94,19 @@ function vuPage(op, a) {
     return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
   };
   const txt = (el) => ((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).trim();
-  const find = (sel, text, nth) => {
+  const ctr = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const find = (sel, text, nth, near) => {
     const re = text ? new RegExp(text, 'i') : null;
     let list = Array.from(document.querySelectorAll(sel || 'button,[role=button],[role=option],[role=switch],[role=checkbox],[role=menuitem],a'));
     list = list.filter((el) => vis(el) && (!re || re.test((el.innerText || '').trim()) || re.test(el.getAttribute('aria-label') || '')));
+    if (near) { // closest to an anchor (e.g. the manual composer, not the Flow Agent panel)
+      const n = Array.from(document.querySelectorAll(near)).find(vis);
+      if (n) {
+        const [cx, cy] = ctr(n);
+        const d = (el) => { const [x, y] = ctr(el); return (x - cx) ** 2 + (y - cy) ** 2; };
+        list.sort((p, q) => d(p) - d(q));
+      }
+    }
     return list[nth || 0] || null;
   };
   const rectOf = (el) => {
@@ -103,9 +125,9 @@ function vuPage(op, a) {
     const W = window.WIZ_global_data || {};
     return { email: typeof W.oPEP7c === 'string' ? W.oPEP7c.toLowerCase() : null, hasPrompt: !!document.querySelector(a.prompt_box) };
   }
-  if (op === 'rect') return rectOf(find(a.sel, a.text, a.nth));
+  if (op === 'rect') return rectOf(find(a.sel, a.text, a.nth, a.near));
   if (op === 'pressed') {
-    const el = find(a.sel, a.text, 0);
+    const el = find(a.sel, a.text, 0, a.near);
     if (!el) return { found: false };
     const v = el.getAttribute('aria-pressed');
     return { found: true, pressed: v === 'true' ? true : v === 'false' ? false : null };
@@ -129,8 +151,46 @@ function vuPage(op, a) {
     }
     return { models };
   }
+  if (op === 'iconswitch') {
+    // the [role=switch] in the same row as a Material icon (e.g. 'mic' = Return silent videos)
+    const root = (a.root && document.querySelector(a.root)) || document;
+    const icon = Array.from(root.querySelectorAll('mat-icon,i,.google-symbols,.material-symbols-outlined'))
+      .find((el) => vis(el) && (el.innerText || '').trim() === a.icon);
+    let up = icon;
+    for (let i = 0; up && i < 6; i++) {
+      up = up.parentElement;
+      const sw = up && up.querySelector(a.sel || '[role=switch]');
+      if (sw && vis(sw)) return rectOf(sw);
+    }
+    return { found: false };
+  }
+  if (op === 'numin') {
+    const el = find(a.sel, a.text, a.nth || 0, a.near);
+    if (!el) return { found: false };
+    const m = /(\d[\d.,]*)/.exec(el.innerText || '');
+    return { found: true, n: m ? Number(m[1].replace(/[.,]/g, '')) : null, text: (el.innerText || '').trim().slice(0, 80) };
+  }
+  if (op === 'hasimg') {
+    const el = find(a.sel, null, a.nth || 0, a.near);
+    return { found: !!el, img: !!(el && el.querySelector('img')) };
+  }
+  if (op === 'videorect') {
+    const v = Array.from(document.querySelectorAll('video')).find((x) => (x.currentSrc || x.src) === a.src);
+    return v ? rectOf(v) : { found: false };
+  }
+  if (op === 'tilemore') {
+    // the tile's own "more_vert" button (the header has one too)
+    let up = Array.from(document.querySelectorAll('video')).find((x) => (x.currentSrc || x.src) === a.src);
+    const re = new RegExp(a.text || '^more_vert$');
+    for (let i = 0; up && i < 8; i++) {
+      up = up.parentElement;
+      const b = up && Array.from(up.querySelectorAll('button')).find((el) => vis(el) && re.test((el.innerText || '').trim()));
+      if (b) return rectOf(b);
+    }
+    return { found: false };
+  }
   if (op === 'focus') {
-    const el = document.querySelector(a.sel);
+    const el = a.near ? find(a.sel, null, 0, a.near) : document.querySelector(a.sel);
     if (!el) return { found: false };
     el.focus();
     const sel = getSelection();
@@ -317,23 +377,18 @@ async function vuCheckErrors(tabId, cfg) {
 
 async function vuEnsureSilent(tabId, cfg, call) {
   if (vuSilentDone.has(tabId)) return true;
-  await vuClick(tabId, { sel: cfg.settings_button }, call, 'nút Settings');
-  await vuSleep(600);
-  const row = await vuRect(tabId, { text: cfg.silent_toggle_text });
-  if (!row || !row.found) {
-    await FB_CDP.pressKey(tabId, 'Escape');
-    throw new VuError('UI_NOT_FOUND', 'không thấy "Return silent videos" trong Settings');
-  }
-  const sw = await vuRect(tabId, { sel: '[role=switch],[role=checkbox],input[type=checkbox]', nth: 0 });
-  const target = sw && sw.found ? sw : row;
-  if (!target.on) {
-    await FB_CDP.clickAt(tabId, target.x, target.y);
+  await vuClick(tabId, { sel: cfg.settings_button, text: cfg.settings_button_text }, call, 'nút Settings');
+  await vuSleep(700);
+  const sw = await vuDo(tabId, 'iconswitch', { icon: cfg.silent_icon, root: cfg.popover });
+  if (sw && sw.found && !sw.on) {
+    await FB_CDP.clickAt(tabId, sw.x, sw.y);
     await vuSleep(500);
   }
   await FB_CDP.pressKey(tabId, 'Escape');
   await vuSleep(300);
-  vuSilentDone.add(tabId);
-  return true;
+  // Not fatal when Flow drops the toggle: the video just keeps its audio.
+  if (sw && sw.found) vuSilentDone.add(tabId);
+  return !!(sw && sw.found);
 }
 
 function vuB64Mime(name) {
@@ -354,24 +409,34 @@ async function vuImageB64(image) {
 }
 
 // ── manual mode + Settings popover + cost ─────────────────────────────────
-async function vuManualMode(tabId, cfg) {
-  const a = { sel: cfg.menu_sel, text: cfg.flow_agent_text };
-  const r = await vuRect(tabId, a);
-  if (!r || !r.found) return 'absent'; // no agent toggle in this Flow build
-  const st = await vuDo(tabId, 'pressed', a);
-  if (st && st.pressed === true) {
-    await FB_CDP.clickAt(tabId, r.x, r.y);
-    await vuSleep(500);
-    const after = await vuDo(tabId, 'pressed', a);
-    if (after && after.pressed === true) throw new VuError('UI_NOT_FOUND', 'không tắt được Flow Agent (Manual Mode)');
-    return 'turned_off';
+// Manual composer = Flow Agent side panel closed + Flow Agent switch off.
+async function vuManualMode(tabId, cfg, call) {
+  let sw = await vuRect(tabId, { sel: cfg.agent_switch });
+  if (!sw || !sw.found) {
+    const sp = await vuRect(tabId, { sel: cfg.side_panel_close, text: cfg.side_panel_close_text });
+    if (sp && sp.found) {
+      await FB_CDP.clickAt(tabId, sp.x, sp.y);
+      await vuSleep(1200);
+    }
+    sw = await vuRect(tabId, { sel: cfg.agent_switch });
   }
-  return 'already';
+  let state = 'absent';
+  if (sw && sw.found && sw.on) {
+    await FB_CDP.clickAt(tabId, sw.x, sw.y);
+    await vuSleep(800);
+    const after = await vuRect(tabId, { sel: cfg.agent_switch });
+    if (after && after.found && after.on) throw new VuError('UI_NOT_FOUND', 'không tắt được Flow Agent (Manual Mode)');
+    state = 'turned_off';
+  } else if (sw && sw.found) {
+    state = 'already';
+  }
+  await vuWaitRect(tabId, { sel: cfg.settings_trigger }, 8000, call, 'Settings trigger (ô soạn tay)');
+  return state;
 }
 
-async function vuMenuClick(tabId, cfg, text, call, what, optional) {
+async function vuPick(tabId, sel, text, call, what, optional) {
   try {
-    return await vuClick(tabId, { sel: cfg.menu_sel, text }, call, what, optional ? 2500 : 8000);
+    return await vuClick(tabId, { sel, text }, call, what, optional ? 2500 : 8000);
   } catch (e) {
     if (optional && e && e.code === 'UI_NOT_FOUND') return null;
     throw e;
@@ -380,7 +445,7 @@ async function vuMenuClick(tabId, cfg, text, call, what, optional) {
 
 async function vuOpenSettings(tabId, cfg, call) {
   await vuClick(tabId, { sel: cfg.settings_trigger }, call, 'Settings trigger');
-  await vuSleep(600);
+  await vuSleep(700);
 }
 
 async function vuCloseSettings(tabId) {
@@ -388,31 +453,42 @@ async function vuCloseSettings(tabId) {
   await vuSleep(300);
 }
 
-// Settings trigger popover: Mode=Video -> Video type -> aspect -> model -> resolution/duration -> x1
-async function vuConfigure(tabId, cfg, params, call, hasRefs) {
+async function vuSelectModel(tabId, cfg, model, call) {
+  const mt = (cfg.model_text || {})[model || 'veo_lite'];
+  if (!mt) return;
+  const fam = await vuWaitRect(tabId, { sel: cfg.model_family_sel, text: cfg.model_family_text }, 8000, call, 'chọn model');
+  if (new RegExp(mt, 'i').test(fam.text || '')) return;
+  await FB_CDP.clickAt(tabId, fam.x, fam.y);
+  await vuSleep(700);
+  await vuClick(tabId, { sel: cfg.model_item_sel, text: mt }, call, 'model ' + model, 6000);
+  await vuSleep(600);
+}
+
+// Settings trigger popover: Video -> Frames|Ingredients -> aspect -> model -> resolution/duration -> x1
+async function vuConfigure(tabId, cfg, params, call, hasRefs, costRef) {
   await vuOpenSettings(tabId, cfg, call);
-  await vuMenuClick(tabId, cfg, cfg.mode_video_text, call, 'Mode Video', true);
-  await vuMenuClick(tabId, cfg, hasRefs ? cfg.video_type_ingredients_text : cfg.video_type_frames_text, call, 'Video type');
+  await vuPick(tabId, cfg.radio_sel, cfg.mode_video_text, call, 'Mode Video');
+  await vuSleep(500);
+  await vuPick(tabId, cfg.radio_sel, hasRefs ? cfg.video_type_ingredients_text : cfg.video_type_frames_text, call, 'Video type');
   const asp = (cfg.aspect_text || {})[params.aspect || '16:9'];
-  if (asp) await vuMenuClick(tabId, cfg, asp, call, 'tỉ lệ ' + params.aspect, true);
-  const mt = (cfg.model_text || {})[params.model || 'veo_lite'];
-  if (mt) await vuMenuClick(tabId, cfg, mt, call, 'model ' + params.model);
+  if (asp) await vuPick(tabId, cfg.radio_sel, asp, call, 'tỉ lệ ' + params.aspect, true);
+  await vuSelectModel(tabId, cfg, params.model, call);
   if (params.resolution) {
-    await vuMenuClick(tabId, cfg, String(cfg.resolution_text).replace('{res}', params.resolution), call, 'độ phân giải', true);
+    await vuPick(tabId, cfg.radio_sel, String(cfg.resolution_text).replace('{res}', params.resolution), call, 'độ phân giải', true);
   }
   if (params.model === 'omni_flash' && params.duration_s) {
-    await vuMenuClick(tabId, cfg, String(cfg.duration_text).replace('{n}', String(params.duration_s)), call, 'thời lượng', true);
+    await vuPick(tabId, cfg.radio_sel, String(cfg.duration_text).replace('{n}', String(params.duration_s)), call, 'thời lượng', true);
   }
-  await vuMenuClick(tabId, cfg, cfg.count_text, call, 'số lượng x1', true);
-  await vuSleep(400);
+  await vuPick(tabId, cfg.radio_sel, cfg.count_text, call, 'số lượng x1', true);
+  await vuSleep(500);
+  if (costRef) costRef.cost = await vuReadCost(tabId, cfg);
 }
 
 async function vuReadCost(tabId, cfg) {
-  const m = await vuDo(tabId, 'match', { text: cfg.cost_text });
-  return m && m.found && m.g1 != null ? Number(String(m.g1).replace(/,/g, '')) : null;
+  const m = await vuDo(tabId, 'numin', { sel: cfg.cost_sel });
+  return m && m.found && m.n != null ? m.n : null;
 }
 
-// ── steps ─────────────────────────────────────────────────────────────────
 async function vuUploadFile(tabId, cfg, image, trigger) {
   const name = image.name || 'frame.png';
   const b64 = await vuImageB64(image);
@@ -424,64 +500,90 @@ async function vuUploadFile(tabId, cfg, image, trigger) {
   await vuSleep(2500);
 }
 
-// Frames mode: put the keyframe into the "Start" slot (its own file chooser).
-async function vuUpload(tabId, cfg, image, call) {
-  await vuUploadFile(tabId, cfg, image, async () => {
-    const start = await vuWaitRect(tabId, { sel: cfg.menu_sel + ',div,span', text: cfg.start_frame_text }, 8000, call, 'khung Start');
-    await FB_CDP.clickAt(tabId, start.x, start.y);
-    await vuSleep(500);
-    const up = await vuRect(tabId, { sel: cfg.upload_media });
-    if (up && up.found) await FB_CDP.clickAt(tabId, up.x, up.y);
-  });
-}
-
-// Ingredients mode (request has ref_images): upload each file via Add media menu.
-async function vuUploadRefs(tabId, cfg, refs, call) {
-  for (const img of refs) {
-    await vuUploadFile(tabId, cfg, img, async () => {
-      await vuClick(tabId, { sel: cfg.add_media_menu }, call, 'menu Add media');
-      const up = await vuRect(tabId, { sel: cfg.upload_media });
-      if (up && up.found) await FB_CDP.clickAt(tabId, up.x, up.y);
-    });
-  }
-}
-
-async function vuIngredient(tabId, cfg, image, call) {
+// Shared asset picker (opened from the Start frame slot or the composer "add" button):
+// Upload media -> rights dialog -> uploaded asset is selected -> Add to prompt.
+async function vuPickerAdd(tabId, cfg, image, call) {
   const name = image.name || 'frame.png';
   const bare = name.replace(/\.[A-Za-z0-9]+$/, '');
-  await vuClick(tabId, { sel: cfg.add_ingredients }, call, 'nút Add ingredients');
+  await vuUploadFile(tabId, cfg, image, async () => {
+    await vuClick(tabId, { sel: cfg.picker_upload, text: cfg.picker_upload_text }, call, 'nút Upload media');
+  });
   const t0 = Date.now();
-  let idx = -1;
-  while (Date.now() - t0 < 60000) {
+  let picked = false;
+  while (Date.now() - t0 < 90000) {
     vuCheck(call);
-    const items = await vuDo(tabId, 'assets', { sel: cfg.asset_item });
-    idx = (items || []).findIndex((t) => t.startsWith(name) || t.startsWith(bare));
-    if (idx >= 0) break;
+    const ag = await vuRect(tabId, { sel: cfg.agree_button });
+    if (ag && ag.found && !ag.disabled) {
+      await FB_CDP.clickAt(tabId, ag.x, ag.y);
+      await vuSleep(1200);
+      continue;
+    }
+    const items = (await vuDo(tabId, 'assets', { sel: cfg.asset_item })) || [];
+    const i = items.findIndex((t) => t.startsWith(name) || t.startsWith(bare));
+    if (i >= 0) {
+      if (!picked) {
+        await vuClick(tabId, { sel: cfg.asset_item, nth: i }, call, 'asset ' + name);
+        picked = true;
+        await vuSleep(800);
+      }
+      const add = await vuRect(tabId, { sel: cfg.picker_add });
+      if (add && add.found && !add.disabled) {
+        await FB_CDP.clickAt(tabId, add.x, add.y);
+        await vuSleep(1200);
+        return;
+      }
+    }
     await vuSleep(1500);
   }
-  if (idx < 0) throw new VuError('UI_NOT_FOUND', 'ảnh ' + name + ' chưa có trong Asset list');
-  await vuClick(tabId, { sel: cfg.asset_item, nth: idx }, call, 'asset ' + name);
-  await vuClick(tabId, { text: cfg.add_to_prompt_text }, call, 'nút Add to prompt');
+  throw new VuError('UI_NOT_FOUND', 'ảnh ' + name + ' chưa vào được prompt (Asset list / Add to prompt)');
+}
+
+// Frames mode: Start slot (first .frame-trigger) -> picker. Clears an old chip first.
+async function vuUpload(tabId, cfg, image, call) {
+  const has = await vuDo(tabId, 'hasimg', { sel: cfg.frame_slot, nth: 0 });
+  if (has && has.img) {
+    const chip = await vuRect(tabId, { sel: cfg.frame_slot + ' ' + cfg.frame_chip, nth: 0 });
+    if (chip && chip.found) { await FB_CDP.clickAt(tabId, chip.x, chip.y); await vuSleep(900); }
+  }
+  await vuClick(tabId, { sel: cfg.frame_slot, nth: 0 }, call, 'khung Start');
+  await vuSleep(900);
+  await vuPickerAdd(tabId, cfg, image, call);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15000) {
+    const ok = await vuDo(tabId, 'hasimg', { sel: cfg.frame_slot, nth: 0 });
+    if (ok && ok.img) return;
+    await vuSleep(800);
+  }
+  throw new VuError('UI_NOT_FOUND', 'ảnh chưa vào khung Start');
+}
+
+// Ingredients mode (request has ref_images): composer "add" -> picker, per image.
+async function vuUploadRefs(tabId, cfg, refs, call) {
+  for (const img of refs) {
+    await vuClick(tabId, { sel: cfg.add_ingredients, text: cfg.add_ingredients_text, near: cfg.composer_anchor }, call, 'nút Add ingredients');
+    await vuSleep(900);
+    await vuPickerAdd(tabId, cfg, img, call);
+  }
 }
 
 async function vuSubmit(tabId, cfg, prompt, call, maxCredits, costRef) {
-  const box = await vuWaitRect(tabId, { sel: cfg.prompt_box }, 10000, call, 'ô prompt');
+  const near = cfg.composer_anchor;
+  const box = await vuWaitRect(tabId, { sel: cfg.prompt_box, near }, 10000, call, 'ô prompt');
   await FB_CDP.clickAt(tabId, box.x, box.y);
-  await vuDo(tabId, 'focus', { sel: cfg.prompt_box });
+  await vuDo(tabId, 'focus', { sel: cfg.prompt_box, near });
   await FB_CDP.typeText(tabId, prompt);
-  await vuSleep(400);
-  let cost = await vuReadCost(tabId, cfg);
-  if (cost == null) { // the cost line lives in the Settings popover
+  await vuSleep(500);
+  if (costRef.cost == null) {
     await vuOpenSettings(tabId, cfg, call);
-    cost = await vuReadCost(tabId, cfg);
+    costRef.cost = await vuReadCost(tabId, cfg);
     await vuCloseSettings(tabId);
   }
-  costRef.cost = cost;
-  if (maxCredits != null && cost != null && cost > maxCredits) {
-    throw new VuError('OVER_BUDGET', cost + ' > ' + maxCredits);
+  if (maxCredits != null && costRef.cost != null && costRef.cost > maxCredits) {
+    throw new VuError('OVER_BUDGET', costRef.cost + ' > ' + maxCredits);
   }
-  await vuClick(tabId, { sel: cfg.start_button }, call, 'nút Start generation', 15000);
+  await vuClick(tabId, { sel: cfg.start_button, near }, call, 'nút Start generation', 15000);
 }
+
 
 async function vuApprove(tabId, cfg, call) {
   const t0 = Date.now();
@@ -505,10 +607,13 @@ async function vuWaitGenerated(tabId, cfg, before, call) {
   while (Date.now() - t0 < limit) {
     vuCheck(call);
     await vuCheckErrors(tabId, cfg);
-    const vids = await vuDo(tabId, 'videos', {});
-    const fresh = (vids || []).filter((u) => !before.videos.includes(u));
-    const dl = await vuDo(tabId, 'count', { sel: cfg.download_button });
-    if (fresh.length && dl > before.downloads) return fresh[0];
+    const vids = (await vuDo(tabId, 'videos', {})) || [];
+    // Newest result sits first in the grid; lazily-loaded old tiles are never first.
+    if (vids.length && !before.videos.includes(vids[0])) {
+      await vuSleep(2000);
+      const again = (await vuDo(tabId, 'videos', {})) || [];
+      if (again[0] === vids[0]) return vids[0];
+    }
     await vuSleep(4000);
   }
   throw new VuError('TIMEOUT', 'Flow chưa tạo xong video');
@@ -536,7 +641,12 @@ async function vuDownload(tabId, cfg, freshSrc, call, send, chunkBytes, quality)
     // tile "More options" -> "Download" -> quality submenu (0 credit), real mouse.
     let used = false;
     try {
-      await vuClick(tabId, { sel: cfg.more_options, nth: 0 }, call, 'More options', 6000);
+      const vr = await vuDo(tabId, 'videorect', { src: freshSrc });
+      if (vr && vr.found && FB_CDP.moveTo) { await FB_CDP.moveTo(tabId, vr.x, vr.y); await vuSleep(600); }
+      const more = await vuDo(tabId, 'tilemore', { src: freshSrc, text: cfg.more_text });
+      if (!more || !more.found) throw new VuError('UI_NOT_FOUND', 'tile more');
+      await FB_CDP.clickAt(tabId, more.x, more.y);
+      await vuSleep(600);
       await vuClick(tabId, { sel: cfg.menu_sel, text: cfg.download_menu_text }, call, 'menu Download', 4000);
       const order = quality === '720p' ? [cfg.download_720] : [cfg.download_1080, cfg.download_720];
       for (const t of order) {
@@ -548,8 +658,7 @@ async function vuDownload(tabId, cfg, freshSrc, call, send, chunkBytes, quality)
       if (e && e.code === 'canceled') throw e;
       await FB_CDP.pressKey(tabId, 'Escape').catch(() => {});
     }
-    if (!used) await vuClick(tabId, { sel: cfg.download_button, nth: 0 }, call, 'nút Download');
-    const item = await watch.wait(used ? 20000 : 8000);
+    const item = used ? await watch.wait(20000) : null; // else: fetch the tile's own video src
     if (item) {
       url = item.finalUrl || item.url || null;
       try { await chrome.downloads.cancel(item.id); } catch (e) { /* done already */ }
@@ -587,6 +696,7 @@ async function vuExplore(tab, ex) {
     for (const act of (ex.actions || [])) {
       if (act.sleep) { await vuSleep(act.sleep); continue; }
       if (act.key) { await FB_CDP.pressKey(tab.id, act.key).catch(() => {}); log.push({ key: act.key }); continue; }
+      if (act.op) { log.push({ op: act.op, r: await vuDo(tab.id, act.op, act.a || {}) }); await vuSleep(act.wait || 300); continue; }
       if (act.type) { await FB_CDP.typeText(tab.id, act.type); log.push({ typed: act.type.length }); continue; }
       if (act.click) {
         const r = await vuDo(tab.id, 'rect', act.click);
@@ -617,9 +727,12 @@ async function vuProbe(params) {
     await FB_CDP.attach(tab.id);
     try {
       await vuOpenSettings(tab.id, cfg, 'probe');
+      cost = await vuReadCost(tab.id, cfg);
+      const fam = await vuRect(tab.id, { sel: cfg.model_family_sel, text: cfg.model_family_text });
+      if (fam && fam.found) { await FB_CDP.clickAt(tab.id, fam.x, fam.y); await vuSleep(700); }
       const scan = await vuDo(tab.id, 'scanmodels', { scan: cfg.model_scan_text, leaving: cfg.leaving_text });
       models = (scan && scan.models) || [];
-      cost = await vuReadCost(tab.id, cfg);
+      await vuCloseSettings(tab.id);
       await vuCloseSettings(tab.id);
     } finally {
       await FB_CDP.detach(tab.id);
@@ -648,18 +761,14 @@ async function vuRunJob(params, send) {
       throw new VuError('DEBUGGER_BUSY', String((e && e.message) || e));
     }
     report('open_tab');
-    await vuManualMode(tabId, cfg);
+    await vuManualMode(tabId, cfg, call);
     report('manual_mode');
     if (params.silent !== false) await vuEnsureSilent(tabId, cfg, call);
-    await vuConfigure(tabId, cfg, params, call, !!refs);
+    await vuConfigure(tabId, cfg, params, call, !!refs, costRef);
     await vuCloseSettings(tabId);
-    const before = {
-      videos: (await vuDo(tabId, 'videos', {})) || [],
-      downloads: (await vuDo(tabId, 'count', { sel: cfg.download_button })) || 0,
-    };
+    const before = { videos: (await vuDo(tabId, 'videos', {})) || [] };
     if (refs) await vuUploadRefs(tabId, cfg, refs, call); else await vuUpload(tabId, cfg, image, call);
     report('upload');
-    if (refs) for (const img of refs) await vuIngredient(tabId, cfg, img, call);
     report('ingredient');
     await vuSubmit(tabId, cfg, params.prompt, call, params.max_credits, costRef);
     report('submit');

@@ -114,6 +114,19 @@ def load_selectors() -> dict[str, Any]:
         logger.exception("bad video_ui_selectors.json")
     return out
 
+def load_overrides() -> dict[str, Any]:
+    """Only storage/video_ui_selectors.json: the extension keeps its own
+    (language-independent) defaults; sending the server copy would clobber them."""
+    try:
+        p = selectors_path()
+        if p.is_file():
+            over = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(over, dict):
+                return over
+    except Exception:  # noqa: BLE001
+        logger.exception("bad video_ui_selectors.json")
+    return {}
+
 def save_selectors(data: dict[str, Any]) -> dict[str, Any]:
     p = selectors_path()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -275,7 +288,7 @@ async def probe(pool: Any, account: Optional[str], *, call_factory=bridge_call,
     c = cands[0]
     key = pool.key_of(c)
     with pool.pin(c):
-        req: dict = {"probe": True, "selectors": load_selectors()}
+        req: dict = {"probe": True, "selectors": load_overrides()}
         if explore:
             req["explore"] = explore
         r = await call_factory(c)(req, 120)
@@ -312,7 +325,7 @@ async def run_job(params: dict, pool: Any, out_path: Path, *,
         "call": call_id, "prompt": params["prompt"], "image": params.get("image"),
         "model": model, "aspect": params.get("aspect") or "16:9", "variants": variants,
         "silent": params.get("silent", True) is not False, "account": key,
-        "name": params.get("name"), "selectors": load_selectors(), "chunk_bytes": CHUNK_BYTES,
+        "name": params.get("name"), "selectors": load_overrides(), "chunk_bytes": CHUNK_BYTES,
         "resolution": params.get("resolution"), "duration_s": params.get("duration_s"),
         "ref_images": params.get("ref_images"), "max_credits": params.get("max_credits"),
         "download_quality": params.get("download_quality") or "1080p",
