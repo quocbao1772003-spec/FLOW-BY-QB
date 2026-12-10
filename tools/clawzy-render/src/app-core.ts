@@ -31,6 +31,13 @@ import { finishGroupOf, BASE_GEL_GROUPS } from '@/features/studio/studioSelector
 import { withPatternBase } from '@/features/studio/patternSync';
 import { patternCoverMm, PATTERN_MIN_OF_COVER } from '@/features/studio/panels/gestureMath';
 import { GELS } from '@nailstudio/nail-finish';
+import { buildDecor, buildStickers, charmSizeLadder, charmSku } from '@/engine/catalog';
+
+/** Charm 3D vẽ procedural của app (đá, ngọc trai, bi, sao, nơ, hoa) — không cần ảnh. */
+const CHARMS = buildDecor().map((d: any) => d.id as string);
+/** Sticker 2D vector của app (sao, tim, nơ, hoa...). */
+const STICKERS = buildStickers().map((d: any) => d.id as string);
+const STICKER_MM = { min: 3, max: 8 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -146,6 +153,31 @@ export function buildDocument(spec: any): { doc: StudioDocument; notes: string[]
         doc = withPatternBase(addDecor(doc, [k], item), [k]);
       }
     }
+    // Charm 3D: đúng SKU theo thang size của app, tối đa 3 / móng
+    const pos = (p: any) => ({
+      xMm: Math.round(clamp(Number(p.x ?? 0), -1, 1) * frame.widthMm * 0.38 * 10) / 10,
+      yMm: Math.round(clamp(Number(p.y ?? 0.5), 0.08, 0.92) * frame.lengthMm * 10) / 10,
+    });
+    let dz = 0;
+    for (const c of (Array.isArray(n.charms) ? n.charms : []).slice(0, 3)) {
+      if (!CHARMS.includes(c?.id)) { notes.push(`${tag} charm ${c?.id} không có -> bỏ`); continue; }
+      const ladder = charmSizeLadder(c.id);
+      const s = ladder[Math.min(ladder.length - 1, c.size === 'l' ? ladder.length - 1 : c.size === 'm' ? Math.floor(ladder.length / 2) : 0)];
+      doc = addDecor(doc, [k], {
+        id: `ch${i}-${++dz}`, kind: 'decor3d', assetId: c.id, ...pos(c), rot: 0, flipX: false, flipY: false,
+        sku: charmSku(c.id, s), sizeMm: { w: s.w, h: s.h, thickness: s.thickness }, scalable: false,
+      } as any);
+    }
+    // Sticker 2D: 3–8 mm, không quá 60% bề ngang móng như app, tối đa 2 / móng
+    for (const st of (Array.isArray(n.stickers) ? n.stickers : []).slice(0, 2)) {
+      if (!STICKERS.includes(st?.id)) { notes.push(`${tag} sticker ${st?.id} không có -> bỏ`); continue; }
+      const wMm = Math.round(Math.min(clamp(Number(st.mm ?? 6), STICKER_MM.min, STICKER_MM.max), frame.widthMm * 0.6) * 10) / 10;
+      doc = addDecor(doc, [k], {
+        id: `st${i}-${++dz}`, kind: 'sticker2d', assetId: st.id, ...pos(st), rot: clamp(Number(st.rot ?? 0), -180, 180),
+        flipX: false, flipY: false, wMm, hMm: wMm, scalable: true, minMm: 3,
+        ...(st.colorize && HEX.test(String(st.colorize)) ? { colorize: hexOf(st.colorize) } : {}),
+      } as any);
+    }
   });
   return { doc: validate(doc), notes };
 }
@@ -167,6 +199,7 @@ export function catalog(): any {
     french: Object.fromEntries((FRENCH_STYLES as readonly string[]).map((s) => [s, (FRENCH_STYLE_BOUNDS as any)[s]])),
     ombre: OMBRE_STYLES, dots: { sizeMm: DOT_TIP_MM, density: [1, 10], zones: ['all', 'tip', 'body'], groups: DOTS_GROUPS },
     patterns: VECTOR_PATTERNS.map((p: any) => ({ id: p.id, group: p.group, slots: p.slots.length })),
+    charms: CHARMS, stickers: STICKERS,
     gels: GELS.length,
   };
 }

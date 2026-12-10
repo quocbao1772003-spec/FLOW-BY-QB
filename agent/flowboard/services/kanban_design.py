@@ -169,8 +169,17 @@ _ANALYZE_SYSTEM = (
     'Each nail: {{"technique": "{tech}", "colors": ["#RRGGBB", ...] (from the palette), '
     '"source": <photo number it comes from>, "desc": "<English, 10-30 words: base + every element and where it sits '
     'on the nail using cuticle / mid-nail / free edge / left / right>"}}.\n'
-    "The bottom row repeats the same five designs as the top row in a different order (never the same design in "
-    "the same column as the top row, never two identical neighbours), unless the main photo clearly differs."
+    "REDESIGN RULES (Owner): this is a NEW set built on the main photo, not a copy and not a mix-up.\n"
+    "1. Layout: read BOTH rows of the main photo position by position (top 1-5, bottom 1-5). Each position keeps the "
+    "main photo's layout idea for that spot (where the French / lace / charm / accent nail sits), so the set still "
+    "reads like the main photo at a glance.\n"
+    "2. Redesign: rework 3-4 of the 10 positions with a nail or element taken from the inspiration photos (mark "
+    "\"source\" with that photo), and refresh colours with the collection palette. Never copy the main photo 1:1.\n"
+    "3. No spam: one element (dots, lace, stars, hearts, stripes...) on at most 4 of the 10 nails; each row has at "
+    "least 3 different designs; never two identical neighbours; do not repeat one idea twice in the same row. Mix "
+    "in calm solid / French nails so the accent nails breathe.\n"
+    "4. Bottom row: if the main photo's bottom row differs from its top row, follow it; otherwise use the same "
+    "designs in a different order (never the same design in the same column as the top row)."
 )
 
 
@@ -509,15 +518,21 @@ _SPEC_SYSTEM = (
     ' "ombre"?: {"style": "tipFade|reverse|babyBoomer|vertical|center", "position": 0.1-0.9, "blend": 0.1-1, "hex"},\n'
     ' "dots"?: {"size": 1-4 (mm dotting tool), "density": 1-10, "zone": "all|tip|body" (tip/body only with a '
     'french), "grid"?: bool, "hex", "group": "cream|matte"},\n'
-    ' "pattern"?: {"id": one of PATTERNS, "colors": [one hex per slot of the pattern], "scope": "all|french"}\n'
+    ' "pattern"?: {"id": one of PATTERNS, "colors": [one hex per slot of the pattern], "scope": "all|french"},\n'
+    ' "charms"?: [{"id": one of CHARMS, "x": -1..1 (left..right), "y": 0..1 (cuticle..free edge), '
+    '"size": "s|m|l"}] (3D gems / pearls / studs / bows, max 3 per nail),\n'
+    ' "stickers"?: [{"id": one of STICKERS, "x", "y", "mm": 3-8, "colorize"?: "#RRGGBB"}] (flat printed art, max 2)\n'
     "}\n"
-    "PATTERNS (id:slots): {patterns}.\n"
+    "PATTERNS (id:slots): {patterns}.\nCHARMS: {charms}.\nSTICKERS: {stickers}.\n"
+    "Follow the design form nail by nail: same position, same technique and the same elements in the same place "
+    "as each desc says. Never add an element the desc does not name (no extra dots), never drop one: map 3D stars "
+    "/ pearls / crystals / bows to the nearest charm or sticker (a pastel puffy star = a star sticker colorized "
+    "with the palette colour), lace to a lace pattern.\n"
     "Every colour snaps to the nearest gel of the app catalog in that finish group, so give the palette hex. "
     "Ombré always uses the base's finish group. chrome = real mirror chrome only (a pastel glazed / pearl look = "
     "shimmer or jelly); cateye only for a medium or dark magnetic colour. Classic french = depth 30-70; keep the "
     "tip in proportion, never a half-nail block unless the photo shows a deep french. The app has no free-hand "
-    "flowers / hearts / charms: use the closest pattern (lace for lace, polka for dots, etc.) or leave the base; "
-    "never invent elements the form does not have. Use only palette colours. Bright clean colours, no pink-purple "
+    "brush art: use the closest pattern, charm or sticker, or leave the base. Use only palette colours. Bright clean colours, no pink-purple "
     "AI gradient."
 )
 
@@ -572,7 +587,9 @@ async def clawzy_spec(job: dict) -> dict:
     spec = None
     try:
         text = await run_llm("vision", "Design form:\n" + json.dumps(form, ensure_ascii=False),
-                             system_prompt=_SPEC_SYSTEM.replace("{patterns}", pats),
+                             system_prompt=_SPEC_SYSTEM.replace("{patterns}", pats)
+                             .replace("{charms}", " ".join(cat.get("charms") or []) or "dc-pearl-white dc-gem-round-crystal")
+                             .replace("{stickers}", " ".join(cat.get("stickers") or []) or "st-star-gold st-bow-pink"),
                              attachments=paths or None, timeout=180.0)
         m = re.search(r"\{.*\}", text or "", re.S)
         d = json.loads(m.group(0)) if m else {}
