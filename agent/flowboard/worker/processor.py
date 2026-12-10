@@ -207,6 +207,48 @@ def _is_openai(params: dict) -> bool:
 
     return openai_image.is_openai_model(params.get("image_model"))
 
+
+# ── Owner 10/12: random 30–60 s gap between two image commands on one account ──
+# Never fire image generations back to back at the same Google account: each
+# send waits until a random 30–60 s (e.g. 31, 47, 59 s) has passed since the
+# previous send on that account. Covers every path (queue, Kanban "Tạo ảnh mẫu",
+# product sets, MCP generate_image, Thẻ mới) since they all dispatch here.
+IMAGE_GAP_RANGE: tuple[float, float] = (30.0, 60.0)
+_last_image_send: dict[str, float] = {}
+_image_pace_locks: dict[str, asyncio.Lock] = {}
+
+
+def _pace_key() -> str:
+    from flowboard.services.flow_client import account_pool
+    try:
+        return account_pool.key_of(account_pool.current()) or "default"
+    except Exception:  # noqa: BLE001
+        return "default"
+
+
+async def _pace_image_send(kind: str) -> None:
+    import random
+
+    key = _pace_key()
+    lock = _image_pace_locks.setdefault(key, asyncio.Lock())
+    async with lock:
+        lo, hi = IMAGE_GAP_RANGE
+        gap = round(random.uniform(lo, hi), 1) if hi > 0 else 0.0
+        last = _last_image_send.get(key)
+        wait = max(0.0, (last + gap) - time.monotonic()) if last is not None else 0.0
+        if wait > 0:
+            logger.info("FLOW_PACE account=%s %s chờ %.1fs (giãn cách %.1fs)", key, kind, wait, gap)
+            await asyncio.sleep(wait)
+        now = time.monotonic()
+        since = (now - last) if last is not None else None
+        _last_image_send[key] = now
+        logger.info(
+            "FLOW_PACE account=%s %s gửi lệnh lúc %s (cách lệnh trước %s)", key, kind,
+            datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=7))).strftime("%H:%M:%S"),
+            f"{since:.1f}s" if since is not None else "lệnh đầu",
+        )
+
+
 async def _handle_gen_image(params: dict) -> tuple[dict, Optional[str]]:
     prompt = params.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
@@ -261,6 +303,7 @@ async def _handle_gen_image(params: dict) -> tuple[dict, Optional[str]]:
         return prepared, str(prepared["error"])[:200]
     project_id = prepared["project_id"]
     async def _dispatch(refs: list[str]) -> dict:
+        await _pace_image_send("gen_image")
         return await get_flow_sdk().gen_image(
             prompt=prompt.strip(),
             project_id=project_id,
@@ -590,6 +633,7 @@ async def _handle_edit_image(params: dict) -> tuple[dict, Optional[str]]:
     # The source image is a reference too as far as Flow's lookup goes, so
     # it rides along in the recovery list (first slot) and is split back out.
     async def _dispatch(refs: list[str]) -> dict:
+        await _pace_image_send("edit_image")
         return await get_flow_sdk().edit_image(
             prompt=prompt.strip(),
             project_id=project_id,

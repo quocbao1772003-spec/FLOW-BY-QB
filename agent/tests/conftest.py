@@ -49,3 +49,14 @@ def _seed_default_paygate_tier():
 @pytest.fixture
 def client():
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _no_image_pacing(monkeypatch):
+    """Owner 10/12 pacing (30–60 s between image sends per account) would make
+    every multi-gen test sleep; tests that check it set their own range."""
+    from flowboard.worker import processor
+
+    monkeypatch.setattr(processor, "IMAGE_GAP_RANGE", (0.0, 0.0))
+    processor._last_image_send.clear()
+    yield
