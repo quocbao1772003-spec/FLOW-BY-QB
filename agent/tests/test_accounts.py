@@ -257,3 +257,23 @@ def test_unusual_activity_everywhere_reports_reopen_time(client):
     assert err.startswith("ALL_ACCOUNTS_BUSY") and "Có lượt lại lúc" in err
     msg = kb.friendly_error(err)
     assert "tất cả tài khoản" in msg and "Có lượt lại lúc" in msg and "BOQ" not in msg
+
+
+def test_no_chrome_window_moves_job_to_next_account(client):
+    _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+    _connect("b@x.test", "inst-BBBBBBBBBBBBBBBB")
+    account_pool.select("a@x.test")
+    seen = []
+
+    async def handler(params):
+        who = flow_client.user_info["email"]
+        seen.append(who)
+        if who == "a@x.test":
+            return {}, "NEW_IMAGE_PROJECT_FAILED: PROJECT_CREATE_No current window"
+        return {"media_ids": ["m-7"]}, None
+
+    _, err = asyncio.run(processor._run_on_accounts(handler, "gen_image", {}))
+    assert err is None and seen == ["a@x.test", "b@x.test"]
+    seen.clear()
+    asyncio.run(processor._run_on_accounts(handler, "gen_image", {}))
+    assert seen == ["b@x.test"]

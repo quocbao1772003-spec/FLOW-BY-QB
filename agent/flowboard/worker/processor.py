@@ -1281,7 +1281,9 @@ def _is_offline_error(err) -> bool:
     e = str(err or "")
     # Also when it surfaces wrapped, e.g. "NEW_IMAGE_PROJECT_FAILED: extension_disconnected"
     # (Owner 09/12: such regenerations failed instead of moving to another account).
-    return "extension_disconnected" in e or "extension_not_connected" in e
+    # Owner 10/12: a Chrome profile with no open window ("PROJECT_CREATE_No current window") can't make a Flow
+    # tab either -> same as offline: move the job to another account.
+    return "extension_disconnected" in e or "extension_not_connected" in e or "No current window" in e
 
 
 NB3_MIN_EXTENSION = (0, 2, 11)
@@ -1385,6 +1387,8 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
             and len(tried) < 3
         ):
             tried.append(key)
+            if "No current window" in str(err):
+                account_pool.mark_blocked(client, err, 10 * 60)
             nxt = account_pool.pick_client("flow", exclude=tried + unfit, rotating=True)
             if nxt is not None:
                 nkey = account_pool.key_of(nxt)
