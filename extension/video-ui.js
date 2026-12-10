@@ -178,6 +178,26 @@ function vuPage(op, a) {
     const el = find(a.sel, null, a.nth || 0, a.near);
     return { found: !!el, img: !!(el && el.querySelector('img')) };
   }
+  if (op === 'hookblob') {
+    // Flow downloads through a blob: URL that it revokes at once: keep the Blob itself.
+    if (!window.__fbBlobHooked) {
+      window.__fbBlobHooked = true;
+      const orig = URL.createObjectURL;
+      URL.createObjectURL = function (obj) {
+        try { if (obj instanceof Blob && (/^video\//.test(obj.type) || obj.size > 200000)) window.__fbLastBlob = obj; } catch (e) { /* ignore */ }
+        return orig.apply(this, arguments);
+      };
+    }
+    window.__fbLastBlob = null;
+    return true;
+  }
+  if (op === 'takeblob') {
+    const b = window.__fbLastBlob;
+    if (!b) return { ok: false };
+    window.__fbVid = b;
+    window.__fbLastBlob = null;
+    return { ok: true, size: b.size, type: b.type };
+  }
   if (op === 'vtiles') {
     // generated videos in the grid (thumbnails; no <video> until opened), newest first
     return Array.from(document.querySelectorAll(a.sel || 'flow-video-tile img')).filter(vis)
@@ -659,6 +679,7 @@ function vuWatchDownload() {
 async function vuDownload(tabId, cfg, tileSrc, call, send, chunkBytes, quality) {
   const watch = vuWatchDownload();
   let url = null;
+  let blobMeta = null;
   const freshSrc = null;
   try {
     // open the tile -> detail view -> "download" (icon) menu -> 1080p|720p, real mouse.
@@ -668,6 +689,7 @@ async function vuDownload(tabId, cfg, tileSrc, call, send, chunkBytes, quality) 
     await vuSleep(1500);
     await vuClick(tabId, { sel: cfg.detail_download, text: cfg.detail_download_text }, call, 'nút tải video', 10000);
     await vuSleep(800);
+    await vuDo(tabId, 'hookblob', {});
     const order = quality === '720p' ? [cfg.download_720] : [cfg.download_1080, cfg.download_720];
     let used = false;
     for (const q of order) {
@@ -675,11 +697,21 @@ async function vuDownload(tabId, cfg, tileSrc, call, send, chunkBytes, quality) 
       if (r && r.found && !r.disabled) { await FB_CDP.clickAt(tabId, r.x, r.y); used = true; break; }
     }
     if (!used) throw new VuError('DOWNLOAD_FAILED', 'menu chất lượng không có 1080p/720p');
-    const item = await watch.wait(180000); // 1080p upscale can take a while
-    if (item) {
-      url = item.finalUrl || item.url || null;
-      try { await chrome.downloads.cancel(item.id); } catch (e) { /* done already */ }
-      try { await chrome.downloads.erase({ id: item.id }); } catch (e) { /* ignore */ }
+    const t0 = Date.now(); // 1080p upscale can take a while
+    while (Date.now() - t0 < 180000) {
+      vuCheck(call);
+      const b = await vuDo(tabId, 'takeblob', {});
+      if (b && b.ok) { blobMeta = b; break; }
+      const item = await watch.wait(1500);
+      if (item) {
+        const u = item.finalUrl || item.url || '';
+        try { await chrome.downloads.cancel(item.id); } catch (e) { /* done already */ }
+        try { await chrome.downloads.erase({ id: item.id }); } catch (e) { /* ignore */ }
+        if (/^https?:/.test(u)) { url = u; break; }
+        await vuSleep(500); // blob: download -> the hooked Blob arrives with it
+        const b2 = await vuDo(tabId, 'takeblob', {});
+        if (b2 && b2.ok) { blobMeta = b2; break; }
+      }
     }
   } finally {
     watch.stop();
@@ -687,10 +719,12 @@ async function vuDownload(tabId, cfg, tileSrc, call, send, chunkBytes, quality) 
     await vuSleep(400);
     await FB_CDP.pressKey(tabId, 'Escape').catch(() => {});
   }
-  if (!url || !/^https?:/.test(url)) url = freshSrc;
-  if (!url) throw new VuError('DOWNLOAD_FAILED', 'không lấy được URL video');
-  const meta = await vuDo(tabId, 'fetchb', { url });
-  if (!meta || !meta.ok) return vuSendFromWorker(url, call, send, chunkBytes);
+  let meta = blobMeta;
+  if (!meta) {
+    if (!url) throw new VuError('DOWNLOAD_FAILED', 'không lấy được URL/Blob video');
+    meta = await vuDo(tabId, 'fetchb', { url });
+    if (!meta || !meta.ok) return vuSendFromWorker(url, call, send, chunkBytes);
+  }
   const size = meta.size;
   let seq = 0;
   for (let start = 0; start < size || seq === 0; start += chunkBytes) {
