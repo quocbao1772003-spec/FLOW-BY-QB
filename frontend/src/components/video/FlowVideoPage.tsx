@@ -30,6 +30,7 @@ import {
 } from "../../canvas/icons";
 import "../music/music.css";
 import "./video.css";
+import { IMAGE_ACCEPT } from "../../lib/imageFiles";
 
 // "Flow Video" tab — Veo / Omni run inside the signed-in Flow tab of the user's
 // own Google account (extension drives the real UI). Same layout as Flow Music:
@@ -251,7 +252,7 @@ export function FlowVideoPage() {
         {image ? <img src={image.preview} alt="" /> : <IconUpload size={20} />}
         <span className="video-kf__tag">{image ? image.name : "Tải ảnh lên"}</span>
       </button>
-      <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void pickFile(e.target.files?.[0])} />
+      <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} hidden onChange={(e) => void pickFile(e.target.files?.[0])} />
 
       <span className="imagegen-form__label">PROMPT CHUYỂN ĐỘNG <span className="music-form__sub">cử động, camera</span></span>
       <textarea

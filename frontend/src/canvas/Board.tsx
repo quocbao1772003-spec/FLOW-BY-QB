@@ -36,6 +36,7 @@ import {
   ensureBoardProject,
   uploadImage,
 } from "../api/client";
+import { isImageFile } from "../lib/imageFiles";
 
 const nodeTypes = {
   character: NodeCard,
@@ -861,7 +862,7 @@ export function Board() {
 
       const files = Array.from(e.dataTransfer.files ?? []);
       if (files.length === 0) return;
-      const imageFiles = files.filter((f) => f.type.startsWith("image/"));
+      const imageFiles = files.filter(isImageFile);
       if (imageFiles.length === 0) {
         console.warn("Drop ignored — no image files in payload");
         return;
@@ -1206,9 +1207,9 @@ export function Board() {
       const files: File[] = [];
       if (items) {
         for (const it of items) {
-          if (it.kind === "file" && it.type.startsWith("image/")) {
+          if (it.kind === "file") {
             const f = it.getAsFile();
-            if (f) files.push(f);
+            if (f && (it.type.startsWith("image/") || isImageFile(f))) files.push(f);
           }
         }
       }

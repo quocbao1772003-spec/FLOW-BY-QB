@@ -344,6 +344,9 @@ def friendly_error(err: str) -> str:
     """Owner 09/12: raw Google errors ('BOQ_RPC_7_PERMISSION_DENIED — )]}'…') told him nothing."""
     e = str(err or "")
     u = e.upper()
+    if u.startswith("ALL_ACCOUNTS_BUSY"):
+        # Owner 10/12: chỉ báo khi mọi tài khoản hết lượt/bị chặn, kèm giờ có lượt lại.
+        return e.split(" — ", 1)[0].split(": ", 1)[-1][:300]
     if "UNSAFE" in u:
         return ("Google chặn ảnh này vì bộ lọc nội dung (đã tự đổi câu lệnh, seed và model 3 lần vẫn bị chặn). "
                 "Bấm Thử lại để chạy thêm, hoặc dùng Sửa móng này / Sửa vùng nhỏ hơn.")

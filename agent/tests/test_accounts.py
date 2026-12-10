@@ -108,7 +108,8 @@ def test_worker_reports_when_every_account_is_spent(client):
         return {}, "BOQ_QUOTA_DAILY"
 
     _, err = asyncio.run(processor._run_on_accounts(handler, "gen_image", {}))
-    assert err.startswith("ALL_ACCOUNTS_QUOTA")
+    assert err.startswith("ALL_ACCOUNTS_BUSY")
+    assert "Có lượt lại lúc" in err
 
 
 def test_video_jobs_do_not_rotate(client):
@@ -212,3 +213,47 @@ def test_unidentified_profile_is_not_used_while_a_known_account_exists(client):
     only = account_pool.attach(_WS(), "inst-YYYYYYYYYYYYYYYY", "0.1.15")
     assert account_pool.current() is only
     assert client.post("/api/accounts/scan").json()["asked"] == 1
+
+
+def test_unusual_activity_blocks_account_and_retries_on_next(client):
+    """Owner 10/12: BOQ_PUBLIC_ERROR_UNUSUAL_ACTIVITY -> tài khoản nghỉ 30 phút, tự chạy lại tài khoản khác."""
+    from flowboard.services import kanban as kb
+
+    a, _ = _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+    _connect("b@x.test", "inst-BBBBBBBBBBBBBBBB")
+    account_pool.select("a@x.test")
+    seen = []
+
+    async def handler(params):
+        who = flow_client.user_info["email"]
+        seen.append(who)
+        if who == "a@x.test":
+            return {}, "BOQ_PUBLIC_ERROR_UNUSUAL_ACTIVITY"
+        return {"media_ids": ["m-9"]}, None
+
+    result, err = asyncio.run(processor._run_on_accounts(handler, "gen_image", {"prompt": "p"}))
+    assert err is None and seen == ["a@x.test", "b@x.test"]
+    row = next(r for r in account_pool.snapshot()["accounts"] if r["key"] == "a@x.test")
+    assert row["exhausted"] and row["exhausted_until"] - time.time() <= 30 * 60 + 5
+    # "Tạo lại" ngay sau đó bỏ qua tài khoản vừa bị chặn dù đang được chọn ưu tiên.
+    seen.clear()
+    asyncio.run(processor._run_on_accounts(handler, "gen_image", {"prompt": "p"}))
+    assert seen == ["b@x.test"]
+    # Hết 30 phút -> dùng lại được.
+    account_pool._state["exhausted"]["a@x.test"]["until"] = time.time() - 1
+    assert account_pool.is_available(a)
+
+
+def test_unusual_activity_everywhere_reports_reopen_time(client):
+    from flowboard.services import kanban as kb
+
+    _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+    _connect("b@x.test", "inst-BBBBBBBBBBBBBBBB")
+
+    async def handler(params):
+        return {}, "BOQ_PUBLIC_ERROR_UNUSUAL_ACTIVITY"
+
+    _, err = asyncio.run(processor._run_on_accounts(handler, "gen_image", {}))
+    assert err.startswith("ALL_ACCOUNTS_BUSY") and "Có lượt lại lúc" in err
+    msg = kb.friendly_error(err)
+    assert "tất cả tài khoản" in msg and "Có lượt lại lúc" in msg and "BOQ" not in msg

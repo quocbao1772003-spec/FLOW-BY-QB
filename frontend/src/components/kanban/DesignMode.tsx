@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconClose, IconUpload } from "../../canvas/icons";
-import { thumbUrl, uploadImageLocal } from "../../api/client";
+import { mediaUrl, thumbUrl, uploadImageLocal } from "../../api/client";
+import { IMAGE_ACCEPT, browserCanPreview, clipboardImages, imageFiles } from "../../lib/imageFiles";
 import {
   design, LENGTHS, TECHNIQUES,
   type Box, type DForm, type DJob, type DNail, type DVariant, type VariantKey,
@@ -50,21 +51,22 @@ export function DesignMode({ collection, disabled, onChoice }: {
 
   // ── ảnh vào ──
   async function addFiles(files: FileList | File[] | null | undefined, at: number) {
-    const list = Array.from(files || []).filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type));
-    if (!list.length) { setErr("Ảnh phải là JPG, PNG hoặc WEBP"); return; }
+    const list = imageFiles(files);
+    if (!list.length) { setErr("File không phải ảnh"); return; }
     setErr("");
     const room = MAX - (at < slots.length ? at : slots.length);
     for (const [i, f] of list.slice(0, Math.max(1, room)).entries()) {
       const key = ++seq.current;
       const pos = Math.min(at + i, MAX - 1);
-      const s: Slot = { key, preview: URL.createObjectURL(f), mediaId: "", busy: true, err: "" };
+      // HEIC/TIFF: trình duyệt không xem được -> hiện ảnh server đã chuyển JPG/PNG.
+      const s: Slot = { key, preview: browserCanPreview(f) ? URL.createObjectURL(f) : "", mediaId: "", busy: true, err: "" };
       setSlots((old) => {
         const n = [...old];
         if (pos < n.length) n[pos] = s; else n.push(s);
         return n.slice(0, MAX);
       });
       uploadImageLocal(f)
-        .then((up) => setSlots((old) => old.map((x) => (x.key === key ? { ...x, mediaId: up.media_id, busy: false } : x))))
+        .then((up) => setSlots((old) => old.map((x) => (x.key === key ? { ...x, mediaId: up.media_id, busy: false, preview: x.preview || mediaUrl(up.media_id) } : x))))
         .catch((e) => setSlots((old) => old.map((x) => (x.key === key ? { ...x, busy: false, err: String(e?.message || e) } : x))));
     }
   }
@@ -85,6 +87,24 @@ export function DesignMode({ collection, disabled, onChoice }: {
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     setBusy("");
   }
+
+  // Ctrl+V ảnh (chụp màn hình / copy từ web) -> thêm vào ô trống tiếp theo
+  const addRef = useRef(addFiles);
+  addRef.current = addFiles;
+  const countRef = useRef(0);
+  countRef.current = slots.length;
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const files = clipboardImages(e.clipboardData);
+      if (!files.length) return;
+      e.preventDefault();
+      void addRef.current(files, Math.min(countRef.current, MAX - 1));
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
 
   // poll while something runs
   const running = !!job && (job.analysis?.status === "running" || Object.values(job.variants).some((v) => v?.status === "running"));
@@ -161,7 +181,7 @@ export function DesignMode({ collection, disabled, onChoice }: {
             </button>
           )}
         </div>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
+        <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} multiple hidden
           onChange={(e) => { void addFiles(e.target.files, target.current); e.target.value = ""; }} />
         <div className="kd-row">
           <button type="button" className="page__cta kd-btn" onClick={() => void analyze()}

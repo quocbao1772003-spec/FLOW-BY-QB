@@ -34,6 +34,7 @@ import {
   IconReplace,
   IconSparkles,
 } from "./icons";
+import { IMAGE_ACCEPT } from "../lib/imageFiles";
 
 const STATUS_COLOR: Record<string, string> = {
   idle: "transparent",
@@ -54,7 +55,7 @@ function StatusStrip({ status }: { status?: string }) {
   );
 }
 
-const ACCEPT_MIME = "image/png,image/jpeg,image/webp,image/gif";
+const ACCEPT_MIME = IMAGE_ACCEPT;
 
 function BriefHint({ data }: { data: FlowboardNodeData }) {
   if (data.autoPromptStatus === "pending") {

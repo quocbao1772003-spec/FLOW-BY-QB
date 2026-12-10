@@ -13,7 +13,9 @@ dependencies = [
     "httpx>=0.27",
     "boto3>=1.34",
     # Local, faithful upscaling (Lanczos + unsharp) — see routes/upscale.py.
-    "Pillow>=10.0",
+    "Pillow>=11.3",
+    "pillow-heif>=1.0",
+    "resvg_py>=0.5",
     "numpy>=1.26",
     "opencv-python-headless>=4.9",
     # Encrypts per-user API keys at rest (services/secret_box.py).

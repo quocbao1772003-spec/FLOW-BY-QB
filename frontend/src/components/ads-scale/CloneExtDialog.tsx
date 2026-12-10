@@ -3,6 +3,7 @@ import { AsIcon } from "./AsIcon";
 import { asApi } from "./api";
 import { openScale } from "./openScale";
 import "./ads-scale.css";
+import { IMAGE_ACCEPT, isImageFile } from "../../lib/imageFiles";
 
 /** Hộp thoại "Clone mẫu ngoài": thả ảnh / dán link / Ctrl+V → xem trước → tạo job clone ext. */
 export function CloneExtDialog({ onClose }: { onClose(): void }) {
@@ -69,7 +70,7 @@ export function CloneExtDialog({ onClose }: { onClose(): void }) {
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.current?.click(); } }}
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
             onDragLeave={() => setDrag(false)}
-            onDrop={(e) => { e.preventDefault(); setDrag(false); const f = Array.from(e.dataTransfer.files).find((x) => x.type.startsWith("image/")); if (f) setImg(f); else setErr("Chỉ nhận file ảnh"); }}
+            onDrop={(e) => { e.preventDefault(); setDrag(false); const f = Array.from(e.dataTransfer.files).find(isImageFile); if (f) setImg(f); else setErr("Chỉ nhận file ảnh"); }}
           >
             {prev ? <img src={prev} alt="Xem trước" onError={() => setPrev(null)} /> : (
               <>
@@ -78,7 +79,7 @@ export function CloneExtDialog({ onClose }: { onClose(): void }) {
                 <small>hoặc bấm để chọn file · Ctrl+V để dán ảnh · tối đa 15MB</small>
               </>
             )}
-            <input ref={inp} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setImg(f); e.target.value = ""; }} />
+            <input ref={inp} type="file" accept={IMAGE_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setImg(f); e.target.value = ""; }} />
           </div>
           <div className="as-cx__url">
             <input className="as-inp" placeholder="Hoặc dán link ảnh / link trang (lấy og:image)" value={url} onChange={(e) => onUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && ok && !busy) void go(); }} />

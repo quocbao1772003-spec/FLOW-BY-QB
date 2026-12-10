@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconClose, IconUpload } from "../../canvas/icons";
-import { uploadImageLocal } from "../../api/client";
+import { mediaUrl, uploadImageLocal } from "../../api/client";
+import { IMAGE_ACCEPT, browserCanPreview, clipboardImages, isImageFile } from "../../lib/imageFiles";
 import { kb, type KbCard, type KbCollection, type KbSuggest } from "./api";
 import { DesignMode, type DesignChoice } from "./DesignMode";
 
@@ -74,7 +75,23 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
     return () => window.removeEventListener("keydown", k);
   }, [busy, onClose]);
 
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  useEffect(() => () => { if (preview.startsWith("blob:")) URL.revokeObjectURL(preview); }, [preview]);
+
+  // Ctrl+V ảnh vào ô "Ảnh móng nền trắng" (chế độ Có sẵn ảnh mẫu; chế độ Tạo ảnh mẫu tự bắt paste).
+  const pickRef = useRef<(f: File | undefined | null) => void>(() => {});
+  useEffect(() => {
+    if (mode !== "sample") return;
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      const f = clipboardImages(e.clipboardData)[0];
+      if (!f) return;
+      e.preventDefault();
+      pickRef.current(f);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [mode]);
 
   const cur = colls.find((c) => c.key === coll);
   const prefix = cur?.prefix ?? colls[0]?.prefix ?? "QB";
@@ -127,12 +144,14 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
     setAiWhy(s.why);
   }
 
+  pickRef.current = (f) => { void pick(f); };
   async function pick(f: File | undefined | null) {
     if (!f) return;
-    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { setErr("Ảnh phải là JPG, PNG hoặc WEBP"); return; }
+    if (!isImageFile(f)) { setErr("File không phải ảnh"); return; }
     setErr("");
     setFile(f);
-    setPreview(URL.createObjectURL(f));
+    // HEIC/TIFF: trình duyệt không xem được -> chờ server chuyển JPG rồi hiện.
+    setPreview(browserCanPreview(f) ? URL.createObjectURL(f) : "");
     setMediaId("");
     const seq = ++pickSeq.current;
     try {
@@ -140,6 +159,7 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
       const up = await uploadImageLocal(f);
       if (seq !== pickSeq.current) return;
       setMediaId(up.media_id);
+      if (!browserCanPreview(f)) setPreview(mediaUrl(up.media_id));
       const s = await kb.suggest(up.media_id);
       if (seq !== pickSeq.current) return;
       applySuggest(s);
@@ -284,7 +304,7 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
                 </span>
               )}
             </button>
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
+            <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} hidden
               onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
             {show("file") && <span className="kb-new__err">{errors.file}</span>}
             {aiBusy && <span className="kb-new__hint"><span className="kb-spin" aria-hidden="true" /> AI đang xem ảnh để gợi ý…</span>}

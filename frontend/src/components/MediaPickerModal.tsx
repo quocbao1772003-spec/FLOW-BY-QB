@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { createPortal } from "react-dom";
 import { listAssets, mediaUrl, type AssetItem } from "../api/client";
 import { IconClose, IconRefresh, IconSpinner, IconUpload } from "../canvas/icons";
+import { IMAGE_ACCEPT } from "../lib/imageFiles";
 
 /**
  * Media picker — the modal behind every "Replace" / "Upload" affordance on
@@ -23,7 +24,7 @@ import { IconClose, IconRefresh, IconSpinner, IconUpload } from "../canvas/icons
  * and trap the overlay inside the canvas.
  */
 
-const ACCEPT_MIME = "image/png,image/jpeg,image/webp,image/gif";
+const ACCEPT_MIME = IMAGE_ACCEPT;
 
 /**
  * Mirrors `agent/flowboard/routes/upload.py::_classify_aspect` so a reused

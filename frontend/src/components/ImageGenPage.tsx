@@ -10,6 +10,7 @@ import {
   MentionAutocomplete,
   type MentionNode,
 } from "./MentionAutocomplete";
+import { IMAGE_ACCEPT } from "../lib/imageFiles";
 
 // Standalone single-image generator — Magnific "Image Generator"-style
 // page. Generations are dispatched onto a dedicated hidden board
@@ -230,7 +231,7 @@ export function ImageGenPage() {
           <input
             ref={refInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
+            accept={IMAGE_ACCEPT}
             style={{ display: "none" }}
             onChange={(e) => {
               const f = e.target.files?.[0];

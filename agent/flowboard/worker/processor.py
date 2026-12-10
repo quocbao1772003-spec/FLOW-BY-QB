@@ -12,7 +12,7 @@ import asyncio
 import contextvars
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
@@ -1308,9 +1308,23 @@ def _nb3_unfit_accounts(account_pool, req_type: str, params: dict) -> list[str]:
     return [k for k in old if k]
 
 
+def _all_accounts_busy_error(pool, tried: list, err) -> str:
+    """Mọi tài khoản hết lượt / bị Google tạm chặn: ghi rõ giờ (VN) có tài khoản dùng lại được."""
+    when = ""
+    try:
+        t = pool.soonest_reopen()
+        if t:
+            vn = datetime.fromtimestamp(t, timezone.utc) + timedelta(hours=7)
+            when = f" Có lượt lại lúc {vn.strftime('%H:%M %d/%m')} (giờ VN)."
+    except Exception:  # noqa: BLE001
+        logger.exception("soonest_reopen failed")
+    return (f"ALL_ACCOUNTS_BUSY: tất cả tài khoản Flow đều hết lượt hoặc bị Google tạm chặn "
+            f"({', '.join(tried)}).{when} — {str(err)[:160]}")[:500]
+
+
 async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tuple[dict, Optional[str]]:
     from flowboard.services import account_projects
-    from flowboard.services.account_pool import is_quota_error
+    from flowboard.services.account_pool import is_quota_error, is_unusual_activity_error
     from flowboard.services.flow_client import account_pool
 
     if _is_openai(params):
@@ -1406,7 +1420,29 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
             err
             and key
             and req_type in _ROTATING_TYPES
+            and is_unusual_activity_error(err)
+            and len(tried) < 6
+        ):
+            # Owner 10/12: Google tạm chặn tài khoản (tạo dồn dập) -> nghỉ 30 phút,
+            # tự gửi lại bằng tài khoản còn lượt; Tạo lại cũng bỏ qua tài khoản này.
+            account_pool.mark_blocked(client, err)
+            tried.append(key)
+            nxt = account_pool.pick_client("flow", exclude=tried + unfit, rotating=True)
+            if nxt is not None:
+                nkey = account_pool.key_of(nxt)
+                logger.info("account %s blocked (unusual activity) — retrying on %s", key, nkey)
+                switched.append({"from": key, "to": nkey, "reason": str(err)[:160]})
+                account_pool.record_switch(key, nkey, str(err))
+                client = nxt
+                continue
+            err = _all_accounts_busy_error(account_pool, tried, err)
+            break
+        if (
+            err
+            and key
+            and req_type in _ROTATING_TYPES
             and is_quota_error(err)
+            and not str(err).startswith("ALL_ACCOUNTS")
         ):
             account_pool.mark_exhausted(client, err)
             tried.append(key)
@@ -1419,7 +1455,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
                 client = nxt
                 continue
             if len(tried) > 1 or account_pool.connected_clients()[1:]:
-                err = f"ALL_ACCOUNTS_QUOTA: tất cả tài khoản Flow đã hết lượt hôm nay ({', '.join(tried)}) — {err}"
+                err = _all_accounts_busy_error(account_pool, tried, err)
         break
     if isinstance(result, dict):
         result = dict(result)

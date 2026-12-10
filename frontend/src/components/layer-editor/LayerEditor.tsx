@@ -11,6 +11,7 @@ import {
   rewriteAssets, setXf, standaloneSvg, viewBox, wrapLayers, ungroup, canUngroup, type LayerInfo,
 } from "./svgdoc";
 import "./layer-editor.css";
+import { IMAGE_ACCEPT } from "../../lib/imageFiles";
 
 export interface LayerEditorOpen { src?: string; title?: string; jobId?: string; boardId?: number }
 const EVT = "fb:layer-editor";
@@ -666,7 +667,7 @@ function UploadPanel({ svg, g, op, commit, placeProxy, bump, setErr }: PanelProp
   return (
     <div className="le-pad">
       <label className={`le-drop${busy ? " is-busy" : ""}`}>
-        <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+        <input type="file" accept={IMAGE_ACCEPT} multiple onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
         <AsIcon n="upload" /><b>{busy ? "Đang tải lên…" : "Tải ảnh lên"}</b>
         <span className="le-muted le-small">Ảnh tay Handora: dùng PNG đã tách nền bằng Canva (giữ 100% ảnh thật).</span>
       </label>

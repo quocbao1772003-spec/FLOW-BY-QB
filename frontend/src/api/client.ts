@@ -585,8 +585,8 @@ const COMPRESS_SKIP_BYTES = 500 * 1024; // small files aren't worth re-encoding
 const COMPRESS_QUALITY = 0.85;
 
 async function compressImageFile(file: File): Promise<File> {
-  // GIFs may be animated — a canvas re-encode would flatten them to 1 frame.
-  if (file.type === "image/gif") return file;
+  // GIF: server lấy frame đầu; SVG: server render vector ở cỡ lớn (canvas sẽ làm mờ).
+  if (file.type === "image/gif" || /svg/i.test(file.type) || /\.svgz?$/i.test(file.name)) return file;
 
   let bitmap: ImageBitmap;
   try {

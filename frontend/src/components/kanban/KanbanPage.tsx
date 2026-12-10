@@ -10,6 +10,7 @@ import {
 } from "./api";
 import { NewCardDialog } from "./NewCardDialog";
 import "./kanban.css";
+import { IMAGE_ACCEPT } from "../../lib/imageFiles";
 
 // Owner 09/12: on a board this account may only view, every edit control is locked
 // (the API answers 403 anyway). Controls marked data-ro-ok stay live: close,
@@ -731,7 +732,7 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                 <button type="button" className="kb-up" onClick={() => fileRef.current?.click()} disabled={busy}>
                   <IconUpload size={15} />{busy ? "Đang tải…" : "Thêm ảnh"}
                 </button>
-                <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: "none" }}
+                <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} multiple style={{ display: "none" }}
                   onChange={(e) => { if (e.target.files?.length) void uploadPhotos(e.target.files); e.target.value = ""; }} />
               </div>
             </div>

@@ -66,6 +66,15 @@ def is_quota_error(err: Any) -> bool:
     return "QUOTA" in s or "RESOURCE_EXHAUSTED" in s
 
 
+# Owner 10/12: Google "BOQ_PUBLIC_ERROR_UNUSUAL_ACTIVITY" (tạo dồn dập) chỉ chặn tạm
+# -> cho tài khoản nghỉ 30 phút rồi tự chạy lại yêu cầu bằng tài khoản khác.
+UNUSUAL_HOLD_S = 30 * 60
+
+
+def is_unusual_activity_error(err: Any) -> bool:
+    return "UNUSUAL_ACTIVITY" in str(err or "").upper()
+
+
 class AccountPool:
     def __init__(self, state_path=None) -> None:
         from flowboard.services.flow_client import FlowClient
@@ -475,6 +484,30 @@ class AccountPool:
             }
             self._save()
         logger.info("account %s marked out of quota until reset", key)
+
+    def mark_blocked(self, client: Any, reason: str = "", hold_s: float = UNUSUAL_HOLD_S) -> None:
+        """Tạm nghỉ ``hold_s`` giây (Google chặn UNUSUAL_ACTIVITY), không phải hết lượt ngày."""
+        key = self.key_of(client)
+        now = time.time()
+        with self._lock:
+            self._state.setdefault("exhausted", {})[key] = {
+                "at": now, "until": now + hold_s, "reason": str(reason)[:200], "kind": "blocked",
+            }
+            self._save()
+        logger.info("account %s blocked by Google (unusual activity) for %ds", key, int(hold_s))
+
+    def soonest_reopen(self) -> Optional[float]:
+        """Giờ sớm nhất một tài khoản đang kết nối có lượt / hết bị chặn (None = có tài khoản rảnh)."""
+        now = time.time()
+        untils = []
+        for c in self.connected_clients():
+            if not self.identified(c):
+                continue
+            ex = self._exhausted(self.key_of(c), now)
+            if ex is None:
+                return None
+            untils.append(float(ex.get("until") or 0))
+        return min(untils) if untils else None
 
     def mark_exhausted_key(self, key: str, reason: str = "", hold_s: float = 6 * 3600) -> None:
         """Like mark_exhausted but for a service key (``music:<email>``) with a

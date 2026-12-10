@@ -30,13 +30,22 @@ from sqlmodel import select
 from flowboard.db import get_session
 from flowboard.db.models import Asset
 from flowboard.services import media as media_service
+from flowboard.services.image_normalize import ImageFormatError, normalize_image
 from flowboard.services.flow_sdk import get_flow_sdk, is_valid_project_id
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["upload"])
 
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_UPLOAD_BYTES = 40 * 1024 * 1024  # 40 MB đầu vào (TIFF/PNG lớn); đầu ra sau chuẩn hoá <= ~10 MB
+
+
+def _normalize_or_415(raw: bytes, filename):
+    """Mọi định dạng ảnh phổ biến -> JPG/PNG/WEBP (giữ độ phân giải, xoay EXIF)."""
+    try:
+        return normalize_image(raw, filename)
+    except ImageFormatError as exc:
+        raise HTTPException(status_code=415, detail=f"Không đọc được ảnh: {exc}")
 ALLOWED_UPLOAD_MIMES = {
     "image/jpeg",
     "image/png",
@@ -261,12 +270,8 @@ async def upload_image(
     if not is_valid_project_id(project_id):
         raise HTTPException(status_code=400, detail="invalid project_id")
 
-    mime = (file.content_type or "").lower().split(";")[0].strip()
-    if mime not in ALLOWED_UPLOAD_MIMES:
-        raise HTTPException(
-            status_code=415,
-            detail=f"unsupported mime: {mime!r}; allowed: {sorted(ALLOWED_UPLOAD_MIMES)}",
-        )
+    # Không tin content-type của trình duyệt (HEIC trên Windows thường rỗng):
+    # đọc byte thật rồi chuẩn hoá.
 
     # Read with a hard cap so a hostile client can't OOM us by streaming
     # forever. Read MAX+1 bytes; if we got more than MAX, reject.
@@ -280,10 +285,11 @@ async def upload_image(
             detail=f"file too large: {size} > {MAX_UPLOAD_BYTES}",
         )
 
-    file_name = file.filename or f"upload{_EXT_BY_MIME.get(mime, '')}"
+    norm = _normalize_or_415(raw, file.filename)
+    raw, mime, file_name = norm.raw, norm.mime, norm.filename
     project_id = await _project_for_account(project_id, node_id)
     out = await _ingest_image_bytes(raw, mime, project_id, file_name, node_id)
-    logger.info("upload: media_id=%s size=%d mime=%s", out["media_id"], size, mime)
+    logger.info("upload: media_id=%s size=%d mime=%s src=%s", out["media_id"], size, mime, norm.source_format)
     return out
 
 
@@ -331,26 +337,11 @@ async def upload_image_from_url(body: UrlUploadBody):
             status_code=413, detail=f"file too large: {size} > {MAX_UPLOAD_BYTES}"
         )
 
-    mime = (resp.headers.get("content-type", "") or "").lower().split(";")[0].strip()
-    # Server's Content-Type is the hint; magic-byte sniff is the source of
-    # truth (a misconfigured server, or one returning text/html for an HTTP
-    # error masquerading as 200, must not slip through).
-    sniffed = _sniff_image_mime(raw)
-    if mime not in ALLOWED_UPLOAD_MIMES:
-        if sniffed is None:
-            raise HTTPException(
-                status_code=415,
-                detail=f"not an image (content-type {mime!r}, no magic bytes match)",
-            )
-        mime = sniffed
-    elif sniffed is not None and sniffed != mime:
-        # Trust the magic bytes if they disagree.
-        mime = sniffed
-
-    # Derive a filename from the URL path or fall back to a generic one.
+    # Byte thật là nguồn sự thật (server trả text/html giả 200 sẽ bị 415);
+    # mọi định dạng ảnh phổ biến được chuyển về JPG/PNG/WEBP.
     path_name = (parsed.path.rstrip("/").rsplit("/", 1)[-1] or "image").lower()
-    if "." not in path_name:
-        path_name = path_name + _EXT_BY_MIME.get(mime, "")
+    norm = _normalize_or_415(raw, path_name)
+    raw, mime, path_name = norm.raw, norm.mime, norm.filename
 
     project_id = await _project_for_account(body.project_id, body.node_id)
     out = await _ingest_image_bytes(raw, mime, project_id, path_name, body.node_id)
@@ -370,17 +361,13 @@ async def upload_image_local(
     works without a Flow tab / extension."""
     import uuid
 
-    mime = (file.content_type or "").lower().split(";")[0].strip()
-    if mime not in ALLOWED_UPLOAD_MIMES:
-        raise HTTPException(
-            status_code=415,
-            detail=f"unsupported mime: {mime!r}; allowed: {sorted(ALLOWED_UPLOAD_MIMES)}",
-        )
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
     if not raw:
         raise HTTPException(status_code=400, detail="empty file")
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=f"file too large: {len(raw)} > {MAX_UPLOAD_BYTES}")
+    norm = _normalize_or_415(raw, file.filename)
+    raw, mime = norm.raw, norm.mime
     media_id = str(uuid.uuid4())
     path = media_service.MEDIA_CACHE_DIR / f"{media_id}{_EXT_BY_MIME.get(mime, '.bin')}"
     path.write_bytes(raw)
