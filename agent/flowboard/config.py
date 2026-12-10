@@ -15,6 +15,12 @@ PLANNER_MODEL = os.getenv("FLOWBOARD_PLANNER_MODEL", "claude-sonnet-4-6")
 PLANNER_BACKEND = os.getenv("FLOWBOARD_PLANNER_BACKEND", "auto")
 
 # Flow Video via the signed-in Flow tab (extension video_ui_call) instead of the API path.
-VIDEO_VIA_TAB = os.getenv("VIDEO_VIA_TAB", "").strip().lower() in ("1", "true", "yes", "on")
+# Default ON: the API path needs the aisandbox bearer token ("flowKey") that Flow no
+# longer issues, so every gen_video / gen_video_omni failed with NO_FLOW_KEY (503).
+# Set VIDEO_VIA_TAB=0 only to force the legacy API path.
+def video_via_tab() -> bool:
+    return os.getenv("VIDEO_VIA_TAB", "1").strip().lower() not in ("0", "false", "no", "off")
+
+VIDEO_VIA_TAB = video_via_tab()
 
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)

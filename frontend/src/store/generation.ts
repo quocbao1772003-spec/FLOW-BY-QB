@@ -9,7 +9,7 @@ const VIDEO_UI_ASPECT = (a?: string): "16:9" | "9:16" => (a && a.includes("PORTR
 
 async function dispatchViaTab(
   rfId: string,
-  opts: { prompt: string; aspectRatio?: string; sourceMediaId?: string },
+  opts: { prompt: string; aspectRatio?: string; sourceMediaId?: string; model?: string; refMediaIds?: string[]; durationS?: number },
   set: (p: Partial<GenerationState> | ((s: GenerationState) => Partial<GenerationState>)) => void,
   get: () => GenerationState,
 ): Promise<void> {
@@ -19,6 +19,9 @@ async function dispatchViaTab(
     const q = await generateVideoUi({
       prompt: opts.prompt,
       start_image: { media_id: opts.sourceMediaId },
+      model: opts.model,
+      ref_images: opts.refMediaIds?.length ? opts.refMediaIds.map((m) => ({ media_id: m })) : null,
+      duration_s: opts.durationS ?? null,
       aspect: VIDEO_UI_ASPECT(opts.aspectRatio),
       node_id: isNaN(nodeDbId) ? null : nodeDbId,
       client_ref: `node:${rfId}:${Date.now()}`,
@@ -295,17 +298,32 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
 
     // Create request
     const kind = opts.kind ?? "image";
-    // Flow Video via the Flow tab (server flag VIDEO_VIA_TAB): one start frame -> gen_video_ui.
-    if (kind === "video" && useSettingsStore.getState().videoModel !== "omni_flash" && opts.sourceMediaId) {
-      let viaTab = false;
-      try {
-        viaTab = !!(await getHealth()).video_via_tab;
-      } catch {
-        viaTab = false;
-      }
-      if (viaTab) {
-        await dispatchViaTab(rfId, opts, set, get);
-        return;
+    // Flow Video via the Flow tab (server flag VIDEO_VIA_TAB, default on): the API
+    // path needs a Flow bearer token Google no longer issues (NO_FLOW_KEY).
+    // Veo: one start frame. Omni Flash: every upstream image is an ingredient.
+    if (kind === "video") {
+      const vs = useSettingsStore.getState();
+      const omni = vs.videoModel === "omni_flash";
+      const ingredients = omni ? collectUpstreamRefMediaIds(rfId) : [];
+      const start = omni ? ingredients[0] : opts.sourceMediaId;
+      if (start) {
+        let viaTab = false;
+        try {
+          viaTab = !!(await getHealth()).video_via_tab;
+        } catch {
+          viaTab = false;
+        }
+        if (viaTab) {
+          await dispatchViaTab(
+            rfId,
+            omni
+              ? { ...opts, sourceMediaId: start, model: "omni_flash", refMediaIds: ingredients, durationS: vs.omniFlashDuration }
+              : { ...opts, model: vs.videoQuality === "lite_relaxed" ? "veo_lite_lowprio" : "veo_lite" },
+            set,
+            get,
+          );
+          return;
+        }
       }
     }
     let reqDto;

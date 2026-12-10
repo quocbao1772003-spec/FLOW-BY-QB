@@ -58,6 +58,8 @@ export interface VideoUiBody {
   prompt: string;
   start_image: { media_id?: string; node_id?: number; url?: string; b64?: string; name?: string };
   model?: string;
+  /** Ingredients (Omni Flash): extension switches Flow to Ingredients mode. */
+  ref_images?: Array<{ media_id?: string; node_id?: number; url?: string; b64?: string; name?: string }> | null;
   aspect?: "16:9" | "9:16";
   resolution?: string | null;
   duration_s?: number | null;

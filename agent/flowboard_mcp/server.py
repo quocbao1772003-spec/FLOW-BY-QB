@@ -914,16 +914,27 @@ async def generate_video(
         else:
             params["start_media_id"] = _resolve_media_from_node(first, variant_index)
             variants = 1
-    if model == "veo" and os.getenv("VIDEO_VIA_TAB", "").strip().lower() in ("1", "true", "yes", "on"):
+    if os.getenv("VIDEO_VIA_TAB", "1").strip().lower() not in ("0", "false", "no", "off"):
         # Flow Video through the signed-in Flow tab (extension) instead of the API path.
+        # Default ON: the API path needs a Flow bearer token that is no longer issued
+        # (every request failed with NO_FLOW_KEY). Omni Flash: every source is an
+        # ingredient (extension switches to Ingredients mode when ref_images is set).
         rtype = "gen_video_ui"
+        if model == "omni_flash":
+            ui_model = "omni_flash"
+        else:
+            # Veo 3.1 Fast/Quality left Flow on 5 Dec 2026 -> Lite.
+            ui_model = "veo_lite_lowprio" if quality == "lite_relaxed" else "veo_lite"
         params = {
             "prompt": prompt, "start_image": {"node_id": sources[0]["id"]},
-            "model": {"quality": "veo_quality", "fast": "veo_fast", "lite_relaxed": "veo_lite_lowprio"}.get(quality, "veo_lite"),
+            "model": ui_model,
             "aspect": "16:9" if aspect == VIDEO_ASPECTS["16:9"] else "9:16",
             "variants": 1, "source": "api",
             "client_ref": f"mcp:{target['id']}:{int(time.time())}",
         }
+        if model == "omni_flash":
+            params["ref_images"] = [{"node_id": s["id"]} for s in sources]
+            params["duration_s"] = int(duration_s)
         variants = 1
     await _mark_queued(target["id"], prompt, variants)
     req = await _dispatch(target["id"], rtype, params)
