@@ -13,6 +13,7 @@ import contextvars
 import logging
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
 from flowboard.db import get_session
@@ -990,6 +991,8 @@ async def _handle_gen_video_ui(params: dict) -> tuple[dict, Optional[str]]:
         job, account_pool, STORAGE_DIR / "video_ui" / f"{rid or 'adhoc'}.mp4",
         on_step=_video_ui_step_writer(rid), is_canceled=_music_canceled(rid),
     )
+    if not err and rid and isinstance(result, dict):
+        _attach_video_ui_media(rid, None, result)
     return result, err
 
 _DEFAULT_HANDLERS: dict[str, Handler] = {
@@ -1492,6 +1495,9 @@ def finalize_node_for_request(rid: int) -> bool:
                              "videoUiUrl": f"/api/video-ui/requests/{req.id}/media",
                              "videoUiRequestId": req.id, "renderedAt": now,
                              "flowAccount": result.get("account"), "variantCount": 1})
+                mid = _attach_video_ui_media(req.id, node.id, result)
+                if mid:
+                    data.update({"mediaId": mid, "mediaIds": [mid]})
                 data.pop("error", None)
             elif req.status == "canceled":
                 node.status = "idle"
@@ -1562,6 +1568,24 @@ def finalize_node_for_request(rid: int) -> bool:
         board_id = node.board_id
     sync_state.bump(board_id)
     return True
+
+
+def _attach_video_ui_media(req_id: int, node_id: Optional[int], result: dict) -> Optional[str]:
+    """mp4 video-ui → Asset + media_id (save_media/list_assets/`/media/<id>` dùng được)."""
+    try:
+        from flowboard.config import STORAGE_DIR
+        from flowboard.services import media as media_svc
+
+        name = result.get("file") or f"{req_id}.mp4"
+        mid = media_svc.ingest_local_file(
+            STORAGE_DIR / "video_ui" / Path(str(name)).name,
+            key=f"video_ui/{req_id}", node_id=node_id)
+        if mid:
+            result["media_id"] = mid
+        return mid
+    except Exception:  # noqa: BLE001 — không để lỗi gắn media làm hỏng finalize
+        logger.exception("video_ui: attach media failed for request %s", req_id)
+        return None
 
 
 _worker: Optional[WorkerController] = None

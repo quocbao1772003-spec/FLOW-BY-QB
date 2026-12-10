@@ -227,6 +227,46 @@ def test_view_steps_error_and_media(client, online):
     lst = client.get("/api/video-ui/requests?status=done").json()
     assert [i["id"] for i in lst["items"]] == [rid]
 
+def test_attach_media_registers_asset_and_node(client, online):
+    from flowboard.db.models import Board, Node
+    from flowboard.worker.processor import _attach_video_ui_media
+    with get_session() as s:
+        b = Board(name="b")
+        s.add(b)
+        s.commit()
+        s.refresh(b)
+        n = Node(board_id=b.id, short_id="vatt", type="video", data={})
+        s.add(n)
+        s.commit()
+        s.refresh(n)
+        nid = n.id
+    body = dict(BODY, client_ref="attach-1", node_id=nid)
+    rid = client.post("/api/video-ui/generate", json=body).json()["request_id"]
+    d = STORAGE_DIR / "video_ui"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{rid}.mp4").write_bytes(MP4)
+    res = {"size": len(MP4), "file": f"{rid}.mp4"}
+    mid = _attach_video_ui_media(rid, None, res)
+    assert mid and res["media_id"] == mid
+    assert _attach_video_ui_media(rid, None, {}) == mid  # idempotent
+    with get_session() as s:
+        req = s.get(Request, rid)
+        req.status, req.result = "done", {"size": len(MP4)}
+        n = s.get(Node, nid)
+        n.data = {"videoUiRequestId": rid}
+        s.add(req)
+        s.add(n)
+        s.commit()
+    r = client.post(f"/api/video-ui/requests/{rid}/attach-media").json()
+    assert r["media_id"] == mid and r["node_updated"] is True
+    with get_session() as s:
+        assert s.get(Node, nid).data["mediaIds"] == [mid]
+    assert client.get(f"/api/video-ui/requests/{rid}").json()["result"]["media_id"] == mid
+    assert client.get(f"/media/{mid}").content == MP4
+    assets = client.get("/api/assets?kind=video").json()
+    assert any(a["media_id"] == mid and a["node_id"] == nid for a in assets)
+
+
 def test_new_params_validation(client, online):
     ok = client.post("/api/video-ui/generate", json={**BODY, "client_ref": "n1", "model": "omni_flash",
                                                       "resolution": "360p", "duration_s": 6, "max_credits": 30})

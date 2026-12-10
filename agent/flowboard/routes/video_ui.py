@@ -87,7 +87,7 @@ def _view(req: Request) -> dict[str, Any]:
     if req.status == "done":
         out["result"] = {"media_url": f"/api/video-ui/requests/{req.id}/media",
                          "size": res.get("size"), "duration_s": res.get("duration_s"),
-                         "node_id": req.node_id}
+                         "node_id": req.node_id, "media_id": res.get("media_id")}
     return out
 
 def _image_source(si: StartImage) -> dict:
@@ -256,3 +256,39 @@ def accounts():
     from flowboard.services.flow_client import account_pool
 
     return fv.accounts_snapshot(account_pool)
+
+
+@router.post("/requests/{request_id}/attach-media")
+def attach_media(request_id: int):
+    """Gắn mp4 của request video-ui (cũ) vào Asset + node (mediaId/mediaIds).
+
+    Idempotent: media_id = uuid5 theo request, gọi lại không tạo bản trùng.
+    """
+    from flowboard.services import media as media_svc
+    from flowboard.services import sync as sync_state
+
+    with get_session() as s:
+        req = _owned(s.get(Request, request_id))
+        if req.status != "done":
+            raise HTTPException(409, f"request not done (status={req.status})")
+        mid = media_svc.ingest_local_file(media_path(req.id), key=f"video_ui/{req.id}",
+                                          node_id=req.node_id)
+        if not mid:
+            raise HTTPException(404, "mp4 not found")
+        res = dict(req.result or {})
+        res["media_id"] = mid
+        req.result = res
+        s.add(req)
+        board_id = None
+        node = s.get(Node, req.node_id) if req.node_id else None
+        if node is not None and (node.data or {}).get("videoUiRequestId") == req.id:
+            data = dict(node.data or {})
+            data.update({"mediaId": mid, "mediaIds": [mid]})
+            node.data = data
+            s.add(node)
+            board_id = node.board_id
+        s.commit()
+        if board_id is not None:
+            sync_state.bump(board_id)
+        return {"request_id": req.id, "media_id": mid, "node_id": req.node_id,
+                "node_updated": board_id is not None}

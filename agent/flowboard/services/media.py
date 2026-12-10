@@ -156,6 +156,43 @@ def ingest_inline_bytes(
     return True
 
 
+def ingest_local_file(
+    src: Path, *, key: str, node_id: Optional[int] = None,
+    kind: str = "video", mime: str = "video/mp4",
+) -> Optional[str]:
+    """Đăng ký 1 file đã có trên server (vd mp4 của video-ui) thành Asset.
+
+    media_id = uuid5(key) nên gọi lại (backfill) không tạo bản trùng. Trả
+    media_id để gắn vào node (mediaId/mediaIds) → /media/<id>, save_media,
+    list_assets dùng như video thường.
+    """
+    import shutil
+    import uuid as _uuid
+
+    if not src or not Path(src).is_file():
+        return None
+    media_id = str(_uuid.uuid5(_uuid.NAMESPACE_URL, f"flowboard:{key}"))
+    path = MEDIA_CACHE_DIR / f"{media_id}{_EXT_BY_MIME.get(mime, '.mp4')}"
+    try:
+        if not path.is_file() or path.stat().st_size != Path(src).stat().st_size:
+            shutil.copyfile(src, path)
+    except OSError as exc:
+        logger.error("failed to copy %s -> %s: %s", src, path, exc)
+        return None
+    with get_session() as s:
+        row = s.exec(select(Asset).where(Asset.uuid_media_id == media_id)).first()
+        if row is None:
+            row = Asset(uuid_media_id=media_id, url=None, kind=kind)
+        row.local_path = str(path)
+        row.mime = mime
+        row.kind = row.kind or kind
+        if node_id is not None:
+            row.node_id = node_id
+        s.add(row)
+        s.commit()
+    return media_id
+
+
 async def fetch_and_cache(media_id: str) -> Optional[tuple[bytes, str, Path]]:
     """If the Asset has a URL and no cached file, fetch bytes, cache, return.
 
