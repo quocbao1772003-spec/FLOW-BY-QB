@@ -329,6 +329,8 @@ async def run_job(params: dict, pool: Any, out_path: Path, *,
         "resolution": params.get("resolution"), "duration_s": params.get("duration_s"),
         "ref_images": params.get("ref_images"), "max_credits": params.get("max_credits"),
         "download_quality": params.get("download_quality") or "1080p",
+        # recover the newest finished video in the Flow project (no generation, 0 credit)
+        "download_only": bool(params.get("download_only")),
     }
     with _hold(pool, "video_ui", client):
       async with lock_for(key):

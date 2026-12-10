@@ -47,6 +47,7 @@ class VideoGenerate(BaseModel):
     node_id: Optional[int] = None
     client_ref: Optional[str] = None
     silent: bool = True
+    download_only: bool = False
 
 def _iso(d: Optional[datetime]) -> Optional[str]:
     if d is None:

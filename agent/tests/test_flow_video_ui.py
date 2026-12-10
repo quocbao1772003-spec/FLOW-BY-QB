@@ -78,7 +78,7 @@ def test_run_job_assembles_chunks_and_reports_steps(tmp_path):
     assert out.read_bytes() == MP4
     assert steps == fv.STEP_KEYS
     assert res["credits"] == 100 and res["credits_real"] is False and res["size"] == len(MP4) and res["duration_s"] == 8.0
-    assert seen["params"]["selectors"]["prompt_box"].startswith("div.ProseMirror")
+    assert seen["params"]["selectors"] == {}  # only storage overrides; extension keeps its defaults
 
 def test_real_cost_overrides_fallback_and_steps_are_eight(tmp_path):
     assert len(fv.STEP_KEYS) == 8 and fv.STEP_KEYS[1] == "manual_mode" and fv.DEFAULT_MODEL == "veo_lite"

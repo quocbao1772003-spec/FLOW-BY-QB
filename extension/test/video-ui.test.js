@@ -19,38 +19,56 @@ function makeEnv(opts = {}) {
   };
   const clicks = [];
   const FB_CDP = {
+    moveTo: async () => {},
     attach: async (t) => { if (opts.busy) throw new Error('Another debugger is already attached'); log.push('attach'); },
     detach: async () => { log.push('detach'); },
     clickAt: async (t, x, y) => { clicks.push([x, y]); log.push('click@' + x + ',' + y); if (x === 10 && y === 10) st.agentPressed = false; },
     typeText: async (t, text) => { log.push('type:' + text); },
     pressKey: async (t, k) => { log.push('key:' + k); },
   };
-  const RECTS = {
-    'Flow Agent': [10, 10], 'Settings trigger': [20, 20], '^Video$': [30, 30], '^Frames$': [31, 31],
-    '^Ingredients$': [32, 32], '16:9': [33, 33], 'Veo 3\\.1 - Lite(?! \\[)': [34, 34],
-    '^x?1$': [35, 35], '^Start$': [36, 36], 'Upload media': [37, 37], 'Start generation': [38, 38],
-    'Approve': [39, 39], 'More options': [40, 40], '^Download$': [41, 41], '1080p Upscaled': [42, 42],
-    'ProseMirror': [45, 45], 'Settings': [43, 43], 'Return silent': [44, 44],
-  };
+  // Flow UI 10/12: icons/roles/classes, no UI text (works in any UI language).
+  const RULES = [
+    [(a) => a.sel && a.sel.includes('switch[aria-pressed]'), [10, 10], () => st.agentPressed],
+    [(a) => a.text === '^videocam', [30, 30]],
+    [(a) => a.text === '^crop_free', [31, 31]],
+    [(a) => a.text === '^chrome_extension', [32, 32]],
+    [(a) => a.text === '^crop_16_9', [33, 33]],
+    [(a) => a.sel && a.sel.includes('aria-haspopup=menu') && a.text && a.text.includes('Veo'), [34, 34], null, 'Veo 3.1 - Lite arrow_drop_down'],
+    [(a) => a.text === '^x1$', [35, 35]],
+    [(a) => a.sel === '.frame-trigger', [36, 36]],
+    [(a) => a.text === '^upload', [37, 37]],
+    [(a) => a.sel === 'button[type=submit]', [38, 38]],
+    [(a) => a.text && /Approve/.test(a.text) && st.approveButton, [39, 39]],
+    [(a) => a.text === '^download$', [41, 41]],
+    [(a) => a.text === '^1080p', [42, 42]],
+    [(a) => a.text === '^settings_2$', [43, 43]],
+    [(a) => a.sel && a.sel.includes('settings-trigger'), [20, 20]],
+    [(a) => a.sel && a.sel.includes('ProseMirror'), [45, 45]],
+  ];
   const rectFor = (a) => {
-    const key = Object.keys(RECTS).find((k) => (a.text && a.text.includes(k)) || (a.sel && a.sel.includes(k)));
-    if (a.text && /Approve/.test(a.text) && !st.approveButton) return { found: false };
-    return key ? { found: true, x: RECTS[key][0], y: RECTS[key][1], disabled: false, on: false } : { found: false };
+    const r = RULES.find(([m]) => m(a));
+    if (!r) return { found: false };
+    return { found: true, x: r[1][0], y: r[1][1], disabled: false, on: r[2] ? r[2]() : false, text: r[3] || '' };
   };
   const vuPage = (op, a) => {
     log.push('op:' + op);
     switch (op) {
       case 'identity': return { email: 'a@x.com', hasPrompt: true };
       case 'rect': return rectFor(a);
-      case 'pressed': return { found: true, pressed: st.agentPressed };
-      case 'count': return st.generated ? 1 : 0;
+      case 'count': return 0;
+      case 'numin': return st.cost == null ? { found: false } : { found: true, n: st.cost };
+      case 'hasimg': return { found: true, img: !!st.slot };
+      case 'iconswitch': return { found: true, x: 44, y: 44, on: false };
+      case 'vtiles': return st.generated ? ['https://lh3/new-thumb'] : [];
+      case 'vtilerect': return { found: true, x: 40, y: 40 };
+      case 'videorect': return { found: true, x: 50, y: 50 };
+      case 'assets': return [];
       case 'match':
-        if (/Generating will use/.test(a.text)) return st.cost == null ? { found: false } : { found: true, g1: String(st.cost) };
         if (/credits\?/.test(a.text) && !/Approve/.test(a.text)) return { found: true, g1: '960' };
         return { found: false };
       case 'scanmodels': return { models: [{ label: 'Veo 3.1 - Fast', leaving: 'Leaving Dec 5' }] };
       case 'videos': return st.generated ? ['https://flow.google.com/asb/new'] : [];
-      case 'setfile': return { found: true };
+      case 'setfile': st.slot = true; return { found: true };
       case 'hookfile': return true;
       case 'focus': return { found: true };
       case 'fetchb': return { ok: true, size: MP4.length };
@@ -69,7 +87,8 @@ function makeEnv(opts = {}) {
     scripting: { executeScript: async ({ args }) => {
       const [op, a] = args;
       if (op === 'videos' || op === 'count') { /* generation finishes once Start was clicked */ }
-      if (log.includes('click@38,38')) st.generated = true;
+      if (log.includes('click@38,38') && op !== 'vtiles') st.generated = true;
+      if (log.includes('click@38,38') && op === 'vtiles' && log.filter((x) => x === 'op:vtiles').length > 0) st.generated = true;
       return [{ result: vuPage(op, a) }];
     } },
     downloads: {
@@ -102,9 +121,13 @@ const send = (env) => (m) => env.sent.push(m);
     assert.ok(env.clicks.some(([x, y]) => x === 10 && y === 10), 'Flow Agent toggled with real mouse');
     assert.ok(env.log.includes('click@31,31'), 'Video type = Frames');
     assert.ok(env.log.includes('click@36,36'), 'Start frame slot clicked');
+    assert.ok(env.log.includes('click@37,37'), 'picker Upload media (icon) clicked');
+    assert.ok(env.log.includes('click@30,30'), 'Mode Video (icon)');
     assert.ok(env.log.includes('type:hello'));
     assert.ok(!env.log.includes('click@39,39'), 'no approve click when no approve button (manual mode)');
-    assert.ok(env.log.includes('click@42,42'), '1080p Upscaled via real mouse');
+    assert.ok(env.log.includes('click@40,40'), 'new video tile opened');
+    assert.ok(env.log.includes('click@41,41'), 'detail download (icon) menu');
+    assert.ok(env.log.includes('click@42,42'), '1080p via real mouse');
     assert.ok(env.log.indexOf('click@38,38') > env.log.indexOf('type:hello'));
     const chunks = env.sent.filter((m) => m.type === 'video_ui_chunk');
     assert.ok(chunks.length > 1 && chunks[chunks.length - 1].last === true && chunks.slice(0, -1).every((c) => !c.last));
@@ -152,6 +175,11 @@ const send = (env) => (m) => env.sent.push(m);
     assert.equal(d.ok, true);
     assert.equal(d.tab_open, true);
     assert.deepEqual(JSON.parse(JSON.stringify(d.models)), [{ label: 'Veo 3.1 - Fast', leaving: 'Leaving Dec 5' }]);
+    // explore: clicks + DOM survey
+    const r2 = [];
+    await vm.runInContext('handleVideoUiCall', env.ctx)({ id: 'e', params: { probe: true, explore: { actions: [{ click: { sel: '.frame-trigger' } }], dump: {} } } }, (m) => r2.push(m));
+    assert.equal(r2[0].data.ok, true);
+    assert.equal(r2[0].data.log[0].r.found, true);
     assert.equal(d.cost_line, 20);
   }
   // 6. wiring
@@ -160,7 +188,7 @@ const send = (env) => (m) => env.sent.push(m);
     assert.ok(bg.includes("importScripts('cdp-input.js', 'video-ui.js')"));
     assert.ok(bg.includes("msg.method === 'video_ui_call'"));
     const mf = JSON.parse(read('manifest.json'));
-    assert.equal(mf.version, '0.2.6');
+    assert.equal(mf.version, '0.2.13');
     assert.ok(mf.permissions.includes('debugger') && mf.permissions.includes('downloads'));
   }
   console.log('ALL PASS: video-ui steps, real-mouse approve, budget guard, errors, probe, wiring');
