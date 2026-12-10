@@ -481,7 +481,8 @@ async def _flow_image(prompt: str, refs: list[str], source: Optional[str] = None
 
 _QA_SYSTEM = (
     "You are the strict QA of a press-on nail shop. Photo 1 is the MAIN design the new set must follow; photo 2 "
-    "is the generated new set (10 nails, 2 rows x 5). Intended palette: {pal}. Check:\n"
+    "is the generated new set (10 nails, 2 rows x 5). Intended palette: {pal}. Intended NEW motifs taken from the "
+    "inspiration photos (allowed on purpose, never report them as an error, keep them): {motifs}. Check:\n"
     "palette_ok: photo 2 uses only the intended palette colours (no extra pink / gold / lilac / second nude), "
     "colours clean and bright, not muddy.\n"
     "dots_ok: repeated dots / stripes are even (same size, even spacing, neat grid or row), not scattered at random, "
@@ -504,7 +505,9 @@ async def qa_check(job: dict, mid: str) -> dict:
         if not main or p is None:
             return {"pass": True, "skipped": "no image"}
         pal = ", ".join(x["hex"] for x in job["form"].get("palette") or []) or "as in photo 1"
-        text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA_SYSTEM.format(pal=pal),
+        text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA_SYSTEM.format(
+                                 pal=pal, motifs="; ".join(f"{m['motif']} ({m['color']})"
+                                                           for m in job["form"].get("motifs") or []) or "none"),
                              attachments=main + [str(p.resolve())], timeout=180.0)
         m = re.search(r"\{.*\}", text or "", re.S)
         d = json.loads(m.group(0)) if m else {}
