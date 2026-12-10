@@ -259,10 +259,12 @@ def accounts():
 
 
 @router.post("/requests/{request_id}/attach-media")
-def attach_media(request_id: int):
+def attach_media(request_id: int, node_id: Optional[int] = None):
     """Gắn mp4 của request video-ui (cũ) vào Asset + node (mediaId/mediaIds).
 
     Idempotent: media_id = uuid5 theo request, gọi lại không tạo bản trùng.
+    ``node_id`` (query) cho request tạo không kèm node: chỉ cập nhật node có
+    data.videoUiRequestId trùng request.
     """
     from flowboard.services import media as media_svc
     from flowboard.services import sync as sync_state
@@ -280,8 +282,10 @@ def attach_media(request_id: int):
         req.result = res
         s.add(req)
         board_id = None
-        node = s.get(Node, req.node_id) if req.node_id else None
-        if node is not None and (node.data or {}).get("videoUiRequestId") == req.id:
+        nid = req.node_id or node_id
+        node = s.get(Node, nid) if nid else None
+        if node is not None and (req.node_id == node.id
+                                 or (node.data or {}).get("videoUiRequestId") == req.id):
             data = dict(node.data or {})
             data.update({"mediaId": mid, "mediaIds": [mid]})
             node.data = data
@@ -290,5 +294,5 @@ def attach_media(request_id: int):
         s.commit()
         if board_id is not None:
             sync_state.bump(board_id)
-        return {"request_id": req.id, "media_id": mid, "node_id": req.node_id,
+        return {"request_id": req.id, "media_id": mid, "node_id": node.id if board_id else None,
                 "node_updated": board_id is not None}

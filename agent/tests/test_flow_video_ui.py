@@ -265,6 +265,23 @@ def test_attach_media_registers_asset_and_node(client, online):
     assert client.get(f"/media/{mid}").content == MP4
     assets = client.get("/api/assets?kind=video").json()
     assert any(a["media_id"] == mid and a["node_id"] == nid for a in assets)
+    # request không kèm node: gắn qua ?node_id=, chỉ khi node trỏ đúng request
+    rid2 = client.post("/api/video-ui/generate", json=dict(BODY, client_ref="attach-2")).json()["request_id"]
+    (d / f"{rid2}.mp4").write_bytes(MP4)
+    with get_session() as s:
+        req = s.get(Request, rid2)
+        req.status = "done"
+        s.add(req)
+        s.commit()
+    r = client.post(f"/api/video-ui/requests/{rid2}/attach-media?node_id={nid}").json()
+    assert r["node_updated"] is False  # node đang trỏ request khác
+    with get_session() as s:
+        n = s.get(Node, nid)
+        n.data = {"videoUiRequestId": rid2}
+        s.add(n)
+        s.commit()
+    r = client.post(f"/api/video-ui/requests/{rid2}/attach-media?node_id={nid}").json()
+    assert r["node_updated"] is True and r["node_id"] == nid and r["media_id"] != mid
 
 
 def test_new_params_validation(client, online):
