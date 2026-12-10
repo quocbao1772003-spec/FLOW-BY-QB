@@ -549,6 +549,16 @@ def _twin_view(t: Any) -> Optional[dict]:
     if not isinstance(t, dict):
         return None
     t = dict(t)
+    if t.get("source") == "opus":   # 10/12: runner máy chính ghép lớp — quá 45 phút không cập nhật = runner chết giữa chừng
+        if t.get("status") in ("queued", "running"):
+            try:
+                age = time.time() - time.mktime(time.strptime(str(t.get("ts"))[:19], "%Y-%m-%dT%H:%M:%S"))
+            except ValueError:
+                age = 0
+            if age > 45 * 60:
+                t.update(status="failed", error="Runner máy chính không phản hồi >45 phút — bấm Tạo lại bản tự chỉnh")
+        t.pop("spec", None)
+        return t
     if t.get("status") in ("queued", "running"):
         lj = t.get("layer_job_id")
         try:
@@ -787,6 +797,13 @@ async def item_twin(iid: str, source: str = Form("source"), texts: Optional[str]
     if iid in _twin_tasks:
         raise HTTPException(409, "twin_running")
     prev = it.get("twin") or {}
+    if file is None and _TWIN_MODE == "opus":   # 10/12: bấm Tạo lại -> xếp hàng cho runner máy chính (Opus ghép lớp)
+        if prev.get("source") == "opus" and prev.get("status") in ("queued", "running") and \
+                (_twin_view(prev) or {}).get("status") != "failed":
+            raise HTTPException(409, "twin_running")
+        _twin_set(iid, iid=iid, status="queued", source="opus", error=None, note=None,
+                  step="Chờ runner máy chính (Opus ghép lớp)…", started=_now())
+        return _item(_get_item(iid))
     src_rel = prev.get("src_path")
     raw = await file.read() if file is not None else b""
     if raw:
@@ -839,6 +856,105 @@ async def item_twin(iid: str, source: str = Form("source"), texts: Optional[str]
     _twin_set(iid, iid=iid, status="running", error=None, note=None, layer_job_id=job["id"], source=source,
               src_path=src_rel, texts=lines, hand_swapped=None, started=_now(), **roles)
     _twin_tasks[iid] = asyncio.create_task(_twin_run(iid, job["id"], it.get("ref_url"), roles or None))
+    return _item(_get_item(iid))
+
+
+# ── bản tự chỉnh kiểu Canva: Opus ghép lớp (10/12) ──────────────────────────
+# Runner máy chính: Opus bóc lớp ảnh ref -> tạo lại TỪNG ảnh thành phần (Nano Banana / GPT Codex / ảnh tay thật,
+# tách nền Canva) -> chữ là <text> thật -> ghép SVG nhiều lớp + PNG 1080x1350 -> gửi lên đây thành 1 layer job
+# (trình sửa layer-editor mở được, mỗi lớp 1 <g> top-level). Tắt: FLOWBOARD_TWIN_MODE=nb3 (bấm Tạo lại chạy NB3 cũ).
+import os as _os  # noqa: E402
+
+_TWIN_MODE = _os.environ.get("FLOWBOARD_TWIN_MODE", "opus")
+_ASSET_OK = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
+
+
+class TwinStatusBody(BaseModel):
+    status: str
+    step: Optional[str] = None
+    error: Optional[str] = None
+
+
+@router.post("/items/{iid}/twin-status")
+def item_twin_status(iid: str, body: TwinStatusBody) -> dict:
+    _get_item(iid)
+    if body.status not in ("queued", "running", "failed"):
+        raise HTTPException(400, "status sai")
+    kw: dict = {"status": body.status, "source": "opus", "iid": iid}
+    if body.step:
+        kw["step"] = body.step[:200]
+    if body.status == "failed":
+        kw["error"] = (body.error or "Lỗi bản tự chỉnh")[:300]
+    elif body.status == "running":
+        kw["error"] = None
+    _twin_set(iid, **kw)
+    return {"ok": True}
+
+
+@router.get("/twin-queue")
+def twin_queue() -> dict:
+    """Item đang chờ runner dựng bản tự chỉnh (bấm Tạo lại trên UI)."""
+    db = _db()
+    rows = db.execute("select id, job_id, twin_json from items where twin_json like '%\"queued\"%'").fetchall()
+    out = []
+    for r in rows:
+        t = _loads(r["twin_json"])
+        if isinstance(t, dict) and t.get("status") == "queued" and t.get("source") == "opus":
+            out.append({"id": r["id"], "job_id": r["job_id"]})
+    return {"items": out}
+
+
+@router.post("/items/{iid}/twin-layers")
+async def item_twin_layers(iid: str, request: Request) -> dict:
+    """Nhận bản ghép lớp từ runner: design (SVG), png (1080x1350), asset_* (ảnh từng lớp), spec (JSON), note."""
+    from flowboard.services import image_layers as IL  # noqa: PLC0415
+    it = _item(_get_item(iid))
+    form = await request.form()
+    svg_up, png_up = form.get("design"), form.get("png")
+    if svg_up is None or png_up is None or not hasattr(svg_up, "read"):
+        raise HTTPException(422, "cần design + png")
+    svg = (await svg_up.read()).decode("utf-8", "replace")
+    png = await png_up.read()
+    if "<svg" not in svg[:600] or png[:4] != b"\x89PNG":
+        raise HTTPException(422, "design/png sai định dạng")
+    blobs: dict = {}
+    for k, v in form.multi_items():
+        if not k.startswith("asset_") or not hasattr(v, "read"):
+            continue
+        name = _os.path.basename(str(v.filename or ""))
+        if not _ASSET_OK.match(name) or name.startswith(".") or name in ("job.json", "design.svg", "opus.png", "spec.json"):
+            continue
+        blobs[name] = await v.read()
+    # chặn SVG tham chiếu file ngoài thư mục job / URL lạ (chỉ cho tên file asset + data:)
+    for href in re.findall(r'href="([^"]+)"', svg):
+        if not (href.startswith("#") or href.startswith("data:") or href in blobs):
+            raise HTTPException(422, f"SVG tham chiếu file lạ: {href[:60]}")
+    ljid = uuid.uuid4().hex[:12]
+    d = IL.job_dir(ljid)
+    d.mkdir(parents=True, exist_ok=True)
+    assets = []
+    for name, raw in blobs.items():
+        (d / name).write_bytes(raw)
+        assets.append({"name": name, "mime": "image/png" if name.endswith(".png") else "image/jpeg", "note": ""})
+    (d / "design.svg").write_text(svg, encoding="utf-8")
+    (d / "opus.png").write_bytes(png)
+    spec: Any = None
+    try:
+        spec = json.loads(str(form.get("spec") or "null"))
+    except ValueError:
+        spec = None
+    if spec is not None:
+        (d / "spec.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    now = time.time()
+    IL._save({"id": ljid, "kind": "svg", "status": "done", "step": "Opus ghép lớp (Canva-style)", "board_id": None,
+              "media_id": None, "aspect": "4:5", "title": f"Ads {it['job_id']} · {iid} · ghép lớp"[:120], "prompt": None,
+              "user_id": None, "created_at": now, "finished_at": now, "assets": assets,
+              "texts": re.findall(r"<text[^>]*>([^<]*)", svg)[:60], "source": "opus"})
+    n_layers = len(re.findall(r"data-name=", svg))
+    _twin_set(iid, iid=iid, status="done", error=None, source="opus", layer_job_id=ljid, step=None,
+              svg=f"/api/layer-jobs/{ljid}/files/design.svg", png=f"/api/layer-jobs/{ljid}/files/opus.png",
+              note=(str(form.get("note") or "")[:600] or None), hand_swapped=True, n_layers=n_layers,
+              qa_score=(spec or {}).get("qa", {}).get("score") if isinstance(spec, dict) else None)
     return _item(_get_item(iid))
 
 

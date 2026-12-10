@@ -6,15 +6,16 @@ import { openLayerEditor } from "../layer-editor/LayerEditor";
 import { fileUrl, leApi, type LayerJob } from "../layer-editor/api";
 import { parseSvg, renderPng, rewriteAssets, standaloneSvg, viewBox } from "../layer-editor/svgdoc";
 
-/** 09/12: mỗi creative trả 2 bản cạnh nhau — Bản đẹp (GPT) | Bản tự chỉnh (NB3 lớp). Một bản lỗi vẫn hiện bản kia + lý do. */
+/** 09/12: mỗi creative trả 2 bản cạnh nhau — Bản đẹp (GPT) | Bản tự chỉnh (10/12: Opus ghép lớp kiểu Canva; bản cũ NB3 lớp). Một bản lỗi vẫn hiện bản kia + lý do. */
 
 const pngCache = new Map<string, string>(); // key layer job + ts (hoặc tên export) -> object URL
 
-async function twinPng(lj: LayerJob, key: string): Promise<string> {
+async function twinPng(lj: LayerJob, key: string, opusPng?: boolean): Promise<string> {
   if (pngCache.has(key)) return pngCache.get(key)!;
   const last = (lj.exports || []).slice(-1)[0];
   let url: string;
   if (last) url = fileUrl(lj.id, last); // bản đã chỉnh + lưu trong trình sửa
+  else if (opusPng) url = fileUrl(lj.id, "opus.png"); // bản ghép lớp: PNG runner render bằng Chrome (font đã nạp)
   else {
     const svg = parseSvg(await leApi.svg(lj.id));
     rewriteAssets(svg, (n) => fileUrl(lj.id, n));
@@ -59,7 +60,7 @@ export function TwinPair({ it, job, onItem, onOpen, gptChips }: { it: AsItem; jo
       if (off) return;
       setLj(j);
       const key = `${j.id}|${tw.ts}|${(j.exports || []).slice(-1)[0] || ""}`;
-      const u = await twinPng(j, key);
+      const u = await twinPng(j, key, tw.source === "opus" && !!tw.png);
       if (!off) setPng(u);
     }).catch((e) => !off && setErr(String(e?.message || e)));
     return () => { off = true; };
@@ -73,8 +74,10 @@ export function TwinPair({ it, job, onItem, onOpen, gptChips }: { it: AsItem; jo
   const dlTwin = async () => {
     if (!png) return;
     setErr("");
-    try { await save(png, fileName(job, it).replace(/\.(png|jpe?g|webp)$/i, "") + "-nb3-lop.png"); } catch (e: any) { setErr(String(e?.message || e)); }
+    try { await save(png, fileName(job, it).replace(/\.(png|jpe?g|webp)$/i, "") + (opus ? "-ghep-lop.png" : "-nb3-lop.png")); } catch (e: any) { setErr(String(e?.message || e)); }
   };
+  const opus = !tw || tw.source === "opus";
+  const lb = opus ? "Bản tự chỉnh (ghép lớp)" : "Bản tự chỉnh (NB3 lớp)";
   const dlGpt = () => downloadItem(job, it).catch((e) => setErr(String(e?.message || e)));
 
   return (
@@ -98,16 +101,18 @@ export function TwinPair({ it, job, onItem, onOpen, gptChips }: { it: AsItem; jo
             onClick={() => openLayerEditor({ src: asMedia(it.image_path), title: `${title} · tách lớp bản GPT` })}><AsIcon n="layers" />Tách lớp để chỉnh</button>
         </div>
       </section>
-      <section className="as-twin__c" aria-label="Bản tự chỉnh (NB3 lớp)">
-        <header className="as-twin__h"><span className="as-twin__lb as-twin__lb--nb">Bản tự chỉnh (NB3 lớp)</span>
+      <section className="as-twin__c" aria-label={lb}>
+        <header className="as-twin__h"><span className="as-twin__lb as-twin__lb--nb">{lb}</span>
+          {tw?.status === "done" && tw.n_layers ? <span className="as-twin__ed" title="Mỗi ảnh thành phần, khung, chữ là 1 lớp riêng trong trình sửa">{tw.n_layers} lớp</span> : null}
           {tw?.status === "done" && (tw.hand_swapped ? <span className="as-twin__ok" title="Ảnh SP đã thay bằng ảnh tay đeo thật"><AsIcon n="check" size={12} /><span className="as-twin__okt">Ảnh tay thật</span></span> : null)}
         </header>
         <div className="as-rc__img">
           {tw?.status === "done" ? (
-            png ? <button type="button" className="as-rc__zoom" aria-label="Mở trình sửa bản tự chỉnh" onClick={edit}><img src={png} alt={`Bản tự chỉnh NB3 · ${title}`} /></button>
+            png ? <button type="button" className="as-rc__zoom" aria-label="Mở trình sửa bản tự chỉnh" onClick={edit}><img src={png} alt={`${lb} · ${title}`} /></button>
               : <div className="as-twin__ph"><span className="as-spin" /><span>Đang dựng ảnh xem trước…</span></div>
-          ) : tw?.status === "running" ? (
-            <div className="as-twin__ph"><span className="as-spin" /><span>{tw.step || "Nano Banana 3 đang dựng SVG nhiều lớp"}</span><small>~2 phút / ảnh, chạy song song bản GPT</small></div>
+          ) : tw?.status === "running" || tw?.status === "queued" ? (
+            <div className="as-twin__ph"><span className="as-spin" /><span>{tw.step || (opus ? "Opus đang ghép lớp" : "Nano Banana 3 đang dựng SVG nhiều lớp")}</span>
+              <small>{opus ? "Bóc lớp ảnh ref → tạo từng ảnh thành phần → ghép · ~5–12 phút, song song bản GPT" : "~2 phút / ảnh, chạy song song bản GPT"}</small></div>
           ) : tw?.status === "failed" ? (
             <div className="as-twin__ph as-twin__ph--bad"><AsIcon n="alert" /><b>Bản tự chỉnh lỗi</b><span>{tw.error || "Không rõ lý do"}</span></div>
           ) : (
@@ -121,9 +126,10 @@ export function TwinPair({ it, job, onItem, onOpen, gptChips }: { it: AsItem; jo
               <button type="button" className="as-btn as-btn--sm" disabled={!png} onClick={dlTwin}><AsIcon n="download" />Tải</button>
               <button type="button" className="as-btn as-btn--sm as-btn--pri" onClick={edit}><AsIcon n="edit" />Chỉnh sửa</button>
               {lj?.exports?.length ? <span className="as-twin__ed">Đã chỉnh {lj.exports.length} lần</span> : null}
+              <button type="button" className="as-btn as-btn--sm" disabled={busy} title="Tạo lại bản tự chỉnh (Opus ghép lớp lại từ đầu)" aria-label="Tạo lại bản tự chỉnh" onClick={retry}><AsIcon n="refresh" /></button>
             </>
-          ) : tw?.status === "running" ? (
-            <button type="button" className="as-btn as-btn--sm" disabled><span className="as-spin" />Đang dựng…</button>
+          ) : tw?.status === "running" || tw?.status === "queued" ? (
+            <button type="button" className="as-btn as-btn--sm" disabled><span className="as-spin" />{tw.status === "queued" ? "Chờ runner…" : "Đang dựng…"}</button>
           ) : (
             <button type="button" className="as-btn as-btn--sm" disabled={busy} onClick={retry}><AsIcon n="refresh" />{tw ? "Tạo lại bản tự chỉnh" : "Tạo bản tự chỉnh"}</button>
           )}

@@ -272,7 +272,7 @@ export function Step5({ job, setJob, generating, hasProd }: { job: AsJob; setJob
   const [pv, setPv] = useState<{ it: AsItem; i: number } | null>(null);
   const imgs = viewable(job);
   // 09/12: bản tự chỉnh NB3 có thể còn dựng sau khi GPT xong/lỗi -> tự đọc lại; job lỗi QA dừng ở bước này nên hiện luôn 2 bản ở đây
-  const twinRun = items.some((i) => i.twin?.status === "running");
+  const twinRun = items.some((i) => i.twin?.status === "running" || i.twin?.status === "queued");
   useEffect(() => {
     if (!twinRun || generating || !setJob) return;
     const t = setInterval(() => asApi.job(job.id).then(setJob).catch(() => undefined), 5000);
@@ -309,7 +309,7 @@ export function Step5({ job, setJob, generating, hasProd }: { job: AsJob; setJob
                 </span>
               )}
               <span className="as-t"><b>{r.t}</b><span>{r.sku}</span>{r.it?.image_path ? <span>Bấm ảnh để xem · tải</span> : null}
-                {r.it?.twin ? <span className={`as-twin__mini${r.it.twin.status === "failed" ? " as-bad" : ""}`}><AsIcon n="layers" size={12} />Bản tự chỉnh (NB3 lớp): {r.it.twin.status === "done" ? "xong" : r.it.twin.status === "running" ? "đang dựng" : `lỗi — ${r.it.twin.error || ""}`}</span> : null}
+                {r.it?.twin ? <span className={`as-twin__mini${r.it.twin.status === "failed" ? " as-bad" : ""}`}><AsIcon n="layers" size={12} />{r.it.twin.source === "opus" ? "Bản tự chỉnh (ghép lớp)" : "Bản tự chỉnh (NB3 lớp)"}: {r.it.twin.status === "done" ? "xong" : r.it.twin.status === "running" ? "đang dựng" : r.it.twin.status === "queued" ? "chờ runner" : `lỗi — ${r.it.twin.error || ""}`}</span> : null}
                 {r.it && sortedParts(r.it).length > 0 && (
                   <button type="button" className="as-btn as-btn--sm as-gparts-b" aria-expanded={!!exp[r.h]} onClick={() => setExp((e) => ({ ...e, [r.h]: !e[r.h] }))}>
                     <AsIcon n="layers" />{exp[r.h] ? "Ẩn" : "Xem"} ảnh trung gian ({sortedParts(r.it).length})
@@ -438,7 +438,7 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
     if ((c0.primary || "") === copy.primary && (c0.headline || "") === copy.headline && (c0.description || "") === copy.description) return;
     for (const it of approved.length ? approved : items) await asApi.patchItem(it.id, { copy_json: copy }).catch(() => undefined);
   };
-  const redoing = items.some((i) => i.status === "redo" || i.twin?.status === "running");
+  const redoing = items.some((i) => i.status === "redo" || i.twin?.status === "running" || i.twin?.status === "queued");
   useEffect(() => {
     if (!redoing) return;
     const t = setInterval(() => asApi.job(job.id).then(setJob).catch(() => undefined), 3000);
@@ -452,7 +452,7 @@ export function Step6({ job, setJob, act, busy }: { job: AsJob; setJob(j: AsJob)
   return (
     <div>
       <div className="as-sech">
-        <div><h2 className="as-h2">Kết quả · {items.length} creative mới</h2><p className="as-sub">Mỗi creative có 2 bản cạnh nhau: <b>Bản đẹp (GPT)</b> và <b>Bản tự chỉnh (NB3 lớp)</b> — tải riêng từng bản. 1080×1350 · QA chấm bản GPT.</p></div><span className="as-sp" />
+        <div><h2 className="as-h2">Kết quả · {items.length} creative mới</h2><p className="as-sub">Mỗi creative có 2 bản cạnh nhau: <b>Bản đẹp (GPT)</b> và <b>Bản tự chỉnh (ghép lớp)</b> (Opus bóc lớp ảnh ref, tạo lại từng ảnh thành phần, chữ sửa được) — tải riêng từng bản. 1080×1350 · QA chấm bản GPT.</p></div><span className="as-sp" />
         <button className="as-btn as-btn--pri" disabled={busy || sent || approved.length === 0 || !qaOk} onClick={async () => { await saveCopy(); await act("notify", {}, "Đang gửi Owner…"); setSent(true); }}><AsIcon n="send" />{sent ? "Đã gửi Owner" : "Gửi Owner duyệt (Tele)"}</button>
       </div>
       {imgs.length > 0 && (

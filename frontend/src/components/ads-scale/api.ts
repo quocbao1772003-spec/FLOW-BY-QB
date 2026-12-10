@@ -90,8 +90,11 @@ export interface AsItem {
   twin?: AsTwin | null;
 }
 export interface AsTwin {
-  status: "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed";
   layer_job_id?: string;
+  png?: string | null; // 10/12: bản ghép lớp Opus — PNG runner render sẵn
+  n_layers?: number | null;
+  qa_score?: number | null;
   error?: string | null;
   note?: string | null;
   step?: string | null;
