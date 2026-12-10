@@ -531,7 +531,10 @@ def _qa_note(qa: dict) -> str:
 def realer_prompt(form: Optional[dict] = None) -> str:
     pal = ", ".join(x["hex"] for x in (form or {}).get("palette") or [])
     return REALER_PROMPT + (f" Keep exactly these colours and no others: {pal}." if pal else "") + \
-        " Dots stay the same size and evenly spaced as in the render."
+        (" Dots stay the same size and evenly spaced as in the render, and every dot sits fully inside the nail"
+         " (move any dot that touches or is cut by the nail edge inward). Cat-eye nails become a smooth deep"
+         " magnetic cat-eye shimmer in the palette colour with one soft light band, not coarse glitter. Flat"
+         " cartoon bows / stickers become real glossy 3D gel charms of the same colour and place.")
 
 
 # ── 2. generation ─────────────────────────────────────────────────────────
