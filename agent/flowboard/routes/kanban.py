@@ -497,6 +497,10 @@ class PhotosetCreate(BaseModel):
     shape: str = ""
     white_media_id: str = Field(min_length=8)
     ai_guessed: List[str] = []   # fields the popup filled from /suggest and the user left as is
+    # mode 2 "Tạo ảnh mẫu" (Owner 10/12): palette (hex) + design form + which result was chosen
+    palette: List[dict] = []
+    design_job: str = Field(default="", max_length=24)
+    design_variant: str = Field(default="", max_length=12)
 
 
 @router.post("/cards/photoset")
@@ -568,6 +572,22 @@ async def create_photoset(body: PhotosetCreate):
                          collection_key=body.collection_key.strip().upper(),
                          collection_name=body.collection_name.strip(), shape=shape,
                          white_media=white_media, ai_guessed=[_AI_LABEL[g] for g in guessed])
+    pal = [{"hex": str(p.get("hex", ""))[:7].upper(), "name": str(p.get("name", ""))[:40]}
+           for p in body.palette[:8] if isinstance(p, dict) and re.fullmatch(r"#[0-9A-Fa-f]{6}", str(p.get("hex", "")))]
+    if pal or body.design_job:
+        extra: dict = {"palette": pal}
+        if body.design_job:
+            try:
+                from flowboard.services import kanban_design as kd
+
+                j = kd.load(body.design_job)
+                extra["design"] = {"job": j["id"], "variant": body.design_variant, "inputs": j["inputs"],
+                                   "form": j.get("form"), "mode": "tao-anh-mau"}
+            except Exception:  # noqa: BLE001
+                extra["design"] = {"job": body.design_job, "variant": body.design_variant, "mode": "tao-anh-mau"}
+        ps._set_meta(cid, **extra)
+        if pal:
+            ps._comment(cid, "Bảng màu: " + ", ".join(f"{p['hex']}{(' ' + p['name']) if p['name'] else ''}" for p in pal))
     if guessed:
         ps._comment(cid, "AI tự đoán từ ảnh: " + ", ".join(_AI_LABEL[g] for g in guessed)
                     + f" → tên {name}, mã {code}, collection {body.collection_name or body.collection_key}, dáng {shape}.")

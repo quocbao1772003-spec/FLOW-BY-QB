@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { IconClose, IconUpload } from "../../canvas/icons";
 import { uploadImageLocal } from "../../api/client";
 import { kb, type KbCard, type KbCollection, type KbSuggest } from "./api";
+import { DesignMode, type DesignChoice } from "./DesignMode";
 
 // Popup "Thẻ mới" (Owner 09/12/2026): 1 ảnh móng nền trắng + thông tin SP →
 // tạo thẻ và chạy nguyên luồng bộ ảnh SP (3 tay → tay da đen → hộp, bộ ref
@@ -9,6 +10,8 @@ import { kb, type KbCard, type KbCollection, type KbSuggest } from "./api";
 // Owner 09/12: chỉ bắt buộc ảnh. Thả ảnh là AI gợi ý ngay tên / collection /
 // mã / dáng vào ô trống (nhãn "AI đoán", sửa tay thì mất nhãn); ô vẫn trống lúc
 // bấm Bắt đầu thì server cho AI đoán. Thẻ ghi rõ ô nào do AI đoán.
+// Owner 10/12: popup gần full màn; BẮT BUỘC chọn Collection trước (AI dùng collection chọn thiết kế +
+// bảng màu), rồi chọn 1 trong 2 mode: "Có sẵn ảnh mẫu" (luồng cũ) / "Tạo ảnh mẫu" (DesignMode.tsx).
 
 const SHAPES: { v: string; t: string }[] = [
   { v: "almond", t: "Almond" }, { v: "square", t: "Square" }, { v: "coffin", t: "Coffin" },
@@ -17,6 +20,7 @@ const SHAPES: { v: string; t: string }[] = [
 const NEW = "__new__";
 
 type AiField = "name" | "collection" | "code" | "shape";
+type Mode = "" | "sample" | "design";
 
 function nameError(n: string): string {
   const s = n.trim();
@@ -31,6 +35,8 @@ const CODE_RE = /^[A-Z]{2,4}_[A-Z0-9]{2,10}_\d{1,3}$/;
 export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
   boardId: number; boardName: string; onClose(): void; onCreated(c: KbCard): void;
 }) {
+  const [mode, setMode] = useState<Mode>("");
+  const [choice, setChoice] = useState<DesignChoice | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [over, setOver] = useState(false);
@@ -112,16 +118,10 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
   live.current = { name, coll, code, shape, colls };
 
   function applySuggest(s: KbSuggest) {
-    const { name, coll, code, shape, colls } = live.current;
+    // Owner 10/12: the collection is chosen by the user first (required) — the AI never changes it.
+    const { name, shape } = live.current;
     const got = new Set<AiField>();
     if (!name.trim() && s.name) { setName(s.name); got.add("name"); }
-    if (!coll && s.collection_key) {
-      const known = colls.find((c) => c.key === s.collection_key);
-      if (known) setColl(known.key);
-      else { setColl(NEW); setNewKey(s.collection_key); setNewName(s.collection_name); }
-      got.add("collection");
-      if (!code.trim() && s.code) { setCode(s.code); setCodeTouched(true); got.add("code"); }
-    }
     if (!shape && s.shape) { setShape(s.shape); got.add("shape"); }
     setAi((old) => new Set([...old, ...got]));
     setAiWhy(s.why);
@@ -151,18 +151,36 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
   }
 
   const errors = useMemo(() => ({
-    file: file ? "" : "Thêm ảnh móng nền trắng",
+    file: mode === "design" ? (choice ? "" : "Chọn 1 ảnh kết quả") : file ? "" : "Thêm ảnh móng nền trắng",
     name: nameError(name),
-    coll: coll === NEW ? (!/^[A-Z0-9]{2,10}$/.test(collKey) ? "Mã collection 2–10 ký tự, vd SPR27" : !collName ? "Nhập tên collection" : "") : "",
+    coll: !coll ? "Chọn collection trước" : coll === NEW ? (!/^[A-Z0-9]{2,10}$/.test(collKey) ? "Mã collection 2–10 ký tự, vd SPR27" : !collName ? "Nhập tên collection" : "") : "",
     code: !code.trim() ? "" : !CODE_RE.test(code.trim().toUpperCase()) ? "Mã dạng XX_COLL_01"
       : codeChecked && codeState && !codeState.ok ? codeState.msg : "",
-  }), [file, name, coll, collKey, collName, code, codeChecked, codeState]);
+  }), [mode, choice, file, name, coll, collKey, collName, code, codeChecked, codeState]);
   const valid = Object.values(errors).every((e) => !e);
   const show = (k: keyof typeof errors) => (touched[k] || touched.submit) && errors[k];
 
   async function start() {
     setTouched((t) => ({ ...t, submit: true }));
-    if (!valid || !file || busy) return;
+    if (!valid || busy) return;
+    if (mode === "design") {
+      if (!choice) return;
+      setErr("");
+      try {
+        setBusy(!name.trim() || !code.trim() ? "AI đang xem ảnh để điền ô trống…" : "Đang tạo thẻ…");
+        const card = await kb.createPhotoset({
+          board_id: boardId, name: name.trim(), code: code.trim().toUpperCase(),
+          collection_key: collKey, collection_name: collName, shape: choice.shape, white_media_id: choice.mediaId,
+          ai_guessed: [], palette: choice.palette, design_job: choice.jobId, design_variant: choice.variant,
+        });
+        onCreated(card);
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : String(e));
+        setBusy("");
+      }
+      return;
+    }
+    if (!file) return;
     setErr("");
     try {
       let mid = mediaId;
@@ -184,17 +202,62 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
     }
   }
 
+  const collOk = !errors.coll;
+  const steps = "Nền trắng → Tay nhẫn bạc → Tay nhẫn vàng → Tay cận → Tay da đen → Hộp";
   return (
     <div className="tpl-dialog__backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="tpl-dialog kb-new" role="dialog" aria-modal="true" aria-labelledby="kb-new-t">
+      <div className="tpl-dialog kb-new kb-new--wide" role="dialog" aria-modal="true" aria-labelledby="kb-new-t">
         <div className="kb-new__head">
           <div>
             <h2 id="kb-new-t" className="tpl-dialog__title">Thẻ mới · bộ ảnh sản phẩm</h2>
-            <p className="kb-new__sub">Ảnh nền trắng → thumbnail Canva + 3 ảnh tay + tay da đen + hộp, tự chuyển sang Chờ duyệt. Chỉ bắt buộc ảnh — ô trống AI tự đoán.</p>
+            <p className="kb-new__sub">Chọn collection → chọn cách làm. Ảnh nền trắng → thumbnail Canva + 3 ảnh tay + tay da đen + hộp, tự chuyển sang Chờ duyệt.</p>
           </div>
           <button type="button" className="kb-x" aria-label="Đóng" onClick={onClose} disabled={!!busy}><IconClose size={14} /></button>
         </div>
 
+        <div className="kb-new__body">
+        <div className="kb-new__top">
+          <div className="kb-new__form">
+            <label className="kb-field">
+              <span className="kb-field__l">Collection<span className="kb-req" aria-hidden="true">*</span> <small>(bắt buộc — AI chọn thiết kế + bảng màu theo collection)</small></span>
+              <select className="kb-input kb-select" value={coll} aria-invalid={!!show("coll")} disabled={!!busy} onChange={(e) => { setColl(e.target.value); setCodeTouched(false); unAi("collection"); unAi("code"); }}>
+                <option value="">— Chọn collection —</option>
+                {colls.map((c) => (
+                  <option key={c.key} value={c.key}>{c.name ? `${c.name} · ${c.key}` : c.key}</option>
+                ))}
+                <option value={NEW}>+ Collection mới…</option>
+              </select>
+            </label>
+            {coll === NEW && (
+              <div className="kb-new__row">
+                <label className="kb-field">
+                  <span className="kb-field__l">Mã collection</span>
+                  <input className="kb-input" value={newKey} placeholder="SPR27" maxLength={10}
+                    onChange={(e) => { setNewKey(e.target.value.toUpperCase()); unAi("collection"); }} onBlur={() => setTouched((t) => ({ ...t, coll: true }))} />
+                </label>
+                <label className="kb-field">
+                  <span className="kb-field__l">Tên collection</span>
+                  <input className="kb-input" value={newName} placeholder="Spring 2027"
+                    onChange={(e) => { setNewName(e.target.value); unAi("collection"); }} onBlur={() => setTouched((t) => ({ ...t, coll: true }))} />
+                </label>
+              </div>
+            )}
+            {show("coll") && <span className="kb-new__err">{errors.coll}</span>}
+
+          </div>
+          <div className="kb-mode" role="group" aria-label="Cách làm">
+            <button type="button" aria-pressed={mode === "sample"} disabled={!collOk || !!busy} onClick={() => setMode("sample")}>
+              <b>Có sẵn ảnh mẫu</b><small>1 ảnh khay nền trắng 2 hàng × 5 móng → chạy bộ ảnh SP</small>
+            </button>
+            <button type="button" aria-pressed={mode === "design"} disabled={!collOk || !!busy} onClick={() => setMode("design")}>
+              <b>Tạo ảnh mẫu</b><small>≤5 ảnh móng → AI điền form → 3 bản nền trắng (Nano Banana 3 · ChatGPT · Clawzy)</small>
+            </button>
+          </div>
+        </div>
+
+        {!collOk || !mode ? (
+          <div className="kb-new__gate">{!collOk ? "Chọn collection trước — AI dựa vào collection để chọn thiết kế và bảng màu." : "Chọn 1 trong 2 cách: Có sẵn ảnh mẫu hoặc Tạo ảnh mẫu."}</div>
+        ) : mode === "sample" ? (
         <div className="kb-new__grid">
           <div className="kb-new__left">
             <span className="kb-field__l" id="kb-new-img">Ảnh móng nền trắng</span>
@@ -237,32 +300,6 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
               {show("name") && <span className="kb-new__err">{errors.name}</span>}
             </label>
 
-            <label className="kb-field">
-              <span className="kb-field__l">Collection{ai.has("collection") && <AiTag />}</span>
-              <select className="kb-input kb-select" value={coll} onChange={(e) => { setColl(e.target.value); setCodeTouched(false); unAi("collection"); unAi("code"); }}>
-                <option value="">— Để trống: AI chọn theo ảnh —</option>
-                {colls.map((c) => (
-                  <option key={c.key} value={c.key}>{c.name ? `${c.name} · ${c.key}` : c.key}</option>
-                ))}
-                <option value={NEW}>+ Collection mới…</option>
-              </select>
-            </label>
-            {coll === NEW && (
-              <div className="kb-new__row">
-                <label className="kb-field">
-                  <span className="kb-field__l">Mã collection</span>
-                  <input className="kb-input" value={newKey} placeholder="SPR27" maxLength={10}
-                    onChange={(e) => { setNewKey(e.target.value.toUpperCase()); unAi("collection"); }} onBlur={() => setTouched((t) => ({ ...t, coll: true }))} />
-                </label>
-                <label className="kb-field">
-                  <span className="kb-field__l">Tên collection</span>
-                  <input className="kb-input" value={newName} placeholder="Spring 2027"
-                    onChange={(e) => { setNewName(e.target.value); unAi("collection"); }} onBlur={() => setTouched((t) => ({ ...t, coll: true }))} />
-                </label>
-              </div>
-            )}
-            {show("coll") && <span className="kb-new__err">{errors.coll}</span>}
-
             <div className="kb-new__row">
               <label className="kb-field">
                 <span className="kb-field__l">Mã SP <small>(mã kế tiếp)</small>{ai.has("code") && <AiTag />}</span>
@@ -289,16 +326,46 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
             <p className="kb-new__hint">Mã SP cũng là SKU Shopify — gợi ý đã bỏ qua mã có trên Kanban và Shopify.</p>
           </div>
         </div>
+        ) : (
+          <>
+            <DesignMode collection={{ key: collKey, name: collName }} disabled={!!busy} onChoice={setChoice} />
+            <div className="kb-new__grid kb-new__grid--d">
+              <div className="kb-new__form">
+            <label className="kb-field">
+              <span className="kb-field__l">Tên sản phẩm <small>(tối đa 2 từ tiếng Anh)</small>{ai.has("name") && <AiTag />}</span>
+              <input className="kb-input" value={name} placeholder="Để trống: AI đặt tên" autoComplete="off"
+                onChange={(e) => { setName(e.target.value); unAi("name"); }} onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+                aria-invalid={!!show("name")} />
+              {show("name") && <span className="kb-new__err">{errors.name}</span>}
+            </label>
+
+              </div>
+              <div className="kb-new__form">
+                <label className="kb-field">
+                  <span className="kb-field__l">Mã SP <small>(mã kế tiếp)</small></span>
+                  <input className="kb-input kb-new__code" value={code} placeholder="Để trống: mã kế tiếp"
+                    onChange={(e) => { setCode(e.target.value.toUpperCase()); setCodeTouched(true); }}
+                    onBlur={() => setTouched((t) => ({ ...t, code: true }))} aria-invalid={!!show("code")} />
+                  {errors.code ? <span className="kb-new__err" role="alert">{errors.code}</span>
+                    : codeChecked && codeState?.msg ? <span className="kb-new__hint">{codeState.msg}</span> : null}
+                </label>
+              </div>
+            </div>
+          </>
+        )}
+        </div>
 
         {err && <div className="kb-new__err kb-new__err--box" role="alert">{err}</div>}
 
         <div className="kb-new__foot">
-          <span className="kb-new__steps">Nền trắng → Tay nhẫn bạc → Tay nhẫn vàng → Tay cận → Tay da đen → Hộp</span>
+          <span className="kb-new__steps">{mode === "design"
+            ? (choice ? `Đã chọn ảnh ${choice.variant === "nb3" ? "Nano Banana 3" : choice.variant === "gpt" ? "ChatGPT" : choice.variant === "clawzy" ? "Clawzy" : "Clawzy làm thật hơn"} → ${steps}` : "Chọn 1 ảnh kết quả để làm ảnh nền trắng")
+            : steps}</span>
           <div className="kb-btnrow">
             <button type="button" className="accounts-btn" onClick={onClose} disabled={!!busy}>Huỷ</button>
             <button type="button" className="page__cta kb-new__go" onClick={() => void start()}
-              disabled={!!busy || !file || (CODE_RE.test(code.trim().toUpperCase()) && !codeChecked) || (codeChecked && codeState?.ok === false)}>
-              {busy ? <><span className="kb-spin" aria-hidden="true" />{busy}</> : "Bắt đầu"}
+              disabled={!!busy || !collOk || !mode || (mode === "sample" ? !file : !choice) || (CODE_RE.test(code.trim().toUpperCase()) && !codeChecked) || (codeChecked && codeState?.ok === false)}>
+              {busy ? <><span className="kb-spin" aria-hidden="true" />{busy}</> : mode === "design" ? "Tạo thẻ" : "Bắt đầu"}
             </button>
           </div>
         </div>

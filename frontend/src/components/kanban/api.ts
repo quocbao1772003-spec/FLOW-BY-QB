@@ -150,7 +150,8 @@ export const kb = {
   codeCheck: (code: string) =>
     call<{ code: string; used: boolean; where: string[]; shopify: boolean | null }>("GET", `/code-check?code=${encodeURIComponent(code)}`),
   suggest: (media_id: string) => call<KbSuggest>("POST", "/suggest", { media_id }),
-  createPhotoset: (body: { board_id: number; name: string; code: string; collection_key: string; collection_name: string; shape: string; white_media_id: string; ai_guessed?: string[] }) =>
+  createPhotoset: (body: { board_id: number; name: string; code: string; collection_key: string; collection_name: string; shape: string; white_media_id: string; ai_guessed?: string[];
+    palette?: { hex: string; name: string }[]; design_job?: string; design_variant?: string }) =>
     call<KbCard>("POST", "/cards/photoset", body),
   retryPhotoset: (id: number) => call<{ ok: boolean; retry: number }>("POST", `/cards/${id}/photoset/retry`),
   retryThumb: (id: number) => call<KbThumb>("POST", `/cards/${id}/thumb/retry`),

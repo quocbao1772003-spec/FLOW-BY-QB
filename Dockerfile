@@ -10,6 +10,15 @@ COPY frontend/ ./
 # `vite build` only (the repo still has TypeScript warnings that `tsc -b` would stop on).
 RUN npx vite build
 
+# Clawzy headless nail renderer (Kanban "Tạo ảnh mẫu", Owner 10/12/2026): nail-engine + nail-finish
+# SkSL shaders bundled with esbuild, drawn by canvaskit-wasm under the same node binary.
+FROM node:20-bookworm-slim AS clawzy
+WORKDIR /src/tools/clawzy-render
+COPY tools/clawzy-render/package.json tools/clawzy-render/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tools/clawzy-render/ ./
+RUN npm run build && npm prune --omit=dev
+
 FROM python:3.12-slim
 # Claude Code CLI powers Auto-Prompt / Vision / Planner (same as on the PC).
 # Log it in with CLAUDE_CODE_OAUTH_TOKEN in .env (see docs/SERVER.md).
@@ -32,6 +41,8 @@ COPY agent/flowboard agent/flowboard
 COPY agent/flowboard_mcp agent/flowboard_mcp
 COPY extension extension
 COPY --from=ui /src/frontend/dist frontend/dist
+COPY --from=clawzy /src/tools/clawzy-render/dist tools/clawzy-render/dist
+COPY --from=clawzy /src/tools/clawzy-render/node_modules tools/clawzy-render/node_modules
 VOLUME ["/data"]
 EXPOSE 8101
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
