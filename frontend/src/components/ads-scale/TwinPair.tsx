@@ -103,7 +103,6 @@ export function TwinPair({ it, job, onItem, onOpen, gptChips }: { it: AsItem; jo
       </section>
       <section className="as-twin__c" aria-label={lb}>
         <header className="as-twin__h"><span className="as-twin__lb as-twin__lb--nb">{lb}</span>
-          {tw?.status === "done" && tw.n_layers ? <span className="as-twin__ed" title="Mỗi ảnh thành phần, khung, chữ là 1 lớp riêng trong trình sửa">{tw.n_layers} lớp</span> : null}
           {tw?.status === "done" && (tw.hand_swapped ? <span className="as-twin__ok" title="Ảnh SP đã thay bằng ảnh tay đeo thật"><AsIcon n="check" size={12} /><span className="as-twin__okt">Ảnh tay thật</span></span> : null)}
         </header>
         <div className="as-rc__img">
@@ -125,7 +124,8 @@ export function TwinPair({ it, job, onItem, onOpen, gptChips }: { it: AsItem; jo
             <>
               <button type="button" className="as-btn as-btn--sm" disabled={!png} onClick={dlTwin}><AsIcon n="download" />Tải</button>
               <button type="button" className="as-btn as-btn--sm as-btn--pri" onClick={edit}><AsIcon n="edit" />Chỉnh sửa</button>
-              {lj?.exports?.length ? <span className="as-twin__ed">Đã chỉnh {lj.exports.length} lần</span> : null}
+              {lj?.exports?.length ? <span className="as-twin__ed">Đã chỉnh {lj.exports.length} lần</span>
+                : tw.n_layers ? <span className="as-twin__ed" title="Mỗi ảnh thành phần, khung, chữ là 1 lớp riêng trong trình sửa">{tw.n_layers} lớp</span> : null}
               <button type="button" className="as-btn as-btn--sm" disabled={busy} title="Tạo lại bản tự chỉnh (Opus ghép lớp lại từ đầu)" aria-label="Tạo lại bản tự chỉnh" onClick={retry}><AsIcon n="refresh" /></button>
             </>
           ) : tw?.status === "running" || tw?.status === "queued" ? (
