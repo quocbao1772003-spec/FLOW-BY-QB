@@ -1,9 +1,15 @@
 {
   "name": "flowboard-clawzy-render",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Headless Clawzy nail renderer (nail-engine + nail-finish SkSL via canvaskit-wasm) for the Kanban 'Tạo ảnh mẫu' mode",
-  "scripts": { "build": "esbuild src/tray.ts --bundle --platform=node --target=node18 --format=cjs --external:canvaskit-wasm --outfile=dist/clawzy-render.cjs" },
-  "dependencies": { "canvaskit-wasm": "0.39.1" },
-  "devDependencies": { "esbuild": "0.21.5" }
+  "description": "Headless Clawzy renderer: the Nail Studio app's own engine + paintLayout (StudioDocument) bundled for Node with canvaskit-wasm 0.41, for the Kanban 'Tạo ảnh mẫu' mode",
+  "scripts": {
+    "build": "node build-app.mjs"
+  },
+  "dependencies": {
+    "canvaskit-wasm": "0.41.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.21.5"
+  }
 }

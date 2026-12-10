@@ -52,7 +52,7 @@ TECHNIQUES = ("solid", "french", "ombre", "cateye", "chrome", "glitter", "shimme
 LENGTHS = ("short", "medium", "long", "xl")
 MAX_INPUTS = 5
 _RENDER = Path(os.getenv("FLOWBOARD_CLAWZY_RENDER") or
-               Path(__file__).resolve().parents[3] / "tools" / "clawzy-render" / "dist" / "clawzy-render.cjs")
+               Path(__file__).resolve().parents[3] / "tools" / "clawzy-render" / "app-dist" / "clawzy-app.cjs")
 
 _CUR: "contextvars.ContextVar[Optional[tuple[str, str]]]" = contextvars.ContextVar("kd_cur", default=None)
 _TASKS: dict[str, asyncio.Task] = {}   # "<job>:<variant>" -> running task (in this process)
@@ -499,47 +499,65 @@ def generate(job_id: str, variants: list[str]) -> dict:
 # ── Clawzy: Claude directs, the engine renders ────────────────────────────
 
 _SPEC_SYSTEM = (
-    "You drive a procedural nail renderer (Clawzy engine). Convert the design form into renderer JSON. Reply with "
-    "JSON only:\n"
+    "You design a 10-nail set INSIDE the Clawzy nail-studio app, exactly as a real user would with the app's own "
+    "tools and limits. Reply with JSON only:\n"
     '{"top": [5 nails], "bottom": [5 nails]}  (thumb..pinky).\n'
     "Nail = {\n"
-    ' "base": {"hex": "#RRGGBB", "finish": "cream|jelly|crelly|neon", "effects": [..], "surface": "glossy|matte|satin|sugar"},\n'
-    ' "ombre"?: {"hex", "finish", "dir": "tip|cuticle", "start": 0..1, "end": 0..1},\n'
-    ' "french"?: {"hex", "finish", "effects", "style": "classic|deep|slanted|vTip", "t": 0.55..0.9 (smaller = deeper tip)},\n'
-    ' "dots"?: {"hex", "size": 0.03..0.1 (fraction of nail width), "gap": 0.18..0.35, "from": 0..1, "to": 0..1},\n'
-    ' "pattern"?: {"id": "leopard|cow|stripe|lace", "hex": ground, "hex2": ink, "scale": 0.2..0.6, "area": "all|tip|cuticle"},\n'
-    ' "lines"?: [{"hex", "y": 0..1 (0 cuticle, 1 tip), "angle": -45..45, "width": 0.02..0.08, "metal": true for gold/silver}]\n'
+    ' "base": {"hex": "#RRGGBB", "group": "cream|matte|jelly|cateye|chrome|glitter|shimmer|metallic|holographic"},\n'
+    ' "french"?: {"style": "classic|deep|micro|vtip|slanted|reverse|double|floating", "depth": 0-100 (slider inside '
+    "the style's real range), \"curve\"?: 0-100, \"angle\"?: -45..45 (slanted only), \"hex\", \"group\"},\n"
+    ' "ombre"?: {"style": "tipFade|reverse|babyBoomer|vertical|center", "position": 0.1-0.9, "blend": 0.1-1, "hex"},\n'
+    ' "dots"?: {"size": 1-4 (mm dotting tool), "density": 1-10, "zone": "all|tip|body" (tip/body only with a '
+    'french), "grid"?: bool, "hex", "group": "cream|matte"},\n'
+    ' "pattern"?: {"id": one of PATTERNS, "colors": [up to the slot count of the pattern], "scope": "all|french"}\n'
     "}\n"
-    "effects (0-2): shimmer, shimmer:pearl, glitter, glitter:fine, metallic, chrome, chrome:aurora, chrome:glazed, "
-    "cateye, cateye:moonlight, holo, duochrome. Use chrome only for real mirror nails; cat-eye only for a "
-    "medium or dark magnetic colour (a pale / pastel magnetic or glazed look = shimmer:pearl on cream, it renders "
-    "far closer); "
-    "jelly for sheer/milky; crelly for soft milky nude. Hand-painted art the engine cannot draw (flowers, hearts, "
-    "bows, charms): approximate with the closest base + dots/lines in the right colours and place; never invent "
-    "elements the form does not have. Use only the palette hex codes. Bright clean colours, no pink-purple AI "
-    "gradient."
+    "PATTERNS (id:slots): {patterns}.\n"
+    "Every colour snaps to the nearest gel of the app catalog in that finish group, so give the palette hex. "
+    "Ombré always uses the base's finish group. chrome = real mirror chrome only (a pastel glazed / pearl look = "
+    "shimmer or jelly); cateye only for a medium or dark magnetic colour. Classic french = depth 30-70; keep the "
+    "tip in proportion, never a half-nail block unless the photo shows a deep french. The app has no free-hand "
+    "flowers / hearts / charms: use the closest pattern (lace for lace, polka for dots, etc.) or leave the base; "
+    "never invent elements the form does not have. Use only palette colours. Bright clean colours, no pink-purple "
+    "AI gradient."
 )
+
+_PATTERNS_FALLBACK = "pat-lace-floral:2 pat-lace-rose:2 pat-polka:1 pat-polka-mini:1 pat-stripes:2 pat-gingham:2"
+_SHAPE_MAP = {"oval": "round"}
+
+
+_CATALOG: dict = {}
+
+
+def _app_catalog() -> dict:
+    """Valid choices of the Clawzy app (patterns, French bounds...), read once from the bundled engine."""
+    if not _CATALOG:
+        try:
+            r = subprocess.run([_node(), str(_RENDER), "--catalog"], capture_output=True, timeout=120,
+                               cwd=str(_RENDER.parent.parent))
+            _CATALOG.update(json.loads(r.stdout.decode() or "{}"))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("clawzy catalog failed: %s", exc)
+    return _CATALOG
 
 
 def _spec_fallback(form: dict) -> dict:
     def one(n: dict) -> dict:
         c = n["colors"] + n["colors"][:1]
         t = n["technique"]
-        out: dict[str, Any] = {"base": {"hex": c[0]}}
+        out: dict[str, Any] = {"base": {"hex": c[0], "group": "cream"}}
         if t == "french":
-            out = {"base": {"hex": "#F6DDD6", "finish": "crelly"}, "french": {"hex": c[0], "style": "classic"}}
+            out = {"base": {"hex": "#F6DDD6", "group": "jelly"}, "french": {"style": "classic", "depth": 50, "hex": c[0]}}
         elif t == "ombre":
-            out = {"base": {"hex": "#F6DDD6"}, "ombre": {"hex": c[0], "dir": "tip"}}
-        elif t == "cateye" and sum(int(c[0][i:i + 2], 16) for i in (1, 3, 5)) > 540:  # pale: pearl renders truer
-            out["base"]["effects"] = ["shimmer:pearl"]
+            out = {"base": {"hex": "#F6DDD6"}, "ombre": {"style": "tipFade", "position": 0.5, "blend": 0.6, "hex": c[0]}}
         elif t in ("cateye", "chrome", "glitter", "shimmer"):
-            out["base"]["effects"] = [{"cateye": "cateye", "chrome": "chrome", "glitter": "glitter", "shimmer": "shimmer"}[t]]
+            pale = sum(int(c[0][i:i + 2], 16) for i in (1, 3, 5)) > 540
+            out["base"]["group"] = "shimmer" if (pale and t in ("cateye", "chrome")) else t
         elif t == "matte":
-            out["base"]["surface"] = "matte"
+            out["base"]["group"] = "matte"
         elif t == "dots":
-            out["dots"] = {"hex": c[1] if len(c) > 1 else "#FFFFFF"}
+            out["dots"] = {"size": 1.5, "density": 5, "hex": c[1] if len(c) > 1 else "#FFFFFF"}
         elif t == "lines":
-            out["lines"] = [{"hex": c[1], "y": 0.55, "angle": 15, "metal": True}]
+            out["pattern"] = {"id": "pat-pinstripe", "colors": [c[1]]}
         return out
     return {"top": [one(n) for n in form["top"]], "bottom": [one(n) for n in form["bottom"]]}
 
@@ -549,10 +567,13 @@ async def clawzy_spec(job: dict) -> dict:
 
     form = job["form"]
     paths = (await _input_paths(job))[:1]
+    cat = await asyncio.to_thread(_app_catalog)
+    pats = " ".join(f"{p['id']}:{p['slots']}" for p in cat.get("patterns") or []) or _PATTERNS_FALLBACK
     spec = None
     try:
         text = await run_llm("vision", "Design form:\n" + json.dumps(form, ensure_ascii=False),
-                             system_prompt=_SPEC_SYSTEM, attachments=paths or None, timeout=180.0)
+                             system_prompt=_SPEC_SYSTEM.replace("{patterns}", pats),
+                             attachments=paths or None, timeout=180.0)
         m = re.search(r"\{.*\}", text or "", re.S)
         d = json.loads(m.group(0)) if m else {}
         if isinstance(d.get("top"), list) and isinstance(d.get("bottom"), list) and d["top"] and d["bottom"]:
@@ -561,7 +582,8 @@ async def clawzy_spec(job: dict) -> dict:
         logger.warning("clawzy spec via Claude failed: %s", exc)
     if spec is None:
         spec = _spec_fallback(form)
-    spec.update(shape=form["shape"], length=form["length"], size=2048, seed=int(time.time()) % 97 + 1)
+    spec.update(shape=_SHAPE_MAP.get(form["shape"], form["shape"]), length=form["length"], size="M", size_px=1600,
+                name=f"flowboard {job.get('id', '')}")
     return spec
 
 
@@ -586,7 +608,7 @@ async def clawzy_render(spec: dict) -> str:
     body = json.dumps({**spec, "out": str(out)}).encode()
 
     def go():
-        return subprocess.run([_node(), str(_RENDER)], input=body, capture_output=True, timeout=180,
+        return subprocess.run([_node(), str(_RENDER)], input=body, capture_output=True, timeout=420,
                               cwd=str(_RENDER.parent.parent))
     r = await asyncio.to_thread(go)
     try:
