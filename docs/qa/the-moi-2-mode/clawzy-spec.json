@@ -1,0 +1,232 @@
+{
+ "top": [
+  {
+   "base": {
+    "hex": "#F5CDBB",
+    "group": "jelly"
+   },
+   "french": {
+    "style": "deep",
+    "depth": 60,
+    "curve": 75,
+    "hex": "#8EC5F0",
+    "group": "cream"
+   },
+   "charms": [
+    {
+     "id": "dc-pearl-white",
+     "x": 0.45,
+     "y": 0.68,
+     "size": "s"
+    }
+   ],
+   "stickers": [
+    {
+     "id": "st-star-gold",
+     "x": 0.5,
+     "y": 0.76,
+     "mm": 6,
+     "colorize": "#FFF7E6"
+    }
+   ]
+  },
+  {
+   "base": {
+    "hex": "#8EC5F0",
+    "group": "jelly"
+   },
+   "ombre": {
+    "style": "tipFade",
+    "position": 0.5,
+    "blend": 0.8,
+    "hex": "#FFF7E6"
+   }
+  },
+  {
+   "base": {
+    "hex": "#F5CDBB",
+    "group": "jelly"
+   },
+   "pattern": {
+    "id": "pat-lace-mesh",
+    "colors": [
+     "#FFF7E6",
+     "#F5CDBB"
+    ],
+    "scope": "all"
+   },
+   "charms": [
+    {
+     "id": "dc-gem-round-crystal",
+     "x": 0.05,
+     "y": 0.45,
+     "size": "s"
+    },
+    {
+     "id": "dc-pearl-white",
+     "x": -0.25,
+     "y": 0.5,
+     "size": "s"
+    },
+    {
+     "id": "dc-gem-round-crystal",
+     "x": -0.05,
+     "y": 0.8,
+     "size": "s"
+    }
+   ]
+  },
+  {
+   "base": {
+    "hex": "#F5CDBB",
+    "group": "jelly"
+   },
+   "french": {
+    "style": "classic",
+    "depth": 45,
+    "curve": 70,
+    "hex": "#9ADCB9",
+    "group": "cream"
+   },
+   "charms": [
+    {
+     "id": "dc-gem-round-crystal",
+     "x": -0.5,
+     "y": 0.62,
+     "size": "s"
+    },
+    {
+     "id": "dc-pearl-white",
+     "x": 0,
+     "y": 0.7,
+     "size": "s"
+    },
+    {
+     "id": "dc-gem-round-crystal",
+     "x": 0.5,
+     "y": 0.62,
+     "size": "s"
+    }
+   ]
+  },
+  {
+   "base": {
+    "hex": "#FFF7E6",
+    "group": "cream"
+   },
+   "dots": {
+    "size": 2,
+    "density": 5,
+    "zone": "all",
+    "hex": "#8EC5F0",
+    "group": "cream"
+   }
+  }
+ ],
+ "bottom": [
+  {
+   "base": {
+    "hex": "#FFF7E6",
+    "group": "cream"
+   },
+   "dots": {
+    "size": 2,
+    "density": 4,
+    "zone": "all",
+    "hex": "#9ADCB9",
+    "group": "cream"
+   }
+  },
+  {
+   "base": {
+    "hex": "#F5CDBB",
+    "group": "jelly"
+   },
+   "french": {
+    "style": "deep",
+    "depth": 60,
+    "curve": 75,
+    "hex": "#8EC5F0",
+    "group": "cream"
+   },
+   "charms": [
+    {
+     "id": "dc-pearl-white",
+     "x": 0.45,
+     "y": 0.68,
+     "size": "s"
+    }
+   ],
+   "stickers": [
+    {
+     "id": "st-star-gold",
+     "x": 0.5,
+     "y": 0.76,
+     "mm": 6,
+     "colorize": "#FFD95A"
+    }
+   ]
+  },
+  {
+   "base": {
+    "hex": "#F5CDBB",
+    "group": "jelly"
+   },
+   "pattern": {
+    "id": "pat-lace-mesh",
+    "colors": [
+     "#FFF7E6",
+     "#F5CDBB"
+    ],
+    "scope": "all"
+   },
+   "stickers": [
+    {
+     "id": "st-bow-pink",
+     "x": 0,
+     "y": 0.5,
+     "mm": 6,
+     "colorize": "#8EC5F0"
+    }
+   ]
+  },
+  {
+   "base": {
+    "hex": "#F5CDBB",
+    "group": "jelly"
+   },
+   "french": {
+    "style": "deep",
+    "depth": 60,
+    "curve": 75,
+    "hex": "#FFF7E6",
+    "group": "cream"
+   },
+   "charms": [
+    {
+     "id": "dc-ball-silver",
+     "x": 0.5,
+     "y": 0.68,
+     "size": "s"
+    },
+    {
+     "id": "dc-ball-silver",
+     "x": 0.35,
+     "y": 0.74,
+     "size": "s"
+    }
+   ]
+  },
+  {
+   "base": {
+    "hex": "#8EC5F0",
+    "group": "cateye"
+   }
+  }
+ ],
+ "shape": "almond",
+ "length": "long",
+ "size": "M",
+ "size_px": 1600,
+ "name": "flowboard a77e24760cb4"
+}

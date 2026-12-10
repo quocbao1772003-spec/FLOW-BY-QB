@@ -1,0 +1,511 @@
+{
+  "id": "a77e24760cb4",
+  "created_at": "2026-12-10T03:15:04.325776+00:00",
+  "user_id": 1,
+  "collection": {
+    "key": "SPR27",
+    "name": "Spring 2027"
+  },
+  "inputs": [
+    "9c36d3bd-c84c-4004-b2c8-aa8ec8f01e0b",
+    "d41b42ca-2c2b-4f49-b83e-4bea0f4c01cd",
+    "edd8cd9c-69a8-4bb8-836b-19fefa791347"
+  ],
+  "form": {
+    "shape": "almond",
+    "length": "long",
+    "style_vi": "Ngọt ngào kiểu thập niên 90 với French tip cong sâu, chấm bi, charm ngôi sao và ren trên nền nude trong, đổi sang tông xanh trời, kem, bơ vàng và mint tươi cho mùa xuân.",
+    "palette": [
+      {
+        "hex": "#8EC5F0",
+        "name": "Sky Blue"
+      },
+      {
+        "hex": "#FFF7E6",
+        "name": "Cream"
+      },
+      {
+        "hex": "#F5CDBB",
+        "name": "Peach Nude"
+      },
+      {
+        "hex": "#FFD95A",
+        "name": "Butter Yellow"
+      },
+      {
+        "hex": "#9ADCB9",
+        "name": "Fresh Mint"
+      },
+      {
+        "hex": "#D9DEE3",
+        "name": "Silver"
+      }
+    ],
+    "sources": [
+      {
+        "photo": 1,
+        "take_vi": "Giữ nguyên bố cục: French cong sâu, charm ngôi sao, ren chéo hình chữ X trên nude trong, móng kem và móng xanh chấm bi; đổi sang bảng màu xuân."
+      },
+      {
+        "photo": 2,
+        "take_vi": "Lấy viền French đính đá và ngọc trai hình vòng cung ở móng áp út trên, cùng móng mắt mèo xanh ở ngón út dưới."
+      },
+      {
+        "photo": 3,
+        "take_vi": "Lấy hiệu ứng ombre mềm ở ngón trỏ trên và chiếc nơ vẽ tay ở móng giữa dưới, bỏ hoạ tiết bông tuyết và màu Noel."
+      }
+    ],
+    "top": [
+      {
+        "technique": "french",
+        "colors": [
+          "#F5CDBB",
+          "#8EC5F0",
+          "#FFF7E6"
+        ],
+        "source": 1,
+        "desc": "Sheer peach nude base with a deep curved sky blue French tip at the free edge; a cream 3D star charm with a tiny pearl sits on the right of the tip curve."
+      },
+      {
+        "technique": "ombre",
+        "colors": [
+          "#8EC5F0",
+          "#FFF7E6"
+        ],
+        "source": 3,
+        "desc": "Soft jelly ombre fading from sky blue at the cuticle to cream at the free edge, glossy and calm, with no extra decoration."
+      },
+      {
+        "technique": "hand-painted",
+        "colors": [
+          "#F5CDBB",
+          "#FFF7E6",
+          "#D9DEE3"
+        ],
+        "source": 1,
+        "desc": "Sheer peach nude base with a cream lace X criss-cross from cuticle to free edge, a silver rhinestone and a pearl at the crossing and at the lower crossing."
+      },
+      {
+        "technique": "french",
+        "colors": [
+          "#F5CDBB",
+          "#9ADCB9",
+          "#D9DEE3"
+        ],
+        "source": 2,
+        "desc": "Sheer peach nude base with a fresh mint French tip at the free edge, edged by a curved silver line studded with small rhinestones and pearls."
+      },
+      {
+        "technique": "dots",
+        "colors": [
+          "#FFF7E6",
+          "#8EC5F0"
+        ],
+        "source": 1,
+        "desc": "Glossy cream base with evenly spaced small sky blue dots scattered from the cuticle down to the free edge."
+      }
+    ],
+    "bottom": [
+      {
+        "technique": "dots",
+        "colors": [
+          "#FFF7E6",
+          "#9ADCB9"
+        ],
+        "source": 1,
+        "desc": "Glossy cream base with scattered fresh mint dots from cuticle to free edge, spaced widely so the nail stays airy and clean."
+      },
+      {
+        "technique": "french",
+        "colors": [
+          "#F5CDBB",
+          "#8EC5F0",
+          "#FFD95A"
+        ],
+        "source": 1,
+        "desc": "Sheer peach nude base with a deep curved sky blue French tip at the free edge; a butter yellow 3D star charm with a tiny pearl sits at the right of the tip curve."
+      },
+      {
+        "technique": "hand-painted",
+        "colors": [
+          "#F5CDBB",
+          "#FFF7E6",
+          "#8EC5F0"
+        ],
+        "source": 3,
+        "desc": "Sheer peach nude base with a cream lace X criss-cross, and a small hand-painted sky blue bow on the mid-nail at the crossing."
+      },
+      {
+        "technique": "french",
+        "colors": [
+          "#F5CDBB",
+          "#FFF7E6",
+          "#D9DEE3"
+        ],
+        "source": 1,
+        "desc": "Sheer peach nude base with a deep curved cream French tip at the free edge and two small silver-toned pearls at the right of the tip curve."
+      },
+      {
+        "technique": "cateye",
+        "colors": [
+          "#8EC5F0",
+          "#D9DEE3"
+        ],
+        "source": 2,
+        "desc": "Glossy sky blue cat-eye gel with a soft silvery light band running diagonally across the nail, left bare with no other decoration."
+      }
+    ],
+    "summary_vi": "Bộ Spring 2027 giữ bố cục của ảnh chính: French cong sâu, charm sao, ren X và móng chấm bi, nhưng chuyển sang xanh trời, kem, nude đào, bơ vàng và mint tươi. Có 4 vị trí được làm mới từ ảnh gợi ý: ombre xanh sang kem (ảnh 3), French mint viền đá và ngọc trai (ảnh 2), ren kèm nơ xanh vẽ tay (ảnh 3), và mắt mèo xanh trời ở ngón út dưới (ảnh 2). Chấm bi chỉ có ở 3 móng, ngôi sao ở 2 móng, nên các món"
+  },
+  "analysis": {
+    "status": "done",
+    "step": "AI đã điền form",
+    "at": "2026-12-10T05:04:38.925139+00:00"
+  },
+  "variants": {
+    "nb3": {
+      "status": "done",
+      "step": "Xong",
+      "at": "2026-12-10T06:49:12.685552+00:00",
+      "rid": 2285,
+      "media_id": "de4d0af4-21cd-46da-9967-a6dbc8e13e29",
+      "model": "Nano Banana 3 (BELUGA_THINKING_MED)",
+      "history": [
+        {
+          "media_id": "1c54cf62-55c4-47ce-bdbf-3597a72766f2",
+          "model": "Nano Banana 3 (BELUGA_THINKING_MED)",
+          "note": "Tạo từ form",
+          "at": "2026-12-10T06:46:58.517185+00:00"
+        },
+        {
+          "media_id": "de4d0af4-21cd-46da-9967-a6dbc8e13e29",
+          "model": "Nano Banana 3 (BELUGA_THINKING_MED)",
+          "note": "Sửa vùng: Remove the faint white four-point sparkle mark over the tip of the blue cat-eye pinky nail; restore the glossy blue cat-",
+          "at": "2026-12-10T06:49:12.685503+00:00"
+        }
+      ],
+      "last_edit": {
+        "before": "1c54cf62-55c4-47ce-bdbf-3597a72766f2",
+        "after": "de4d0af4-21cd-46da-9967-a6dbc8e13e29",
+        "box": {
+          "x": 0.74,
+          "y": 0.74,
+          "w": 0.2,
+          "h": 0.2
+        },
+        "request": "Remove the faint white four-point sparkle mark over the tip of the blue cat-eye pinky nail; restore the glossy blue cat-eye tip and the clean white background behind it."
+      }
+    },
+    "gpt": {
+      "status": "done",
+      "step": "Xong",
+      "at": "2026-12-10T05:07:06.593400+00:00",
+      "rid": 2246,
+      "media_id": "2736ee07-3121-4df3-a449-cf8693013b23",
+      "model": "gpt-image-2.6-sunburst",
+      "history": [
+        {
+          "media_id": "904a6cef-41d6-4bac-8087-bc5bbba812b8",
+          "model": "gpt-image-2.6-sunburst",
+          "note": "Tạo từ form (nối lại sau khi server khởi động lại)",
+          "at": "2026-12-10T04:41:35.056103+00:00"
+        },
+        {
+          "media_id": "2736ee07-3121-4df3-a449-cf8693013b23",
+          "model": "gpt-image-2.6-sunburst",
+          "note": "Tạo từ form",
+          "at": "2026-12-10T05:07:06.593350+00:00"
+        }
+      ]
+    },
+    "clawzy": {
+      "status": "done",
+      "step": "Xong",
+      "at": "2026-12-10T05:08:40.228118+00:00",
+      "spec": {
+        "top": [
+          {
+            "base": {
+              "hex": "#F5CDBB",
+              "group": "jelly"
+            },
+            "french": {
+              "style": "deep",
+              "depth": 60,
+              "curve": 75,
+              "hex": "#8EC5F0",
+              "group": "cream"
+            },
+            "charms": [
+              {
+                "id": "dc-pearl-white",
+                "x": 0.45,
+                "y": 0.68,
+                "size": "s"
+              }
+            ],
+            "stickers": [
+              {
+                "id": "st-star-gold",
+                "x": 0.5,
+                "y": 0.76,
+                "mm": 6,
+                "colorize": "#FFF7E6"
+              }
+            ]
+          },
+          {
+            "base": {
+              "hex": "#8EC5F0",
+              "group": "jelly"
+            },
+            "ombre": {
+              "style": "tipFade",
+              "position": 0.5,
+              "blend": 0.8,
+              "hex": "#FFF7E6"
+            }
+          },
+          {
+            "base": {
+              "hex": "#F5CDBB",
+              "group": "jelly"
+            },
+            "pattern": {
+              "id": "pat-lace-mesh",
+              "colors": [
+                "#FFF7E6",
+                "#F5CDBB"
+              ],
+              "scope": "all"
+            },
+            "charms": [
+              {
+                "id": "dc-gem-round-crystal",
+                "x": 0.05,
+                "y": 0.45,
+                "size": "s"
+              },
+              {
+                "id": "dc-pearl-white",
+                "x": -0.25,
+                "y": 0.5,
+                "size": "s"
+              },
+              {
+                "id": "dc-gem-round-crystal",
+                "x": -0.05,
+                "y": 0.8,
+                "size": "s"
+              }
+            ]
+          },
+          {
+            "base": {
+              "hex": "#F5CDBB",
+              "group": "jelly"
+            },
+            "french": {
+              "style": "classic",
+              "depth": 45,
+              "curve": 70,
+              "hex": "#9ADCB9",
+              "group": "cream"
+            },
+            "charms": [
+              {
+                "id": "dc-gem-round-crystal",
+                "x": -0.5,
+                "y": 0.62,
+                "size": "s"
+              },
+              {
+                "id": "dc-pearl-white",
+                "x": 0,
+                "y": 0.7,
+                "size": "s"
+              },
+              {
+                "id": "dc-gem-round-crystal",
+                "x": 0.5,
+                "y": 0.62,
+                "size": "s"
+              }
+            ]
+          },
+          {
+            "base": {
+              "hex": "#FFF7E6",
+              "group": "cream"
+            },
+            "dots": {
+              "size": 2,
+              "density": 5,
+              "zone": "all",
+              "hex": "#8EC5F0",
+              "group": "cream"
+            }
+          }
+        ],
+        "bottom": [
+          {
+            "base": {
+              "hex": "#FFF7E6",
+              "group": "cream"
+            },
+            "dots": {
+              "size": 2,
+              "density": 4,
+              "zone": "all",
+              "hex": "#9ADCB9",
+              "group": "cream"
+            }
+          },
+          {
+            "base": {
+              "hex": "#F5CDBB",
+              "group": "jelly"
+            },
+            "french": {
+              "style": "deep",
+              "depth": 60,
+              "curve": 75,
+              "hex": "#8EC5F0",
+              "group": "cream"
+            },
+            "charms": [
+              {
+                "id": "dc-pearl-white",
+                "x": 0.45,
+                "y": 0.68,
+                "size": "s"
+              }
+            ],
+            "stickers": [
+              {
+                "id": "st-star-gold",
+                "x": 0.5,
+                "y": 0.76,
+                "mm": 6,
+                "colorize": "#FFD95A"
+              }
+            ]
+          },
+          {
+            "base": {
+              "hex": "#F5CDBB",
+              "group": "jelly"
+            },
+            "pattern": {
+              "id": "pat-lace-mesh",
+              "colors": [
+                "#FFF7E6",
+                "#F5CDBB"
+              ],
+              "scope": "all"
+            },
+            "stickers": [
+              {
+                "id": "st-bow-pink",
+                "x": 0,
+                "y": 0.5,
+                "mm": 6,
+                "colorize": "#8EC5F0"
+              }
+            ]
+          },
+          {
+            "base": {
+              "hex": "#F5CDBB",
+              "group": "jelly"
+            },
+            "french": {
+              "style": "deep",
+              "depth": 60,
+              "curve": 75,
+              "hex": "#FFF7E6",
+              "group": "cream"
+            },
+            "charms": [
+              {
+                "id": "dc-ball-silver",
+                "x": 0.5,
+                "y": 0.68,
+                "size": "s"
+              },
+              {
+                "id": "dc-ball-silver",
+                "x": 0.35,
+                "y": 0.74,
+                "size": "s"
+              }
+            ]
+          },
+          {
+            "base": {
+              "hex": "#8EC5F0",
+              "group": "cateye"
+            }
+          }
+        ],
+        "shape": "almond",
+        "length": "long",
+        "size": "M",
+        "size_px": 1600,
+        "name": "flowboard a77e24760cb4"
+      },
+      "media_id": "e10c8774-86e8-45a2-a3d9-70192bb9fbe3",
+      "model": "Clawzy engine (canvaskit)",
+      "history": [
+        {
+          "media_id": "31f54821-b6fa-4e23-b5b9-a6ec28c3a2b6",
+          "model": "Clawzy engine (canvaskit)",
+          "note": "Claude chỉ đạo tham số",
+          "at": "2026-12-10T03:16:34.923910+00:00"
+        },
+        {
+          "media_id": "86a2ef06-84b2-4252-b0a0-a5ef177dcbb0",
+          "model": "Clawzy engine (canvaskit)",
+          "note": "Claude chỉ đạo tham số",
+          "at": "2026-12-10T03:44:17.641947+00:00"
+        },
+        {
+          "media_id": "7a0aba67-1527-4267-bebf-562140db71a1",
+          "model": "Clawzy engine (canvaskit)",
+          "note": "Claude chỉ đạo tham số",
+          "at": "2026-12-10T04:53:40.843336+00:00"
+        },
+        {
+          "media_id": "edd26ac7-6354-4ad5-b3a4-7f7a54eab313",
+          "model": "Clawzy engine (canvaskit)",
+          "note": "Claude chỉ đạo tham số",
+          "at": "2026-12-10T05:00:12.155813+00:00"
+        },
+        {
+          "media_id": "e10c8774-86e8-45a2-a3d9-70192bb9fbe3",
+          "model": "Clawzy engine (canvaskit)",
+          "note": "Claude chỉ đạo tham số",
+          "at": "2026-12-10T05:08:40.228090+00:00"
+        }
+      ]
+    },
+    "real": {
+      "status": "done",
+      "step": "Xong",
+      "at": "2026-12-10T06:47:48.814344+00:00",
+      "source": "e10c8774-86e8-45a2-a3d9-70192bb9fbe3",
+      "rid": 2286,
+      "media_id": "c127cff8-0759-40a4-9739-caf987644dd3",
+      "model": "Nano Banana 3 (BELUGA_THINKING_MED)",
+      "history": [
+        {
+          "media_id": "c127cff8-0759-40a4-9739-caf987644dd3",
+          "model": "Nano Banana 3 (BELUGA_THINKING_MED)",
+          "note": "Ảnh Clawzy làm tham chiếu",
+          "at": "2026-12-10T06:47:48.814306+00:00"
+        }
+      ]
+    }
+  },
+  "updated_at": "2026-12-10T06:49:12.685635+00:00"
+}
