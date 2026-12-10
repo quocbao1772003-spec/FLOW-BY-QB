@@ -509,7 +509,7 @@ _SPEC_SYSTEM = (
     ' "ombre"?: {"style": "tipFade|reverse|babyBoomer|vertical|center", "position": 0.1-0.9, "blend": 0.1-1, "hex"},\n'
     ' "dots"?: {"size": 1-4 (mm dotting tool), "density": 1-10, "zone": "all|tip|body" (tip/body only with a '
     'french), "grid"?: bool, "hex", "group": "cream|matte"},\n'
-    ' "pattern"?: {"id": one of PATTERNS, "colors": [up to the slot count of the pattern], "scope": "all|french"}\n'
+    ' "pattern"?: {"id": one of PATTERNS, "colors": [one hex per slot of the pattern], "scope": "all|french"}\n'
     "}\n"
     "PATTERNS (id:slots): {patterns}.\n"
     "Every colour snaps to the nearest gel of the app catalog in that finish group, so give the palette hex. "

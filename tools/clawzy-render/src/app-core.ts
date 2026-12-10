@@ -131,7 +131,11 @@ export function buildDocument(spec: any): { doc: StudioDocument; notes: string[]
       if (!def || def.raster) notes.push(`${tag} pattern ${id} không có -> bỏ`);
       else {
         const wMm = patternCoverMm(frame.widthMm);
-        const colors = (Array.isArray(n.pattern.colors) ? n.pattern.colors : []).slice(0, def.slots.length).map((c: any, j: number) => hexOf(c, def.slots[j].default));
+        // thiếu màu cho slot nào thì dùng lại màu cuối đã cho (không để lộ màu mặc định tối của pattern)
+        const given = (Array.isArray(n.pattern.colors) ? n.pattern.colors : []).filter((c: any) => HEX.test(String(c).trim()));
+        const colors = given.length
+          ? def.slots.map((_: any, j: number) => hexOf(given[Math.min(j, given.length - 1)]))
+          : [];
         const scope = n.pattern.scope === 'french' && doc.nails[k].french ? 'french' : 'all';
         const item: DecorInput = {
           id: `pat${++patSeq}`, kind: 'sticker2d', assetId: id, xMm: 0, yMm: Math.round(frame.lengthMm * 0.5 * 10) / 10,
