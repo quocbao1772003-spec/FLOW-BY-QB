@@ -149,6 +149,11 @@ async def lifespan(app: FastAPI):
 
         from flowboard.services import kanban_fixnail as _fix
         resumed = kanban_photoset.resume_all() + _kb.resume_regenerations() + _fix.resume_stale()
+        try:  # Thẻ mới mode 2 "Tạo ảnh mẫu" jobs cut off by the restart
+            from flowboard.services import kanban_design as _kd
+            resumed += _kd.resume_all()
+        except Exception:  # noqa: BLE001
+            logger.exception("kanban design resume failed")
         if resumed:
             logger.info("resumed %d kanban photo-set job(s)", resumed)
         asyncio.create_task(kanban_photoset.quota_watch(), name="kanban-quota-watch")

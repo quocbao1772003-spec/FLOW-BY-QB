@@ -20,6 +20,7 @@ State: one JSON file per job under ``<storage>/kanban_design/`` so a restart kee
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import io
 import json
 import logging
@@ -53,6 +54,7 @@ MAX_INPUTS = 5
 _RENDER = Path(os.getenv("FLOWBOARD_CLAWZY_RENDER") or
                Path(__file__).resolve().parents[3] / "tools" / "clawzy-render" / "dist" / "clawzy-render.cjs")
 
+_CUR: "contextvars.ContextVar[Optional[tuple[str, str]]]" = contextvars.ContextVar("kd_cur", default=None)
 _TASKS: dict[str, asyncio.Task] = {}   # "<job>:<variant>" -> running task (in this process)
 _LOCKS: dict[str, asyncio.Lock] = {}
 
@@ -349,6 +351,13 @@ async def _request(rtype: str, params: dict, timeout_s: int = 1500) -> tuple[str
         s.refresh(req)
         rid = req.id
     get_worker().enqueue(rid)
+    cur = _CUR.get()
+    if cur:  # remember the request so a restart can wait on it instead of losing the result
+        await _set_var(cur[0], cur[1], rid=rid)
+    return await _wait_rid(rid, timeout_s, str(params.get("image_model") or ""))
+
+
+async def _wait_rid(rid: int, timeout_s: int = 1500, model: str = "") -> tuple[str, str]:
     t0 = time.time()
     while True:
         await asyncio.sleep(4)
@@ -361,7 +370,7 @@ async def _request(rtype: str, params: dict, timeout_s: int = 1500) -> tuple[str
                 raise RuntimeError("no_media_returned")
             ents = [e for e in (res.get("media_entries") or []) if isinstance(e, dict)]
             used = next((e.get("model_used") for e in ents if e.get("media_id") == mids[0] and e.get("model_used")), "")
-            return mids[0], (ps.model_label(used) if used else str(res.get("model") or params.get("image_model")))
+            return mids[0], (ps.model_label(used) if used else str(res.get("model") or model))
         if st in ("failed", "timeout", "canceled"):
             raise RuntimeError(f"{st}: {(err or '')[:300]}")
         if time.time() - t0 > timeout_s:
@@ -423,6 +432,7 @@ def _push_result(job: dict, v: str, mid: str, model: str, note: str) -> None:
 
 
 async def _run_variant(job_id: str, v: str) -> None:
+    _CUR.set((job_id, v))
     try:
         job = load(job_id)
         form = job.get("form")
@@ -430,11 +440,11 @@ async def _run_variant(job_id: str, v: str) -> None:
             raise RuntimeError("chưa có form (chờ AI phân tích xong)")
         coll = job["collection"]
         if v == "nb3":
-            await _set_var(job_id, v, status="running", step="Nano Banana 3 đang tạo (Flow)")
+            await _set_var(job_id, v, status="running", step="Nano Banana 3 đang tạo (Flow)", rid=None)
             mid, used = await _flow_image(design_prompt(form, coll, len(job["inputs"])), list(job["inputs"]))
             note = "Tạo từ form"
         elif v == "gpt":
-            await _set_var(job_id, v, status="running", step="Đang xếp hàng Codex (gói ChatGPT)")
+            await _set_var(job_id, v, status="running", step="Đang xếp hàng Codex (gói ChatGPT)", rid=None)
             params = {"prompt": design_prompt(form, coll, len(job["inputs"])), "ref_media_ids": list(job["inputs"])[:5],
                       "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": GPT_MODEL, "quality": "high",
                       "background": "opaque"}
@@ -451,7 +461,7 @@ async def _run_variant(job_id: str, v: str) -> None:
             src = ((job["variants"].get("clawzy") or {}).get("media_id"))
             if not src:
                 raise RuntimeError("chưa có bản đồ hoạ Clawzy")
-            await _set_var(job_id, v, status="running", step="Nano Banana 3 đang làm thật hơn", source=src)
+            await _set_var(job_id, v, status="running", step="Nano Banana 3 đang làm thật hơn", source=src, rid=None)
             mid, used = await _flow_image(REALER_PROMPT, [src])
             note = "Ảnh Clawzy làm tham chiếu"
         else:
@@ -501,7 +511,9 @@ _SPEC_SYSTEM = (
     ' "lines"?: [{"hex", "y": 0..1 (0 cuticle, 1 tip), "angle": -45..45, "width": 0.02..0.08, "metal": true for gold/silver}]\n'
     "}\n"
     "effects (0-2): shimmer, shimmer:pearl, glitter, glitter:fine, metallic, chrome, chrome:aurora, chrome:glazed, "
-    "cateye, cateye:moonlight, holo, duochrome. Use chrome only for real mirror nails; cat-eye for magnetic glow; "
+    "cateye, cateye:moonlight, holo, duochrome. Use chrome only for real mirror nails; cat-eye only for a "
+    "medium or dark magnetic colour (a pale / pastel magnetic or glazed look = shimmer:pearl on cream, it renders "
+    "far closer); "
     "jelly for sheer/milky; crelly for soft milky nude. Hand-painted art the engine cannot draw (flowers, hearts, "
     "bows, charms): approximate with the closest base + dots/lines in the right colours and place; never invent "
     "elements the form does not have. Use only the palette hex codes. Bright clean colours, no pink-purple AI "
@@ -518,6 +530,8 @@ def _spec_fallback(form: dict) -> dict:
             out = {"base": {"hex": "#F6DDD6", "finish": "crelly"}, "french": {"hex": c[0], "style": "classic"}}
         elif t == "ombre":
             out = {"base": {"hex": "#F6DDD6"}, "ombre": {"hex": c[0], "dir": "tip"}}
+        elif t == "cateye" and sum(int(c[0][i:i + 2], 16) for i in (1, 3, 5)) > 540:  # pale: pearl renders truer
+            out["base"]["effects"] = ["shimmer:pearl"]
         elif t in ("cateye", "chrome", "glitter", "shimmer"):
             out["base"]["effects"] = [{"cateye": "cateye", "chrome": "chrome", "glitter": "glitter", "shimmer": "shimmer"}[t]]
         elif t == "matte":
@@ -663,3 +677,49 @@ async def pick_history(job_id: str, v: str, idx: int) -> dict:
         cur["media_id"] = hist[idx]["media_id"]
         cur["model"] = hist[idx].get("model", "")
     return await _update(job_id, f)
+
+
+# ── restart: carry on with jobs a deploy cut off (Owner 03/12: deploys must not lose jobs) ──
+
+async def _resume_variant(job_id: str, v: str, rid: int) -> None:
+    try:
+        mid, used = await _wait_rid(rid, 3600)
+        if v in ("nb3", "real"):
+            mid = await _clean_star(mid)
+        if v == "gpt" and (not used or used.startswith("OPENAI:")):
+            used = "GPT Image (Codex)"
+
+        def f(j):
+            _push_result(j, v, mid, used, "Tạo từ form (nối lại sau khi server khởi động lại)")
+        await _update(job_id, f)
+    except Exception as exc:  # noqa: BLE001
+        await _set_var(job_id, v, status="failed", step="Lỗi", error=_friendly(str(exc)))
+
+
+def resume_all(max_age_h: float = 24) -> int:
+    """Called at startup: analysis / Clawzy re-run, Flow / Codex requests are waited on again by id."""
+    if not JOBS_DIR.exists():
+        return 0
+    n = 0
+    for p in JOBS_DIR.glob("*.json"):
+        try:
+            if time.time() - p.stat().st_mtime > max_age_h * 3600:
+                continue
+            job = json.loads(p.read_text(encoding="utf-8"))
+            jid = job["id"]
+            if (job.get("analysis") or {}).get("status") == "running":
+                _spawn(jid, "analyze", _analyze(jid)); n += 1
+            for v, cur in (job.get("variants") or {}).items():
+                if (cur or {}).get("status") != "running":
+                    continue
+                if str(cur.get("step", "")).startswith(("Cắt vùng", "Nano Banana 3 đang sửa vùng", "Đang xếp hàng sửa vùng")):
+                    cur.update(status="done" if cur.get("media_id") else "failed", step="Sửa vùng bị ngắt do deploy",
+                               error="Server khởi động lại giữa lúc sửa vùng — bấm Sửa vùng lại")
+                    _save(job)
+                elif v == "clawzy" or not cur.get("rid"):
+                    _spawn(jid, v, _run_variant(jid, v)); n += 1
+                else:
+                    _spawn(jid, v, _resume_variant(jid, v, int(cur["rid"]))); n += 1
+        except Exception:  # noqa: BLE001
+            logger.exception("kanban design resume %s", p.name)
+    return n

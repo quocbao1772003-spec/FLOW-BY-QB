@@ -33,6 +33,8 @@
 .kd-slot--add:hover:not(:disabled){border-color:var(--accent-0);color:var(--fg-1)}
 .kd-slot__tag{position:absolute;left:6px;top:6px;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(16,16,16,.78);color:#fff}
 .kd-slot--main .kd-slot__tag{background:var(--accent-0)}
+.kd-slot:not(.kd-slot--main) .kd-slot__tag{top:auto;bottom:6px}
+.kd-slot__busy~.kd-slot__acts,.kd-slot:has(.kd-slot__busy) .kd-slot__tag{display:none}
 .kd-slot__busy,.kd-slot__err{position:absolute;left:6px;right:6px;bottom:6px;display:flex;gap:6px;align-items:center;font-size:11px;padding:4px 8px;border-radius:8px;background:rgba(16,16,16,.78);color:#fff}
 .kd-slot__err{background:rgba(180,40,20,.9)}
 .kd-slot__acts{position:absolute;right:6px;top:6px;display:flex;gap:4px}

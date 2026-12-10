@@ -54,6 +54,14 @@ function finishOf(l: Layer): FinishSpec {
   return { base, effects, surface };
 }
 
+/** The v5.2 tonal body darkens mid-tones (~20%) for the in-app dome look; a white-background product
+ * tray must read as the palette hex (Owner: clean bright colours), so lift the input toward white. */
+function lift(c: [number, number, number, number], l: Layer): [number, number, number, number] {
+  const fx = l.effects ?? [];
+  const k = fx.some((e) => e.startsWith('chrome') || e === 'metallic') ? 0.08 : fx.some((e) => e.startsWith('cateye')) ? 0.4 : 0.26;
+  return [c[0] + (1 - c[0]) * k, c[1] + (1 - c[1]) * k, c[2] + (1 - c[2]) * k, c[3]];
+}
+
 export async function render(spec: TraySpec): Promise<{ out: string; width: number; height: number }> {
   const wasmDir = path.dirname(require.resolve('canvaskit-wasm/bin/canvaskit.wasm'));
   const CK: any = await CanvasKitInit({ locateFile: (f: string) => path.join(wasmDir, f) });
@@ -89,7 +97,7 @@ export async function render(spec: TraySpec): Promise<{ out: string; width: numb
     let fx = fxCache.get(def.id);
     if (!fx) { fx = effectFor(def.sksl); fxCache.set(def.id, fx); }
     return fx.makeShader(packUniforms(def, {
-      size: [w, h], color: hexToRgba(hexOk(l.hex)), taper, seed, gloss: 0.8, edge: 0.55,
+      size: [w, h], color: lift(hexToRgba(hexOk(l.hex)), l), taper, seed, gloss: 0.8, edge: 0.55,
     }));
   };
 

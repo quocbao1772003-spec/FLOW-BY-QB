@@ -144,7 +144,7 @@ export function DesignMode({ collection, disabled, onChoice }: {
               {s.busy && <span className="kd-slot__busy"><span className="kb-spin" aria-hidden="true" /> Đang tải…</span>}
               {s.err && <span className="kd-slot__err">Lỗi tải: {s.err}</span>}
               <div className="kd-slot__acts">
-                {i > 0 && <button type="button" onClick={() => makeMain(i)} disabled={lock}>Đặt làm ảnh chính</button>}
+                {i > 0 && <button type="button" onClick={() => makeMain(i)} disabled={lock}>Làm ảnh chính</button>}
                 <button type="button" aria-label="Bỏ ảnh" onClick={() => removeSlot(i)} disabled={lock}><IconClose size={12} /></button>
               </div>
             </div>
