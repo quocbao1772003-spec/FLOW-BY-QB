@@ -267,16 +267,22 @@ def accounts_snapshot(pool: Any) -> list[dict]:
 def safe_name(ref: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", ref or "frame")[:60] or "frame"
 
-async def probe(pool: Any, account: Optional[str], *, call_factory=bridge_call) -> dict:
+async def probe(pool: Any, account: Optional[str], *, call_factory=bridge_call,
+                explore: Optional[dict] = None) -> dict:
     cands = candidates(pool, account)
     if not cands:
         raise VideoUiError("EXTENSION_OFFLINE", "no connected account")
     c = cands[0]
     key = pool.key_of(c)
     with pool.pin(c):
-        r = await call_factory(c)({"probe": True, "selectors": load_selectors()}, 90)
+        req: dict = {"probe": True, "selectors": load_selectors()}
+        if explore:
+            req["explore"] = explore
+        r = await call_factory(c)(req, 120)
     if not r.get("ok"):
         raise map_extension_error(r)
+    if explore:
+        return {"account": key, **r}
     d = r.get("data") if isinstance(r.get("data"), dict) else r
     note_account(key, tab_open=d.get("tab_open"), silent_on=d.get("silent_on"),
                  always_approve=d.get("always_approve"), credits=d.get("credits"),

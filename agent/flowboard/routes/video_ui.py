@@ -222,16 +222,33 @@ def put_selectors(body: dict):
 
 class ProbeBody(BaseModel):
     account: Optional[str] = None
+    # {actions:[...], dump:{...}}: real clicks + DOM survey to re-map selectors (ext >= 0.2.13)
+    explore: Optional[dict] = None
 
 @router.post("/probe")
 async def probe(body: Optional[ProbeBody] = None):
     from flowboard.services.flow_client import account_pool
 
     try:
-        return await fv.probe(account_pool, body.account if body else None)
+        return await fv.probe(account_pool, body.account if body else None,
+                              explore=body.explore if body else None)
     except fv.VideoUiError as e:
         return JSONResponse(status_code=503 if e.code == "EXTENSION_OFFLINE" else 502,
                             content={"code": e.code, "message": fv.ERROR_MESSAGES[e.code], "detail": e.detail})
+
+@router.post("/reload-extensions")
+async def reload_extensions():
+    """chrome.runtime.reload() on every connected profile (picks up a new unpacked build)."""
+    from flowboard.services.flow_client import account_pool
+
+    out = []
+    for c in account_pool.connected_clients():
+        try:
+            r = await c._send("reload_extension", {}, timeout=15)
+            out.append({"account": account_pool.key_of(c), "ok": True, "resp": r})
+        except Exception as e:  # noqa: BLE001
+            out.append({"account": account_pool.key_of(c), "ok": False, "error": str(e)[:200]})
+    return {"items": out}
 
 @router.get("/accounts")
 def accounts():

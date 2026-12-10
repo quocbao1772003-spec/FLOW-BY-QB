@@ -203,6 +203,22 @@ function vuPage(op, a) {
     });
   }
   if (op === 'release') { window.__fbVid = null; return true; }
+  if (op === 'dump') {
+    // Language-independent DOM survey for selector mapping (probe.explore).
+    const q = a.sel || 'button,[role],input,textarea,[contenteditable=true],video,img,[aria-label],mat-icon,i,li,label';
+    const root = a.root ? document.querySelector(a.root) : document;
+    if (!root) return { found: false };
+    const seen = new Set();
+    return Array.from(root.querySelectorAll(q)).filter(vis).slice(0, a.max || 400).map((el) => {
+      const r = el.getBoundingClientRect();
+      const data = {};
+      for (const at of el.attributes) if (at.name.startsWith('data-') || at.name === 'role' || at.name.startsWith('aria-') || at.name === 'type' || at.name === 'jsname' || at.name === 'id') data[at.name] = String(at.value).slice(0, 60);
+      const icon = el.querySelector('i,mat-icon,.google-symbols,.material-symbols-outlined,.material-icons');
+      return { tag: el.tagName.toLowerCase(), t: (el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 50),
+        icon: icon ? (icon.innerText || '').trim().slice(0, 30) : null, cls: String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '').slice(0, 50),
+        a: data, r: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] };
+    }).filter((x) => { const k = x.tag + x.t + x.r.join(','); if (seen.has(k)) return false; seen.add(k); return true; });
+  }
   return null;
 }
 
@@ -562,10 +578,35 @@ async function vuDownload(tabId, cfg, freshSrc, call, send, chunkBytes, quality)
 }
 
 // ── probe + job ───────────────────────────────────────────────────────────
+// probe.explore = {actions:[{click:{sel,text,nth}}|{key}|{sleep}], dump:{sel,root,max}}:
+// real CDP clicks then a DOM survey. Used to re-map selectors when Flow changes UI.
+async function vuExplore(tab, ex) {
+  const log = [];
+  await FB_CDP.attach(tab.id);
+  try {
+    for (const act of (ex.actions || [])) {
+      if (act.sleep) { await vuSleep(act.sleep); continue; }
+      if (act.key) { await FB_CDP.pressKey(tab.id, act.key).catch(() => {}); log.push({ key: act.key }); continue; }
+      if (act.type) { await FB_CDP.typeText(tab.id, act.type); log.push({ typed: act.type.length }); continue; }
+      if (act.click) {
+        const r = await vuDo(tab.id, 'rect', act.click);
+        log.push({ click: act.click, r });
+        if (r && r.found) { await FB_CDP.clickAt(tab.id, r.x, r.y); await vuSleep(act.wait || 700); }
+        else if (act.required !== false) break;
+      }
+    }
+    const dump = await vuDo(tab.id, 'dump', ex.dump || {});
+    return { ok: true, tab_open: true, log, dump };
+  } finally {
+    await FB_CDP.detach(tab.id);
+  }
+}
+
 async function vuProbe(params) {
   const cfg = vuCfg(params);
   const tab = await vuFindTab(cfg, params.account);
   if (!tab) return { ok: true, tab_open: false };
+  if (params.explore) return vuExplore(tab, params.explore);
   const snap = await vuDo(tab.id, 'snapshot', {});
   const ident = await vuDo(tab.id, 'identity', { prompt_box: cfg.prompt_box });
   const aa = await vuDo(tab.id, 'match', { text: cfg.always_approve_text });
