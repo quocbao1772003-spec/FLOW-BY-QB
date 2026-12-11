@@ -241,8 +241,9 @@ def view(b: dict) -> dict:
 def kick() -> None:
     global _RUNNER
     try:
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
     except RuntimeError:
+        logger.warning("batch kick outside the event loop - runner starts on the next async call / restart")
         return
     if _RUNNER is None or _RUNNER.done():
         _RUNNER = loop.create_task(_run(), name="kanban-batch-runner")

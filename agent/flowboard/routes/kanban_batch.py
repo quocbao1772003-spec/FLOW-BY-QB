@@ -35,7 +35,7 @@ def _get(bid: str) -> dict:
 
 
 @router.post("")
-def create(body: BatchIn):
+async def create(body: BatchIn):  # async: kbt.kick() needs the event loop (a sync route runs in a thread)
     try:
         return kbt.view(kbt.create([i.model_dump() for i in body.items], body.collection, body.template,
                                    body.extra, body.model, body.theme))
