@@ -573,15 +573,15 @@ const FLOW_URL = 'https://labs.google/fx/tools/flow';
  * and tab in one call. Falls back through both paths so we recover from
  * "all-windows-closed but service-worker-still-alive" silently.
  */
-async function openFlowTabResilient(active = false) {
+async function openFlowTabResilient(active = false, url = FLOW_URL) {
   try {
-    return await chrome.tabs.create({ url: FLOW_URL, active });
+    return await chrome.tabs.create({ url, active });
   } catch (e) {
     const msg = e?.message || '';
     if (!msg.includes('No current window')) throw e;
     console.log('[Flowboard] No Chrome window — spawning a fresh one for Flow');
     const win = await chrome.windows.create({
-      url: FLOW_URL,
+      url,
       focused: false,
       state: 'minimized',
     });
@@ -1833,10 +1833,7 @@ async function boqFindProjectTab(projectId) {
     if (live) { boqKeepTabAlive(live); return live; }
   }
   try {
-    const created = await chrome.tabs.create({
-      url: projectUrl,
-      active: false,
-    });
+    const created = await openFlowTabResilient(false, projectUrl);
     boqKeepTabAlive(created);
     return created;
   } catch (e) {
@@ -2649,7 +2646,7 @@ async function handleCreateProjectViaBoq(msg) {
       catch (e) { return false; }
     });
     let tab = boqChooseTab(candidates);
-    tab = tab ? await reviveTabIfNeeded(tab) : await chrome.tabs.create({ url: 'https://flow.google.com/', active: false });
+    tab = tab ? await reviveTabIfNeeded(tab) : await openFlowTabResilient(false, 'https://flow.google.com/');
     if (!tab || tab.id == null) return sendToAgent({ id: msg.id, error: 'BOQ_NO_FLOW_TAB' });
     const ready = await boqWaitForProjectCreationTab(tab.id);
     if (ready.error) return sendToAgent({ id: msg.id, error: ready.error });

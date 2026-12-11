@@ -38,7 +38,9 @@ function setup({ stuck = false, redirected = false, missingResult = false } = {}
     },
   };
   vm.createContext(env);
-  vm.runInContext(functionSource('boqWaitForProjectCreationTab') + '\n'
+  vm.runInContext("const FLOW_URL = 'https://labs.google/fx/tools/flow';\n"
+    + functionSource('openFlowTabResilient') + '\n'
+    + functionSource('boqWaitForProjectCreationTab') + '\n'
     + functionSource('handleCreateProjectViaBoq'), env);
   return { run: () => env.handleCreateProjectViaBoq({ id: 'job', params: {} }),
     sent, targets, counts: () => ({ probes, mutations, sleeps }) };
