@@ -426,4 +426,8 @@ if (_UI_DIST / "index.html").is_file():
         target = (_UI_ROOT / ui_path).resolve()
         if ui_path and target.is_file() and _UI_ROOT in target.parents:
             return _FileResponse(str(target))
+        # Static pages without extension, e.g. /privacy -> privacy.html
+        page = target.with_name(target.name + ".html")
+        if ui_path and "." not in target.name and page.is_file() and _UI_ROOT in page.parents:
+            return _FileResponse(str(page), headers={"Cache-Control": "no-cache"})
         return _FileResponse(str(_UI_ROOT / "index.html"), headers={"Cache-Control": "no-cache"})

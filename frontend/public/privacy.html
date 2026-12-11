@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowboard Bridge — Privacy Policy</title>
+<meta name="robots" content="index,follow">
+<style>
+  body{margin:0;background:#141316;color:#e9e6ee;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:48px 24px 80px}
+  h1{font-size:28px;margin:0 0 4px}
+  h2{font-size:19px;margin:32px 0 8px;color:#fff}
+  p,li{color:#cfcad6}
+  .muted{color:#8f8a98;font-size:14px}
+  a{color:#b9a3ff}
+  code{background:#24222a;padding:1px 6px;border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Flowboard Bridge — Privacy Policy</h1>
+  <p class="muted">Last updated: December 11, 2026</p>
+
+  <p>Flowboard Bridge is a Chrome extension that connects a Flowboard workspace (a self-hosted image and video
+  board) to Google Flow tabs in the same Chrome profile, so that jobs started in Flowboard run in the user's own
+  signed-in Google Flow session. This policy explains what the extension handles and where it goes.</p>
+
+  <h2>Who it is for</h2>
+  <p>The extension is distributed as an unlisted item for members of a team that runs its own Flowboard server.
+  It does nothing until the user enters a Flowboard server address and a pairing code in the extension popup.</p>
+
+  <h2>Data the extension handles</h2>
+  <ul>
+    <li><b>Authentication information:</b> the Google Flow session access token that the Flow web page itself sends
+    to Google's Flow API (<code>aisandbox-pa.googleapis.com</code>), and the email address of the signed-in Google
+    account. They are used only so the paired Flowboard server can run generation jobs for that same account and
+    show which account a Chrome profile is using.</li>
+    <li><b>Website content:</b> prompts, reference images, and the images, videos and music produced by Google Flow
+    for jobs the user started from Flowboard.</li>
+    <li><b>Extension settings:</b> the Flowboard server address, the pairing code, a random install ID and simple
+    connection counters, stored in <code>chrome.storage.local</code> on the user's computer.</li>
+  </ul>
+
+  <h2>Where data goes</h2>
+  <ul>
+    <li>Data is sent only to the Flowboard server address the user enters (for example
+    <code>flowboard.flowytb.app</code> or a server on <code>localhost</code>), over an encrypted connection when
+    the server uses HTTPS, and to Google's own Flow services that the page already uses.</li>
+    <li>The extension contains no analytics, advertising or tracking code and does not send data to the
+    developer or any third party.</li>
+    <li>Data is not sold, not used for advertising, not used to decide creditworthiness or lending, and not used
+    for any purpose unrelated to running the user's own Flowboard jobs.</li>
+    <li>The extension does not read browsing history, and it only runs on Google Flow / Flow Music pages and the
+    paired Flowboard server.</li>
+  </ul>
+
+  <h2>Retention and deletion</h2>
+  <p>Settings stay in Chrome until the extension is removed. Removing the extension deletes them from the
+  browser. Data held on a Flowboard server is controlled by whoever operates that
+  server; team members can ask their Flowboard administrator to remove their account and media.</p>
+
+  <h2>Contact</h2>
+  <p>Questions about this policy: <a href="mailto:quocbao1772003@gmail.com">quocbao1772003@gmail.com</a>.</p>
+</main>
+</body>
+</html>
