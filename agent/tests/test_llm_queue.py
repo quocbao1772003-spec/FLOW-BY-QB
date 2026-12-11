@@ -88,3 +88,28 @@ def test_claude_cli_runs_9router_backup_with_vision_model(monkeypatch, tmp_path)
     out, src = asyncio.run(main())
     assert out == "ok" and seen == ["claude-opus-5-5", "claude-sonnet-5-5"]
     assert src == "9router dự phòng · claude-sonnet-5-5"
+
+
+def test_local_backup_passes_model_and_attachments(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    img = tmp_path / "a.png"
+    img.write_bytes(b"x")
+    got = {}
+
+    class R:
+        returncode = 0
+        stdout = json.dumps({"result": "ok", "is_error": False}).encode()
+        stderr = b""
+
+    def fake_run(args, **kw):
+        got["args"], got["input"] = args, kw.get("input")
+        return R()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(claude_cli, "resolve_cli_binary", lambda *a: "claude")
+    out = asyncio.run(claude_cli._run_local("read", None, [str(img)], 30, "claude-opus-5-5"))
+    assert out == "ok"
+    assert got["args"][got["args"].index("--model") + 1] == "claude-opus-5-5"
+    assert b"@" in got["input"]
