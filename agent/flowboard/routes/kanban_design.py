@@ -135,7 +135,6 @@ async def create_theme_job(body: ThemeJobIn):
 class ThemeAnalyzeIn(BaseModel):
     theme: str | None = Field(default=None, max_length=600)
     template: str | None = Field(default=None, max_length=40)
-    model: str | None = Field(default=None, max_length=40)
 
 
 @router.post("/theme/jobs/{job_id}/analyze")
@@ -153,6 +152,7 @@ class ThemeGenIn(BaseModel):
     variants: List[str] = ["gpt", "nb3"]
     form: dict[str, Any] | None = None
     template: str | None = Field(default=None, max_length=40)
+    model: str | None = Field(default=None, max_length=40)
 
 
 @router.post("/theme/jobs/{job_id}/generate")

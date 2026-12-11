@@ -367,3 +367,10 @@ def test_pick_variants_swaps_by_model():
     assert kd.pick_variants(j, ["gpt", "nb3"], "GPT") == ["gpt"] and j["model_pick"] == "GPT"
     assert kd.pick_variants(j, ["gpt", "nb3"], "NANO_BANANA_2_1") == ["nb3"]
     assert kd.pick_variants(j, ["real"], "GPT") == ["real"]
+
+
+def test_design_bodies_accept_model():
+    from flowboard.routes import kanban_design as r
+
+    for cls in (r.GenIn, r.EditIn, r.ThemeGenIn):
+        assert "model" in cls.model_fields, cls.__name__
