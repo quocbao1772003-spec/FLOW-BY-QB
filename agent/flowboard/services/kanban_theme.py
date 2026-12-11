@@ -275,7 +275,10 @@ def design_prompt(job: dict, fix: str = "") -> str:
         + ("Cat-eye nails: smooth magnetic shimmer with one soft vertical light band down the centre, never a "
            "diagonal stripe. " if cat else "")
         + "Real gel polish with a glossy top coat, crisp tidy hand-painted line work, dots all the same size and "
-        "evenly spaced; no drop shadow, no glow, no gradient haze, no new text, no sparkle mark, no props. Do not "
+        "evenly spaced; every painted motif is FLAT hand-painted art lying on the nail surface (no embossed or 3D "
+        "sculpted relief, no sticker look, no shading under motifs); keep each hero at the same vertical span as in "
+        "Image 2; no colour outside the palette (no green leaves/stems unless green is in the palette); "
+        "no drop shadow, no glow, no gradient haze, no new text, no sparkle mark, no props. Do not "
         "resize, stretch or reshape any nail."
         + (f" FIX from the previous attempt: {fix}" if fix else ""))
 
