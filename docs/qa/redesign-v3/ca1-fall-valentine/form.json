@@ -1,0 +1,188 @@
+{
+ "palette": [
+  {
+   "hex": "#F8E4DC",
+   "name": "Cream nude"
+  },
+  {
+   "hex": "#F4A6B8",
+   "name": "Rose pink"
+  },
+  {
+   "hex": "#C8102E",
+   "name": "Valentine red"
+  },
+  {
+   "hex": "#E3B76A",
+   "name": "Soft gold"
+  }
+ ],
+ "theme_vi": "Valentine đỏ hồng",
+ "summary_vi": "Giữ nguyên bố cục bộ cũ: nền nude kem, vệt loang, cat-eye, vảy vàng và vân sóng, đổi sang tông hồng đỏ. Chỉ đổi 2 họa tiết chính: sao thành tim vàng, dây lá thành dây hoa hồng vàng.",
+ "nails": [
+  {
+   "finger": "thumb",
+   "technique": "hand-painted",
+   "base_vi": "nền nude kem bóng, viền sculpted chrome nâu ở chân móng → nude kem, viền sculpted chrome đỏ hồng",
+   "orig": "Glossy cream-nude base, sculpted brown chrome ridged cuff at the cuticle, one thin gold line-art eight-point star at mid-nail.",
+   "orig_vi": "nền nude kem, viền chrome nâu nổi dạng vân sóng ở chân móng, 1 ngôi sao vàng nét mảnh ở giữa móng",
+   "elements": [
+    {
+     "old": "1 large thin gold hand-painted line-art eight-point star at mid-nail",
+     "old_vi": "1 ngôi sao tám cánh vàng nét mảnh vẽ tay, cỡ lớn, giữa móng",
+     "place": "mid-nail",
+     "new": "1 large thin gold hand-painted line-art heart, same size and stroke weight, at mid-nail",
+     "new_vi": "1 trái tim vàng nét mảnh vẽ tay, cùng cỡ và nét vẽ, giữa móng",
+     "count": 1,
+     "action": "swap"
+    }
+   ],
+   "new": "Glossy cream-nude base, sculpted rose-red chrome ridged cuff at the cuticle, one thin gold hand-painted line-art heart at mid-nail.",
+   "new_vi": "Nền nude kem bóng, viền chrome đỏ hồng nổi dạng vân sóng ở chân móng, 1 trái tim vàng nét mảnh giữa móng.",
+   "colors": [
+    "#F8E4DC",
+    "#C8102E",
+    "#F4A6B8",
+    "#E3B76A"
+   ]
+  },
+  {
+   "finger": "index",
+   "technique": "hand-painted",
+   "base_vi": "nền nude kem, 3 vệt loang nâu → nền nude kem, 3 vệt loang hồng đỏ",
+   "orig": "Cream-nude base with three soft brown blooming blots across the nail, two small gold studs.",
+   "orig_vi": "nền nude kem, 3 vệt loang nâu mềm, 2 hạt đinh vàng",
+   "elements": [
+    {
+     "old": "1 small gold stud near the free edge, on the right",
+     "old_vi": "1 hạt đinh vàng nhỏ gần đầu móng, bên phải",
+     "place": "free edge, right",
+     "new": "1 small soft-gold stud, same size, near the free edge on the right",
+     "new_vi": "1 hạt đinh vàng nhạt nhỏ, cùng cỡ, gần đầu móng bên phải",
+     "count": 1,
+     "action": "recolor"
+    },
+    {
+     "old": "1 small gold stud between mid-nail and cuticle, on the left",
+     "old_vi": "1 hạt đinh vàng nhỏ giữa móng gần chân móng, bên trái",
+     "place": "mid-nail toward cuticle, left",
+     "new": "1 small soft-gold stud, same size, between mid-nail and cuticle on the left",
+     "new_vi": "1 hạt đinh vàng nhạt nhỏ, cùng cỡ, giữa móng gần chân móng bên trái",
+     "count": 1,
+     "action": "recolor"
+    }
+   ],
+   "new": "Cream-nude base with three soft rose-pink and red blooming blots in the same places, two small soft-gold studs: one near the free edge on the right, one between mid-nail and cuticle on the left.",
+   "new_vi": "Nền nude kem, 3 vệt loang hồng và đỏ mềm giữ nguyên vị trí, 2 hạt đinh vàng nhạt: 1 gần đầu móng bên phải, 1 giữa móng gần chân móng bên trái.",
+   "colors": [
+    "#F8E4DC",
+    "#F4A6B8",
+    "#C8102E",
+    "#E3B76A"
+   ]
+  },
+  {
+   "finger": "middle",
+   "technique": "cateye",
+   "base_vi": "nền cat-eye nâu đậm, dây lá vàng nổi 3D → nền cat-eye đỏ đậm, dây hoa hồng vàng nổi 3D",
+   "orig": "Deep brown glossy cat-eye base, one sculpted 3D gold leaf vine running along the nail with a leaf cluster at the free edge on the right and another near the cuticle on the left.",
+   "orig_vi": "nền cat-eye nâu sẫm bóng, 1 dây lá vàng nổi 3D chạy dọc móng với 2 cụm lá",
+   "elements": [
+    {
+     "old": "1 sculpted 3D gold leaf vine with 2 leaf clusters running along the nail",
+     "old_vi": "1 dây lá vàng nổi 3D với 2 cụm lá chạy dọc móng",
+     "place": "along the nail, clusters at free edge right and near cuticle left",
+     "new": "1 sculpted 3D gold rose vine with 2 rose-and-leaf clusters, same size and path, clusters at the free edge on the right and near the cuticle on the left",
+     "new_vi": "1 dây hoa hồng vàng nổi 3D với 2 cụm hoa lá, cùng kích thước và đường đi, cụm ở đầu móng bên phải và gần chân móng bên trái",
+     "count": 1,
+     "action": "swap"
+    }
+   ],
+   "new": "Deep red glossy cat-eye base with one sculpted 3D gold rose vine running along the nail, rose-and-leaf clusters at the free edge on the right and near the cuticle on the left.",
+   "new_vi": "Nền cat-eye đỏ đậm bóng, 1 dây hoa hồng vàng nổi 3D chạy dọc móng, cụm hoa lá ở đầu móng bên phải và gần chân móng bên trái.",
+   "colors": [
+    "#C8102E",
+    "#E3B76A",
+    "#F4A6B8"
+   ]
+  },
+  {
+   "finger": "ring",
+   "technique": "pattern",
+   "base_vi": "nền nude kem, vân đá cẩm thạch nâu cam → nền nude kem, vân đá cẩm thạch hồng đỏ",
+   "orig": "Cream-nude base with a brown-orange marble swirl across one side and a scatter of small gold foil flakes.",
+   "orig_vi": "nền nude kem, vân đá cẩm thạch nâu cam loang một bên, vảy vàng rải rác",
+   "elements": [
+    {
+     "old": "scatter of about 8 small gold foil flakes over the marble and base",
+     "old_vi": "khoảng 8 vảy vàng nhỏ rải trên vân đá và nền",
+     "place": "scattered, free edge to cuticle",
+     "new": "about 8 small soft-gold foil flakes, same size and scatter",
+     "new_vi": "khoảng 8 vảy vàng nhạt nhỏ, cùng cỡ và cách rải",
+     "count": 8,
+     "action": "recolor"
+    }
+   ],
+   "new": "Cream-nude base with a rose-pink and red marble swirl in the same area, about 8 small soft-gold foil flakes scattered across the nail.",
+   "new_vi": "Nền nude kem, vân đá cẩm thạch hồng đỏ cùng vị trí, khoảng 8 vảy vàng nhạt nhỏ rải trên móng.",
+   "colors": [
+    "#F8E4DC",
+    "#F4A6B8",
+    "#C8102E",
+    "#E3B76A"
+   ]
+  },
+  {
+   "finger": "pinky",
+   "technique": "3d",
+   "base_vi": "nền nude be, vân sóng sculpted, vảy vàng → nền nude kem pha hồng, vân sóng sculpted, vảy vàng",
+   "orig": "Beige-nude base with sculpted fan-shaped shell ridges and small gold foil flakes scattered along the ridges.",
+   "orig_vi": "nền nude be với các đường vân sóng nổi dạng vỏ sò, vảy vàng nhỏ rải rác",
+   "elements": [
+    {
+     "old": "scatter of about 8 small gold foil flakes along the ridges",
+     "old_vi": "khoảng 8 vảy vàng nhỏ rải dọc các đường vân",
+     "place": "scattered along the ridges, mid-nail to free edge",
+     "new": "about 8 small soft-gold foil flakes, same size and scatter along the ridges",
+     "new_vi": "khoảng 8 vảy vàng nhạt nhỏ, cùng cỡ và cách rải dọc các đường vân",
+     "count": 8,
+     "action": "recolor"
+    }
+   ],
+   "new": "Cream-nude base with a soft rose-pink tint and sculpted fan-shaped shell ridges, about 8 small soft-gold foil flakes scattered along the ridges.",
+   "new_vi": "Nền nude kem pha hồng nhẹ, các đường vân sóng nổi dạng vỏ sò, khoảng 8 vảy vàng nhạt nhỏ rải dọc các đường vân.",
+   "colors": [
+    "#F8E4DC",
+    "#F4A6B8",
+    "#E3B76A"
+   ]
+  }
+ ],
+ "element_map": [
+  {
+   "old": "thin gold line-art eight-point star",
+   "old_vi": "ngôi sao tám cánh vàng nét mảnh",
+   "role": "hero",
+   "new": "thin gold line-art heart, same size",
+   "new_vi": "trái tim vàng nét mảnh, cùng kích thước",
+   "why_vi": "Ngôi sao thành trái tim, biểu tượng Valentine dễ nhận ra, vẫn là nét vẽ tay mảnh."
+  },
+  {
+   "old": "sculpted 3D gold leaf vine with two leaf clusters",
+   "old_vi": "dây lá vàng nổi 3D với hai cụm lá",
+   "role": "hero",
+   "new": "sculpted 3D gold rose vine with two rose-and-leaf clusters, same size and path",
+   "new_vi": "dây hoa hồng vàng nổi 3D với hai cụm hoa lá, cùng kích thước và đường đi",
+   "why_vi": "Dây lá mùa thu đổi thành dây hoa hồng, hoa của tình yêu, giữ nguyên kỹ thuật điêu khắc nổi."
+  }
+ ],
+ "bottom_order": [
+  2,
+  4,
+  0,
+  1,
+  3
+ ],
+ "story_old_vi": "Bộ móng nâu be mùa thu, sang trọng, với ngôi sao vàng, dây lá vàng nổi 3D, các vệt loang và vảy vàng.",
+ "story_new_vi": "Bộ móng Valentine đỏ hồng ngọt ngào, ngôi sao thành trái tim vàng mảnh, dây lá vàng thành dây hoa hồng vàng, các vệt loang thành sắc hồng đỏ."
+}

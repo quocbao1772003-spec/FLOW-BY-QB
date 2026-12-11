@@ -1,0 +1,156 @@
+{
+ "palette": [
+  {
+   "hex": "#A8E6CF",
+   "name": "Pastel mint"
+  },
+  {
+   "hex": "#FFE79A",
+   "name": "Butter yellow"
+  },
+  {
+   "hex": "#FFFFFF",
+   "name": "Milky white"
+  },
+  {
+   "hex": "#F6D9CF",
+   "name": "Soft nude"
+  }
+ ],
+ "theme_vi": "Easter – mint pastel, vàng bơ, trắng",
+ "summary_vi": "Giữ nguyên bố cục gốc: móng chấm bi, móng nơ 3D, móng mắt mèo và French tip cong. Chỉ đổi màu sang mint, vàng bơ và trắng, không thêm hay đổi họa tiết nào.",
+ "nails": [
+  {
+   "finger": "thumb",
+   "technique": "dots",
+   "base_vi": "Nền đỏ jelly bóng, 7 chấm bi trắng → nền mint pastel bóng, giữ 7 chấm trắng",
+   "orig": "Glossy deep red jelly base with 7 small white dots scattered evenly across the nail.",
+   "orig_vi": "Đỏ rượu vang bóng, 7 chấm bi trắng rải đều",
+   "elements": [
+    {
+     "old": "7 small white hand-painted dots scattered over the whole nail",
+     "old_vi": "7 chấm bi trắng nhỏ rải khắp móng",
+     "place": "scattered from cuticle to free edge, left and right",
+     "new": "7 small white hand-painted dots scattered in the same positions on the mint base",
+     "new_vi": "7 chấm bi trắng nhỏ, cùng vị trí, trên nền mint",
+     "count": 7,
+     "action": "recolor"
+    }
+   ],
+   "new": "Glossy pastel mint jelly almond nail with 7 small white hand-painted dots scattered evenly from cuticle to free edge.",
+   "new_vi": "Nền mint pastel bóng, 7 chấm bi trắng rải đều",
+   "colors": [
+    "#A8E6CF",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "finger": "index",
+   "technique": "3d",
+   "base_vi": "Nude ở gốc + tip đỏ, nơ 3D đỏ → nude ở gốc + tip vàng bơ, nơ 3D mint",
+   "orig": "Soft nude upper half, deep red lower half with 2 white dots, one large translucent red 3D bow charm at mid-nail.",
+   "orig_vi": "Gốc nude, phần dưới đỏ có 2 chấm trắng, nơ 3D đỏ trong suốt giữa móng",
+   "elements": [
+    {
+     "old": "1 large translucent red 3D bow charm",
+     "old_vi": "1 nơ 3D đỏ trong suốt cỡ lớn",
+     "place": "mid-nail, centered",
+     "new": "1 large translucent pastel mint 3D bow charm, same size and place",
+     "new_vi": "1 nơ 3D mint trong suốt cỡ lớn, cùng vị trí",
+     "count": 1,
+     "action": "recolor"
+    },
+    {
+     "old": "2 small white hand-painted dots on the red lower part",
+     "old_vi": "2 chấm bi trắng nhỏ ở phần đỏ phía dưới",
+     "place": "free edge area, below the bow",
+     "new": "2 small white hand-painted dots on the butter yellow lower part",
+     "new_vi": "2 chấm bi trắng nhỏ trên phần vàng bơ phía dưới",
+     "count": 2,
+     "action": "recolor"
+    }
+   ],
+   "new": "Soft nude upper half, glossy butter yellow lower half with 2 small white dots near the free edge, one large translucent mint 3D bow charm at mid-nail.",
+   "new_vi": "Gốc nude, nửa dưới vàng bơ có 2 chấm trắng, nơ 3D mint giữa móng",
+   "colors": [
+    "#F6D9CF",
+    "#FFE79A",
+    "#A8E6CF",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "finger": "middle",
+   "technique": "dots",
+   "base_vi": "Nền đỏ jelly bóng, 7 chấm trắng → nền vàng bơ bóng, giữ 7 chấm trắng",
+   "orig": "Glossy deep red base with 7 small white dots scattered evenly.",
+   "orig_vi": "Đỏ rượu vang bóng, 7 chấm bi trắng rải đều",
+   "elements": [
+    {
+     "old": "7 small white hand-painted dots scattered over the whole nail",
+     "old_vi": "7 chấm bi trắng nhỏ rải khắp móng",
+     "place": "scattered from cuticle to free edge, left and right",
+     "new": "7 small white hand-painted dots in the same positions on the butter yellow base",
+     "new_vi": "7 chấm bi trắng nhỏ, cùng vị trí, trên nền vàng bơ",
+     "count": 7,
+     "action": "recolor"
+    }
+   ],
+   "new": "Glossy butter yellow cream almond nail with 7 small white hand-painted dots scattered evenly from cuticle to free edge.",
+   "new_vi": "Nền vàng bơ bóng, 7 chấm bi trắng rải đều",
+   "colors": [
+    "#FFE79A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "finger": "ring",
+   "technique": "cateye",
+   "base_vi": "Mắt mèo đỏ rượu vang, không họa tiết → mắt mèo mint pastel, không họa tiết",
+   "orig": "Deep red magnetic cat-eye nail with a vertical shimmer band, no motifs.",
+   "orig_vi": "Mắt mèo đỏ, vệt sáng dọc giữa móng, không họa tiết",
+   "elements": [],
+   "new": "Pastel mint magnetic cat-eye almond nail with a soft vertical white-silver shimmer band, no motifs.",
+   "new_vi": "Mắt mèo mint pastel, vệt sáng dọc, không họa tiết",
+   "colors": [
+    "#A8E6CF",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "finger": "pinky",
+   "technique": "french",
+   "base_vi": "French nude + tip đỏ cong sâu, 6 chấm trắng → French nude + tip mint cong sâu, giữ 6 chấm trắng",
+   "orig": "Soft nude base with a deep curved red french tip carrying 6 small white dots.",
+   "orig_vi": "Gốc nude, tip đỏ cong sâu có 6 chấm bi trắng",
+   "elements": [
+    {
+     "old": "6 small white hand-painted dots on and along the red tip",
+     "old_vi": "6 chấm bi trắng nhỏ trên và dọc đường viền tip đỏ",
+     "place": "free edge, on the tip and along the smile line",
+     "new": "6 small white hand-painted dots in the same positions on the mint tip",
+     "new_vi": "6 chấm bi trắng nhỏ, cùng vị trí, trên tip mint",
+     "count": 6,
+     "action": "recolor"
+    }
+   ],
+   "new": "Soft nude almond nail with a deep curved pastel mint french tip at the free edge, 6 small white hand-painted dots on and along the tip.",
+   "new_vi": "Gốc nude, tip mint cong sâu, 6 chấm bi trắng",
+   "colors": [
+    "#F6D9CF",
+    "#A8E6CF",
+    "#FFFFFF"
+   ]
+  }
+ ],
+ "element_map": [],
+ "bottom_order": [
+  2,
+  4,
+  0,
+  1,
+  3
+ ],
+ "story_old_vi": "Bộ đỏ rượu vang kiểu polka dot với nơ 3D, nữ tính và cổ điển.",
+ "story_new_vi": "Bộ Easter pastel: nền mint và vàng bơ chấm bi trắng, nơ 3D mint như chiếc nơ buộc giỏ trứng Phục Sinh."
+}
