@@ -7,6 +7,7 @@
 
 // Local app by default. For a Flowboard server (e.g. https://flow.example.com)
 // the popup stores serverUrl + the pairing code from the "Tài khoản Flow" page.
+importScripts('tab-guard.js'); // one Flow tab + one Flow Music tab per profile
 importScripts('music-api.js'); // Flow Music: flowMusicCall / handleMusicCall
 importScripts('cdp-input.js', 'video-ui.js'); // Flow Video via tab: FB_CDP / handleVideoUiCall
 
@@ -125,7 +126,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   // The server address is read from storage asynchronously; wait for it so a
   // woken worker never dials the local default by mistake.
   if (alarm.name === 'reconnect') bridgeConfigReady.then(() => connectToAgent());
-  if (alarm.name === 'keepAlive') bridgeConfigReady.then(() => keepAlive());
+  if (alarm.name === 'keepAlive') { bridgeConfigReady.then(() => keepAlive()); fbDedupeAll(false); }
 });
 
 async function init() {
@@ -142,6 +143,8 @@ async function init() {
   if (data.metrics)        Object.assign(metrics, data.metrics);
   connectToAgent();
   chrome.alarms.create('keepAlive', { periodInMinutes: 0.4 });
+  // Close duplicate Flow / Flow Music tabs left by older versions.
+  fbDedupeAll(true);
 }
 
 // ─── Token Capture ──────────────────────────────────────────
@@ -342,13 +345,14 @@ function connectToAgent(force = false) {
           console.log('[Flowboard] please_resend_userinfo: no token captured yet');
         }
       } else if (msg.method === 'api_request') {
-        await handleApiRequest(msg);
+        await fbRunJob(msg, () => handleApiRequest(msg));
       } else if (msg.method === 'music_call') {
-        await handleMusicCall(msg, sendToAgent);
+        fbMusicBusy++;
+        try { await handleMusicCall(msg, sendToAgent); } finally { fbMusicBusy--; }
       } else if (msg.method === 'video_ui_call') {
-        await handleVideoUiCall(msg, sendToAgent);
+        await fbRunJob(msg, () => handleVideoUiCall(msg, sendToAgent), true);
       } else if (msg.method === 'trpc_request') {
-        await handleTrpcRequest(msg);
+        await fbRunJob(msg, () => handleTrpcRequest(msg));
       } else if (msg.method === 'reload_extension') {
         // Lets the server pick up a freshly copied unpacked build without
         // anyone clicking Reload on chrome://extensions.
@@ -597,7 +601,7 @@ async function captureTokenFromFlowTab() {
     _openingFlowTab = true;
     try {
       console.log('[Flowboard] No Flow tab — opening in background');
-      await openFlowTabResilient(false);
+      await fbOpenOnce(() => openFlowTabResilient(false));
     } catch (e) {
       console.error('[Flowboard] Failed to open Flow tab:', e);
     } finally {
@@ -681,7 +685,7 @@ async function solveCaptcha(requestId, captchaAction) {
   // resilient helper).
   if (!tabs.length) {
     try {
-      await openFlowTabResilient(false);
+      await fbOpenOnce(() => openFlowTabResilient(false));
       await sleep(3000);
     } catch (e) {
       return { error: e.message || 'NO_FLOW_TAB' };
@@ -727,11 +731,18 @@ async function solveCaptcha(requestId, captchaAction) {
   // All candidates failed — last-ditch: spawn a fresh Flow tab and try
   // it once. This handles the case where every existing Flow tab was
   // in a closed window we couldn't recover from.
+  // Owner 11/12: reload the existing Flow tab instead of opening another one.
   try {
-    await openFlowTabResilient(false);
+    const existing = fbPickFlowTab(await chrome.tabs.query({ url: flowUrls }));
+    if (existing && !fbTabBusy(existing.id)) {
+      await chrome.tabs.reload(existing.id).catch(() => {});
+      await fbWaitLoaded(existing.id, null, 30000);
+    } else if (!existing) {
+      await fbOpenOnce(() => openFlowTabResilient(false));
+    }
     await sleep(3000);
     const fresh = await chrome.tabs.query({ url: flowUrls });
-    const target = fresh.find((t) => !t.discarded) || fresh[0];
+    const target = fbPickFlowTab(fresh.filter((t) => !t.discarded)) || fresh[0];
     if (!target) return { error: 'NO_FLOW_TAB' };
     const resp = await Promise.race([
       requestCaptchaFromTab(target.id, requestId, captchaAction),
@@ -1819,25 +1830,16 @@ function boqKeepTabAlive(tab) {
   }
 }
 
-async function boqFindProjectTab(projectId) {
-  const tabs = await chrome.tabs.query({ url: 'https://flow.google.com/project/*' });
-  const projectUrl = 'https://flow.google.com/project/' + encodeURIComponent(projectId);
-  // Never mix another project's page/session context with this request.
-  const matching = tabs.filter(t => {
-    try { return new URL(t.url).pathname === new URL(projectUrl).pathname; }
-    catch (e) { return false; }
-  });
-  const existing = boqChooseTab(matching);
-  if (existing) {
-    const live = await reviveTabIfNeeded(existing);
-    if (live) { boqKeepTabAlive(live); return live; }
-  }
+async function boqFindProjectTab(projectId, holder) {
+  // One Flow tab per profile (tab-guard.js): reuse the tab already on this
+  // project, else navigate the existing Flow tab once it is idle; open a tab
+  // only when the profile has none.
   try {
-    const created = await openFlowTabResilient(false, projectUrl);
-    boqKeepTabAlive(created);
-    return created;
+    const tab = await fbProjectTab(projectId, holder);
+    if (tab) boqKeepTabAlive(tab);
+    return tab;
   } catch (e) {
-    console.error('[Flowboard] could not open a Flow project tab:', e);
+    console.error('[Flowboard] could not get a Flow project tab:', e);
     return null;
   }
 }
@@ -2155,7 +2157,7 @@ async function handleUploadImageViaBoq(msg) {
   if (!projectId) return fail(400, 'BOQ_NO_PROJECT_ID');
   if (typeof imageBase64 !== 'string' || !imageBase64) return fail(400, 'BOQ_NO_IMAGE_BYTES');
 
-  const tab = await boqFindProjectTab(projectId);
+  const tab = await boqFindProjectTab(projectId, msg);
   if (!tab || tab.id == null) return fail(503, 'BOQ_NO_FLOW_TAB');
   if (!(await boqWaitForApp(tab.id))) return fail(503, 'BOQ_APP_NOT_READY');
   const projectError = await boqCheckProjectPage(tab.id, projectId);
@@ -2211,7 +2213,7 @@ async function handleUpsampleImageViaBoq(msg) {
   const res4k = String((body && body.targetResolution) || '').indexOf('4K') !== -1;
   const level = res4k ? 2 : 1;
 
-  const tab = await boqFindProjectTab(projectId);
+  const tab = await boqFindProjectTab(projectId, msg);
   if (!tab || tab.id == null) return fail(503, 'BOQ_NO_FLOW_TAB');
   if (!(await boqWaitForApp(tab.id))) return fail(503, 'BOQ_APP_NOT_READY');
   const projectError = await boqCheckProjectPage(tab.id, projectId);
@@ -2388,7 +2390,7 @@ async function handleBoqRawViaBoq(msg) {
   if (!projectId) return fail(400, 'BOQ_NO_PROJECT_ID');
   if (!body.fetchUrl && !/^[A-Za-z0-9]{4,12}$/.test(String(body.rpcId || ''))) return fail(400, 'BOQ_BAD_RPC_ID');
   setState('running');
-  const tab = await boqFindProjectTab(projectId);
+  const tab = await boqFindProjectTab(projectId, msg);
   if (!tab || tab.id == null) return fail(503, 'BOQ_NO_FLOW_TAB');
   if (!(await boqWaitForApp(tab.id))) return fail(503, 'BOQ_APP_NOT_READY');
   const projectError = await boqCheckProjectPage(tab.id, projectId);
@@ -2486,7 +2488,7 @@ async function handleBatchGenerateImagesViaBoq(msg) {
     .slice(0, BOQ_MAX_VARIANTS);
   if (!jobs.length) return fail(400, 'BOQ_NO_PROMPT');
 
-  const tab = await boqFindProjectTab(projectId);
+  const tab = await boqFindProjectTab(projectId, msg);
   if (!tab || tab.id == null) return fail(503, 'BOQ_NO_FLOW_TAB');
   if (!(await boqWaitForApp(tab.id))) return fail(503, 'BOQ_APP_NOT_READY');
   const projectError = await boqCheckProjectPage(tab.id, projectId);
@@ -2640,13 +2642,31 @@ async function handleCreateProjectViaBoq(msg) {
     if (body.toolName && body.toolName !== 'PINHOLE') {
       return sendToAgent({ id: msg.id, error: 'PROJECT_CREATE_UNSUPPORTED_TOOL' });
     }
-    const tabs = await chrome.tabs.query({ url: 'https://flow.google.com/*' });
-    const candidates = tabs.filter(t => {
-      try { const p = new URL(t.url).pathname; return p === '/' || p.startsWith('/project/'); }
-      catch (e) { return false; }
+    // Chosen under the tab lock and held, so no other job navigates the tab
+    // away while the project is being created in it.
+    const tab = await fbSerial(async () => {
+      const tabs = await chrome.tabs.query({ url: 'https://flow.google.com/*' });
+      const candidates = tabs.filter(t => {
+        try { const p = new URL(t.url).pathname; return p === '/' || p.startsWith('/project/'); }
+        catch (e) { return false; }
+      });
+      let t = boqChooseTab(candidates);
+      if (t) t = await reviveTabIfNeeded(t);
+      else {
+        // Only a labs.google Flow tab (or none): move that tab to Flow
+        // instead of opening a second one.
+        const other = fbPickFlowTab(await chrome.tabs.query({ url: flowUrls }));
+        if (other) {
+          await fbWaitIdle(other.id);
+          await chrome.tabs.update(other.id, { url: 'https://flow.google.com/' });
+          t = await fbWaitLoaded(other.id, null);
+        } else {
+          t = await fbOpenOnce(() => openFlowTabResilient(false, 'https://flow.google.com/'));
+        }
+      }
+      if (t && t.id != null) fbHoldTab(msg, t.id);
+      return t;
     });
-    let tab = boqChooseTab(candidates);
-    tab = tab ? await reviveTabIfNeeded(tab) : await openFlowTabResilient(false, 'https://flow.google.com/');
     if (!tab || tab.id == null) return sendToAgent({ id: msg.id, error: 'BOQ_NO_FLOW_TAB' });
     const ready = await boqWaitForProjectCreationTab(tab.id);
     if (ready.error) return sendToAgent({ id: msg.id, error: ready.error });

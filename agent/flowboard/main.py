@@ -123,7 +123,7 @@ def _requeue_pending_requests(worker) -> int:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    reset_image_project_session()
+    reset_image_project_session(keep_saved=True)
     init_db()
     users_svc.ensure_bootstrap_admin()
     recovered = _recover_orphan_running_requests()

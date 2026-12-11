@@ -341,7 +341,21 @@ async function vuFindTab(cfg, account) {
 async function vuOpenTab(cfg, params) {
   let tab = await vuFindTab(cfg, params.account);
   if (!tab) {
-    const created = await chrome.tabs.create({ url: 'https://flow.google.com/', active: false });
+    // Owner 11/12: reuse the profile's Flow tab (reload/navigate it) instead
+    // of opening one more tab per video job.
+    let created = null;
+    const existing = typeof fbPickFlowTab === 'function'
+      ? fbPickFlowTab(await chrome.tabs.query({ url: FB_FLOW_PATTERNS })) : null;
+    if (existing) {
+      const onProject = (() => { try { return new URL(existing.url).pathname.includes('/project/'); } catch (e) { return false; } })();
+      if (!onProject) await chrome.tabs.update(existing.id, { url: 'https://flow.google.com/' });
+      else if (existing.discarded) await chrome.tabs.reload(existing.id);
+      created = existing;
+    } else if (typeof fbOpenOnce === 'function') {
+      created = await fbOpenOnce(() => chrome.tabs.create({ url: 'https://flow.google.com/', active: false }));
+    } else {
+      created = await chrome.tabs.create({ url: 'https://flow.google.com/', active: false });
+    }
     tab = created;
     const t0 = Date.now();
     while (Date.now() - t0 < 45000) {

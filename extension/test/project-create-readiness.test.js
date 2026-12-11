@@ -14,6 +14,9 @@ function setup({ stuck = false, redirected = false, missingResult = false } = {}
     URL, Date: { now: () => now },
     sleep: async ms => { now += ms; sleeps++; },
     boqChooseTab: tabs => tabs[0], reviveTabIfNeeded: async tab => tab,
+    // tab-guard.js stubs (one Flow tab per profile)
+    fbSerial: fn => fn(), fbOpenOnce: fn => fn(), fbHoldTab: () => {}, fbPickFlowTab: () => null,
+    fbWaitIdle: async () => {}, flowUrls: [],
     boqCreateProjectInPage: function createMutation() {},
     sendToAgent: message => sent.push(message),
     chrome: {

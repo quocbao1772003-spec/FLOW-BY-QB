@@ -60,9 +60,7 @@ async function flowMusicPageCall(params) {
 
 const FM_ORIGIN = 'https://www.flowmusic.app';
 
-async function fmGetTab() {
-  const tabs = await chrome.tabs.query({ url: FM_ORIGIN + '/*' });
-  if (tabs.length) return tabs[0];
+async function fmOpenTab() {
   const tab = await chrome.tabs.create({ url: FM_ORIGIN + '/', active: false, pinned: true });
   await new Promise((resolve) => {
     const onUpd = (id, info) => {
@@ -76,6 +74,28 @@ async function fmGetTab() {
   });
   await new Promise((r) => setTimeout(r, 2500)); // let Supabase load the session
   return tab;
+}
+
+// Owner 11/12: at most one Flow Music tab. Concurrent calls share one open
+// (single-flight), duplicates are closed, a discarded tab is reloaded.
+let fmOpening = null;
+async function fmGetTab() {
+  const tabs = await chrome.tabs.query({ url: FM_ORIGIN + '/*' });
+  if (tabs.length) {
+    const ranked = tabs.slice().sort((a, b) => ((b.discarded ? 0 : 1) - (a.discarded ? 0 : 1))
+      || ((b.lastAccessed || 0) - (a.lastAccessed || 0)) || (a.id - b.id));
+    const keep = ranked[0];
+    const extra = ranked.slice(1).filter((t) => !t.active).map((t) => t.id);
+    const alone = typeof fbMusicBusy === 'undefined' || fbMusicBusy <= 1;
+    if (extra.length && alone) chrome.tabs.remove(extra).catch(() => {});
+    if (keep.discarded || keep.status === 'unloaded') {
+      await chrome.tabs.reload(keep.id);
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+    return keep;
+  }
+  if (!fmOpening) fmOpening = fmOpenTab().finally(() => { fmOpening = null; });
+  return fmOpening;
 }
 
 async function fmRunInTab(tabId, params) {

@@ -132,9 +132,72 @@ _image_sessions: dict[str, str] = {}
 _image_session_locks: dict[str, asyncio.Lock] = {}
 
 
-def reset_image_project_session() -> None:
+def reset_image_project_session(keep_saved: bool = False) -> None:
+    """Start a new image session. ``keep_saved`` (server start) keeps the
+    project remembered on disk so a restart reuses it instead of creating one
+    more "Flowboard Session" project (and one more Flow tab)."""
     _image_sessions.clear()
     _image_session_locks.clear()
+    if not keep_saved:
+        try:
+            _session_file().unlink(missing_ok=True)
+        except Exception:  # noqa: BLE001
+            logger.exception("could not clear saved image session project")
+
+
+# Owner 11/12: every server restart used to create a new "Flowboard Session"
+# project, and the extension opened one more Flow tab per project. Remember the
+# session project per account on disk and reuse it across restarts.
+def _session_file():
+    from flowboard.config import STORAGE_DIR
+
+    return STORAGE_DIR / "image_session_projects.json"
+
+
+def _load_session_project(account: str) -> Optional[str]:
+    import json
+
+    try:
+        data = json.loads(_session_file().read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - missing/corrupt file = no saved project
+        return None
+    pid = data.get(account) if isinstance(data, dict) else None
+    return pid if isinstance(pid, str) else None
+
+
+def _save_session_project(account: str, project_id: Optional[str]) -> None:
+    import json
+
+    try:
+        f = _session_file()
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                data = {}
+        except Exception:  # noqa: BLE001
+            data = {}
+        if project_id:
+            data[account] = project_id
+        else:
+            data.pop(account, None)
+        f.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    except Exception:  # noqa: BLE001 - best effort, falls back to per-session
+        logger.exception("could not save image session project")
+
+
+def _forget_if_project_gone(project_id: str, error: Any) -> None:
+    e = str(error).lower()
+    if "project" in e and ("not_found" in e or "not found" in e or "permission" in e):
+        forget_image_session_project(project_id)
+
+
+def forget_image_session_project(project_id: str) -> None:
+    """Drop a saved session project Flow no longer accepts (deleted/foreign),
+    so the next image creates a fresh one instead of failing forever."""
+    for acc, pid in list(_image_sessions.items()):
+        if pid == project_id:
+            _image_sessions.pop(acc, None)
+            _save_session_project(acc, None)
 
 
 async def _new_image_project(ref_ids: list[str]) -> dict:
@@ -149,6 +212,11 @@ async def _new_image_project(ref_ids: list[str]) -> dict:
     async with _image_session_locks.setdefault(account, asyncio.Lock()):
         project_id = _image_sessions.get(account)
         if project_id is None:
+            saved = _load_session_project(account)
+            if saved and is_valid_project_id(saved) and account_projects.project_usable(
+                    saved, None if account == "_" else account):
+                project_id = _image_sessions[account] = saved
+        if project_id is None:
             created = await get_flow_sdk().create_project(
                 "Flowboard Session " + datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
                 "PINHOLE",
@@ -157,6 +225,7 @@ async def _new_image_project(ref_ids: list[str]) -> dict:
             if created.get("error") or not isinstance(project_id, str) or not is_valid_project_id(project_id):
                 return {"error": "NEW_IMAGE_PROJECT_FAILED: " + str(created.get("error") or "invalid_project_id"), "raw": created}
             _image_sessions[account] = project_id
+            _save_session_project(account, project_id)
             account_projects.record_project(project_id, None if account == "_" else account)
     synced, failures = await ensure_media_ids_in_project(ref_ids, project_id)
     if failures or len(synced) != len(ref_ids):
@@ -325,6 +394,7 @@ async def _handle_gen_image(params: dict) -> tuple[dict, Optional[str]]:
     )
     resp["project_id"] = project_id
     if resp.get("error"):
+        _forget_if_project_gone(project_id, resp["error"])
         return resp, str(resp["error"])[:200]
     # Flow returns signed fifeUrls directly in the response — persist them
     # immediately so `/media/:id` can serve bytes without any extra round-trip.
