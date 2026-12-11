@@ -1216,10 +1216,20 @@ async def _resume_variant(job_id: str, v: str, rid: int) -> None:
         mid = ps._save_local_media(png)
         if split_v(v)[0] == "gpt":
             used = kd.gpt_label(used)
+        note = "Vẽ lên khuôn (nối lại sau khi server khởi động lại)"
+        qa = None
+        try:  # a resumed image must still get its self-check score (was skipped -> "QA -/10")
+            await kd._set_var(job_id, v, step="AI tự chấm (ảnh nối lại sau deploy)")
+            qa = await qa_check(job, mid)
+            note = f"{note} · {_qa_note(qa)}"
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("resume qa %s/%s failed: %s", job_id, v, exc)
 
         def f(j):
-            kd._push_result(j, v, mid, used, "Vẽ lên khuôn (nối lại sau khi server khởi động lại)")
+            kd._push_result(j, v, mid, used, note)
             j["variants"][v].update(raw_media_id=raw_mid, fit=info)
+            if qa is not None:
+                j["variants"][v]["qa"] = qa
         await kd._update(job_id, f)
     except Exception as exc:  # noqa: BLE001
         await kd._set_var(job_id, v, status="failed", step="Lỗi", error=kd._friendly(str(exc)))
