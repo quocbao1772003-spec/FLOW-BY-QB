@@ -179,7 +179,8 @@
 @media (max-width:640px){.kt-opts{grid-template-columns:1fr}}
 /* Redesign hàng loạt (BatchDialog) */
 .tpl-dialog.kb-new.kbb{max-width:1180px;width:min(1180px,calc(100vw - 32px))}
-.kbb .kb-new__body{display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.kbb .kb-new__body{display:flex;flex-direction:column;gap:12px;overflow-y:auto;overflow-x:hidden;padding:14px 22px 16px}
+.kbb-row1>*{min-width:0}
 .kbb-step{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--fg-0)}
 .kbb-step .kb-model{margin-left:auto}
 .kbb-cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
@@ -225,6 +226,7 @@
 @media (max-width:760px){
   .tpl-dialog.kb-new.kbb{width:100vw}
   .kbb-cfg{grid-template-columns:1fr}
+  .kbb .kb-new__body{padding:12px 14px}
   .kbb-row1{grid-template-columns:18px 40px 1fr 84px 28px}
   .kbb-row1 .kbb-st{display:none}
   .kbb-line{grid-template-columns:repeat(3,minmax(150px,1fr));overflow-x:auto}
