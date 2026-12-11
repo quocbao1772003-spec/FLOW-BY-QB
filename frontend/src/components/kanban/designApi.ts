@@ -63,3 +63,30 @@ export const design = {
     call<DJob>("POST", `/jobs/${id}/variants/${v}/edit`, { box, request }),
   pick: (id: string, v: VariantKey, index: number) => call<DJob>("POST", `/jobs/${id}/variants/${v}/pick`, { index }),
 };
+
+// ── chế độ B "Redesign theo chủ đề" (Owner 11/12/2026) — /api/kanban/design/theme ──
+export interface NailTemplate { key: string; shape: string; length: string; label: string; media_id: string }
+export interface TNail {
+  finger: string; technique: Technique; orig: string; orig_vi: string; new: string; new_vi: string; colors: string[];
+}
+export interface TForm { palette: { hex: string; name: string }[]; theme_vi: string; summary_vi: string; nails: TNail[] }
+export type TVariant = DVariant & { raw_media_id?: string; fit?: { iou_min?: number }; qa?: DVariant["qa"] & { layout_ok?: boolean; theme_ok?: boolean; clean_ok?: boolean } };
+export interface TJob {
+  id: string; mode: "theme"; inputs: string[]; theme: string; template: string; collection: { key: string; name: string };
+  form: TForm | null; analysis: { status: string; step: string };
+  variants: Partial<Record<"gpt" | "nb3", TVariant>>;
+}
+
+export const theme = {
+  templates: () => call<{ templates: NailTemplate[] }>("GET", "/templates"),
+  create: (media_id: string, themeText: string, template: string, collection_key: string, collection_name: string) =>
+    call<TJob>("POST", "/theme/jobs", { media_id, theme: themeText, template, collection_key, collection_name }),
+  reanalyze: (id: string, themeText?: string, template?: string) =>
+    call<TJob>("POST", `/theme/jobs/${id}/analyze`, { theme: themeText, template }),
+  get: (id: string) => call<TJob>("GET", `/jobs/${id}`),
+  generate: (id: string, variants: ("gpt" | "nb3")[], form?: TForm, template?: string) =>
+    call<TJob>("POST", `/theme/jobs/${id}/generate`, { variants, form, template }),
+  edit: (id: string, v: "gpt" | "nb3", box: Box, request: string) =>
+    call<TJob>("POST", `/jobs/${id}/variants/${v}/edit`, { box, request }),
+  pick: (id: string, v: "gpt" | "nb3", index: number) => call<TJob>("POST", `/jobs/${id}/variants/${v}/pick`, { index }),
+};

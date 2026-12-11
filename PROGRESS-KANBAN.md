@@ -19,3 +19,9 @@ Worktree: E:/fb-kanban, nhánh feat/kanban (từ origin/main 3b7f28c)
 - [x] B5a push main a4d1d81 + deploy nail-sg OK (healthy)
 - [x] B5b API public OK: tạo board id=1 'LNY27 · Tết 2027', thẻ QB_LNY27_QA (thẻ thử)
 - [x] B5c QA public shots-public (1920+390, 0 pageerror, 0 hscroll). Còn: hướng dẫn API + gửi Tele
+
+## Tạo ảnh mẫu · 2 chế độ (Owner 11/12, task_8f333623d9a2)
+- [x] Khuôn chuẩn 10 form (agent/flowboard/assets/nail_templates, build bằng tools/nail-templates/build_std.py từ Team-ý-tưởng-2/research/shape-templates): 1080, #F9F4F6, móng cao nhất 270, chóp 514/838, khe 6, hàng dưới = gương hàng trên.
+- [x] Backend services/kanban_theme.py + routes /api/kanban/design/templates, /theme/jobs(…/analyze, …/generate); job chung store kanban_design (mode "theme"), resume sau deploy.
+- [x] UI: NewCardDialog → Tạo ảnh mẫu → công tắc A (DesignMode cũ) / B (ThemeMode.tsx).
+- [x] tests/test_kanban_theme.py (chuẩn khuôn + gương + dò lệch).

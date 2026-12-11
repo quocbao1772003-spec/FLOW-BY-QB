@@ -920,11 +920,17 @@ def resume_all(max_age_h: float = 24) -> int:
         return 0
     n = 0
     for p in JOBS_DIR.glob("*.json"):
+        if p.name.startswith("_"):
+            continue
         try:
             if time.time() - p.stat().st_mtime > max_age_h * 3600:
                 continue
             job = json.loads(p.read_text(encoding="utf-8"))
             jid = job["id"]
+            if job.get("mode") == "theme":  # chế độ B "Redesign theo chủ đề" (services/kanban_theme.py)
+                from flowboard.services import kanban_theme as kt
+                n += kt.resume(job)
+                continue
             if (job.get("analysis") or {}).get("status") == "running":
                 _spawn(jid, "analyze", _analyze(jid)); n += 1
             for v, cur in (job.get("variants") or {}).items():

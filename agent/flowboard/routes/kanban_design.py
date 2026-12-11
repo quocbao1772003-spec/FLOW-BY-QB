@@ -98,3 +98,76 @@ async def pick(job_id: str, variant: str, body: PickIn):
         return kd.view(await kd.pick_history(job_id, variant, body.index))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+
+
+# ── chế độ B "Redesign theo chủ đề" (Owner 11/12/2026) — services/kanban_theme.py ──
+
+@router.get("/templates")
+async def list_templates():
+    from flowboard.services import kanban_theme as kt
+
+    return {"templates": kt.templates()}
+
+
+class ThemeJobIn(BaseModel):
+    media_id: str = Field(min_length=4, max_length=80)
+    theme: str = Field(min_length=2, max_length=200)
+    template: str = Field(min_length=3, max_length=40)
+    collection_key: str = Field(min_length=2, max_length=10)
+    collection_name: str = Field(default="", max_length=40)
+
+
+@router.post("/theme/jobs")
+async def create_theme_job(body: ThemeJobIn):
+    from flowboard.services import kanban_theme as kt
+    from flowboard.services import media as media_service
+
+    if media_service.cached_path(body.media_id) is None:
+        raise HTTPException(422, "Ảnh chưa tải lên xong (tải lại)")
+    try:
+        return kd.view(kt.create(body.media_id, body.theme, body.template, body.collection_key, body.collection_name))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+class ThemeAnalyzeIn(BaseModel):
+    theme: str | None = Field(default=None, max_length=200)
+    template: str | None = Field(default=None, max_length=40)
+
+
+@router.post("/theme/jobs/{job_id}/analyze")
+async def theme_reanalyze(job_id: str, body: ThemeAnalyzeIn):
+    from flowboard.services import kanban_theme as kt
+
+    _job(job_id)
+    try:
+        return kd.view(kt.reanalyze(job_id, body.theme, body.template))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+class ThemeGenIn(BaseModel):
+    variants: List[str] = ["gpt", "nb3"]
+    form: dict[str, Any] | None = None
+    template: str | None = Field(default=None, max_length=40)
+
+
+@router.post("/theme/jobs/{job_id}/generate")
+async def theme_generate(job_id: str, body: ThemeGenIn):
+    from flowboard.services import kanban_theme as kt
+
+    job = _job(job_id)
+    if job.get("mode") != "theme":
+        raise HTTPException(422, "Phiên này không phải Redesign theo chủ đề")
+    try:
+        if body.template and body.template != job.get("template"):
+            key = kt.template(body.template)["key"]
+
+            def f(j):
+                j["template"] = key
+            await kd._update(job_id, f)
+        if body.form:
+            await kt.save_form(job_id, body.form)
+        return kd.view(kt.generate(job_id, body.variants))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))

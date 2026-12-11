@@ -4,6 +4,7 @@ import { mediaUrl, uploadImageLocal } from "../../api/client";
 import { IMAGE_ACCEPT, browserCanPreview, clipboardImages, isImageFile } from "../../lib/imageFiles";
 import { kb, type KbCard, type KbCollection, type KbSuggest } from "./api";
 import { DesignMode, type DesignChoice } from "./DesignMode";
+import { ThemeMode } from "./ThemeMode";
 
 // Popup "Thẻ mới" (Owner 09/12/2026): 1 ảnh móng nền trắng + thông tin SP →
 // tạo thẻ và chạy nguyên luồng bộ ảnh SP (3 tay → tay da đen → hộp, bộ ref
@@ -37,6 +38,8 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
   boardId: number; boardName: string; onClose(): void; onCreated(c: KbCard): void;
 }) {
   const [mode, setMode] = useState<Mode>("");
+  // Tạo ảnh mẫu có 2 chế độ (Owner 11/12): A = từ ≤5 ảnh mẫu (cũ), B = redesign theo chủ đề (ThemeMode.tsx)
+  const [sub, setSub] = useState<"A" | "B">("A");
   const [choice, setChoice] = useState<DesignChoice | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
@@ -270,7 +273,7 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
               <b>Có sẵn ảnh mẫu</b><small>1 ảnh khay nền trắng 2 hàng × 5 móng → chạy bộ ảnh SP</small>
             </button>
             <button type="button" aria-pressed={mode === "design"} disabled={!collOk || !!busy} onClick={() => setMode("design")}>
-              <b>Tạo ảnh mẫu</b><small>≤5 ảnh móng → AI điền form → 3 bản nền trắng (Nano Banana 3 · ChatGPT · Clawzy)</small>
+              <b>Tạo ảnh mẫu</b><small>2 chế độ: A · từ ≤5 ảnh móng (3 bản) · B · redesign theo chủ đề trên form móng Handora (2 bản)</small>
             </button>
           </div>
         </div>
@@ -348,7 +351,17 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
         </div>
         ) : (
           <>
-            <DesignMode collection={{ key: collKey, name: collName }} disabled={!!busy} onChoice={setChoice} />
+            <div className="kb-mode kd-submode" role="group" aria-label="Chế độ tạo ảnh mẫu">
+              <button type="button" aria-pressed={sub === "A"} disabled={!!busy} onClick={() => { setSub("A"); setChoice(null); }}>
+                <b>A · Từ ảnh mẫu</b><small>≤5 ảnh móng → AI điền form → 3 bản nền trắng (Nano Banana 3 · ChatGPT · Clawzy)</small>
+              </button>
+              <button type="button" aria-pressed={sub === "B"} disabled={!!busy} onClick={() => { setSub("B"); setChoice(null); }}>
+                <b>B · Redesign theo chủ đề</b><small>1 ảnh 5 móng + chủ đề/màu + form móng → giữ bố cục, đổi màu &amp; hoạ tiết → 2 bản (ChatGPT · Nano Banana 3)</small>
+              </button>
+            </div>
+            {sub === "A"
+              ? <DesignMode key="A" collection={{ key: collKey, name: collName }} disabled={!!busy} onChoice={setChoice} />
+              : <ThemeMode key="B" collection={{ key: collKey, name: collName }} disabled={!!busy} onChoice={setChoice} />}
             <div className="kb-new__grid kb-new__grid--d">
               <div className="kb-new__form">
             <label className="kb-field">

@@ -355,7 +355,7 @@ export function DesignMode({ collection, disabled, onChoice }: {
 }
 
 // ── Sửa vùng: kéo khung trên ảnh + nhập yêu cầu → Nano Banana 3 chỉ sửa trong khung ──
-function RegionEditor({ mediaId, title, onClose, onSubmit }: {
+export function RegionEditor({ mediaId, title, onClose, onSubmit }: {
   mediaId: string; title: string; onClose(): void; onSubmit(box: Box, req: string): Promise<void>;
 }) {
   const wrap = useRef<HTMLDivElement>(null);

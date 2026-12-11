@@ -1,0 +1,493 @@
+"""Kanban "Thẻ mới" · Tạo ảnh mẫu — chế độ B "Redesign theo chủ đề" (Owner 11/12/2026).
+
+The user drops ONE photo of 5 designed nails (any background: hand, tray...), types the theme + colours
+(e.g. "valentine, đỏ hồng") and picks a Handora nail form (shape × length). Then:
+
+1. ``analyze``: vision reads the 5 nails (thumb → pinky: layout, technique, every element and where it sits)
+   and writes the redesign: SAME layout / technique per nail, only the colours change to the theme palette
+   and motifs are lightly swapped for theme motifs (leaf → heart, brown dots → red dots, blue cat-eye → pink);
+2. ``generate``: two results painted on the standard Handora template of the chosen form
+   (``assets/nail_templates``, built by tools/nail-templates/build_std.py from the 01/12 shape templates):
+   GPT Image through the Codex queue (ChatGPT subscription) and Nano Banana 3 on Flow, both as an EDIT of the
+   template (keeps the form), the user's photo as the layout reference;
+3. ``finalize`` (code, both results): every top-row nail is cut with the template mask (found again with a
+   small shift search, never a colour threshold), put back on the exact standard position and mirrored
+   left-right onto the nail below (bottom row = mirror of the top row, cuticle stays at the top); the
+   background outside the nails becomes the flat #F9F4F6 (removes ✦ / shadows) with the real
+   "@Handoranails.com" line. Layout = Handora thumbnail standard 08/11/2026 (1080², tallest 270 px, tips
+   on y 514 / 838, 6 px gaps);
+4. vision self-check + one automatic retry (Owner 10/12), then the user picks one → normal photo-set card.
+
+Jobs share the store / view / region edit / history of services/kanban_design.py (``mode: "theme"``).
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import logging
+import re
+import secrets
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Optional
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+from flowboard.config import STORAGE_DIR
+from flowboard.services import kanban as kb
+from flowboard.services import kanban_design as kd
+from flowboard.services import kanban_photoset as ps
+from flowboard.services import users
+
+logger = logging.getLogger(__name__)
+
+TPL_DIR = Path(__file__).resolve().parents[1] / "assets" / "nail_templates"
+TPL_CACHE = STORAGE_DIR / "kanban_design" / "_templates.json"
+VARIANTS = ("gpt", "nb3")
+FINGERS = ("thumb", "index", "middle", "ring", "pinky")
+SEARCH = 36  # px (1080 canvas) a generated nail may have drifted from the template outline
+
+
+# ── templates ─────────────────────────────────────────────────────────────
+
+@lru_cache(maxsize=1)
+def _index() -> dict:
+    return json.loads((TPL_DIR / "index.json").read_text(encoding="utf-8"))
+
+
+def template(key: str) -> dict:
+    t = next((x for x in _index()["templates"] if x["key"] == key), None)
+    if t is None:
+        raise ValueError(f"không có khuôn {key}")
+    return t
+
+
+def _template_media(key: str) -> str:
+    """Local media id of the template JPG (saved once, re-saved when the cache file is gone)."""
+    from flowboard.services import media as media_service
+
+    cache: dict = {}
+    try:
+        cache = json.loads(TPL_CACHE.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        cache = {}
+    mid = cache.get(key)
+    if mid and media_service.cached_path(mid) is not None:
+        return mid
+    mid = ps._save_local_media((TPL_DIR / key / "template.jpg").read_bytes(), "image/jpeg")
+    cache[key] = mid
+    TPL_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    TPL_CACHE.write_text(json.dumps(cache), encoding="utf-8")
+    return mid
+
+
+LENGTH_VI = {"short": "Short", "medium": "Medium", "long": "Long"}
+
+
+def templates() -> list[dict]:
+    out = []
+    for t in _index()["templates"]:
+        out.append({"key": t["key"], "shape": t["shape"], "length": t["length"],
+                    "label": f"{t['shape'].capitalize()} · {LENGTH_VI.get(t['length'], t['length'])}",
+                    "media_id": _template_media(t["key"])})
+    return out
+
+
+# ── job ───────────────────────────────────────────────────────────────────
+
+def create(media_id: str, theme: str, template_key: str, collection_key: str, collection_name: str) -> dict:
+    tpl = template(template_key)
+    jid = secrets.token_hex(6)
+    job = {"id": jid, "mode": "theme", "created_at": kb.iso(kb.now()), "user_id": users.current_user_id.get(),
+           "collection": {"key": collection_key.strip().upper(), "name": collection_name.strip()},
+           "inputs": [media_id], "theme": theme.strip()[:200], "template": tpl["key"],
+           "form": None, "analysis": {"status": "running", "step": "AI đang đọc 5 móng"}, "variants": {}}
+    kd._save(job)
+    kd._spawn(jid, "analyze", _analyze(jid))
+    return job
+
+
+def reanalyze(job_id: str, theme: Optional[str] = None, template_key: Optional[str] = None) -> dict:
+    job = kd.load(job_id)
+    if theme is not None and theme.strip():
+        job["theme"] = theme.strip()[:200]
+    if template_key:
+        job["template"] = template(template_key)["key"]
+    job["analysis"] = {"status": "running", "step": "AI đang đọc 5 móng"}
+    kd._save(job)
+    kd._spawn(job_id, "analyze", _analyze(job_id))
+    return job
+
+
+_ANALYZE = (
+    "You are a senior press-on nail designer for Handora Nails. Photo 1 shows an existing nail design: 5 nails of "
+    "one hand (it can be a hand, a tray, a box or 10 nails - then read ONE row / hand of 5; the background does "
+    "not matter).\nRequest: redesign it for the theme \"{theme}\" on a {shape} {length} press-on form.\n"
+    "STEP 1 - READ every nail, thumb -> pinky: base colour and finish (cream / jelly / shimmer / cat-eye / chrome / "
+    "glitter / matte), technique (french: style + depth, ombre, dots: size + count + arrangement, lines, "
+    "hand-painted motif, 3D charm...) and EVERY element with its size, count and exact place. Describe places "
+    "only with nail words: cuticle / mid-nail / free edge (tip) and left / right as seen with the cuticle at the "
+    "TOP (in a hand photo with fingers up the free edge is at the top of the photo - convert it).\n"
+    "STEP 2 - REDESIGN for the theme: KEEP each nail's layout and technique exactly (same positions, sizes, "
+    "counts, same french line, same dot grid, same cat-eye / chrome / ombre placement). ONLY (a) recolour "
+    "everything with a 3-4 colour theme palette taken from the request (bright, clean, saturated; plus white / "
+    "nude if the original has a white / nude base) and (b) swap each motif for a theme motif of the same size, "
+    "count and place (e.g. leaf -> small heart, maple leaf -> rose, acorn -> cherry, mushroom -> heart, star -> "
+    "heart). Plain, french, dots, lines, cat-eye and chrome nails keep their technique and only change colour. "
+    "Never add or remove an element.\n"
+    "Reply with JSON only:\n"
+    '{{"palette": [{{"hex": "#RRGGBB", "name": "<English colour name>"}}] (3-4), "theme_vi": "<chủ đề, tiếng Việt>", '
+    '"summary_vi": "<tóm tắt thiết kế mới, 1-2 câu tiếng Việt>", "nails": [5 x {{"finger": "thumb|index|middle|'
+    'ring|pinky", "technique": "{tech}", "orig_vi": "<móng gốc, tiếng Việt ngắn>", "orig": "<English, original '
+    'nail>", "new": "<English 15-40 words: the redesigned nail, base + every element and its place>", "new_vi": '
+    '"<móng mới, tiếng Việt ngắn>", "colors": ["#RRGGBB", ...] (palette hex only)}}]}}'
+)
+
+
+def _norm_form(d: dict) -> dict:
+    pal = []
+    for p in d.get("palette") or []:
+        h = kd._clean_hex(p.get("hex") if isinstance(p, dict) else p)
+        if h and h not in [x["hex"] for x in pal]:
+            pal.append({"hex": h, "name": str((p.get("name") if isinstance(p, dict) else "") or "")[:40]})
+    pal = pal[:5]
+    hexes = [x["hex"] for x in pal]
+    nails = []
+    raw = d.get("nails") if isinstance(d.get("nails"), list) else []
+    for i in range(5):
+        n = raw[i] if i < len(raw) and isinstance(raw[i], dict) else (dict(nails[-1]) if nails else {})
+        tech = str(n.get("technique") or "solid").strip().lower()
+        cols = [c for c in (kd._clean_hex(x) for x in (n.get("colors") or [])) if c][:4]
+        nails.append({
+            "finger": FINGERS[i],
+            "technique": tech if tech in kd.TECHNIQUES else "solid",
+            "orig": re.sub(r"\s+", " ", str(n.get("orig") or "")).strip()[:300],
+            "orig_vi": str(n.get("orig_vi") or "")[:200],
+            "new": re.sub(r"\s+", " ", str(n.get("new") or "")).strip()[:400],
+            "new_vi": str(n.get("new_vi") or "")[:200],
+            "colors": list(dict.fromkeys(kd.snap_to_palette(c, hexes) for c in cols)) or hexes[:1] or ["#F2D4CF"],
+        })
+    return {"palette": pal, "theme_vi": str(d.get("theme_vi") or "")[:120],
+            "summary_vi": str(d.get("summary_vi") or "")[:400], "nails": nails}
+
+
+async def _analyze(job_id: str) -> None:
+    from flowboard.services.llm.registry import run_llm
+
+    try:
+        job = kd.load(job_id)
+        paths = await kd._input_paths(job)
+        if not paths:
+            raise RuntimeError("không đọc được ảnh đã tải lên")
+        tpl = template(job["template"])
+        sysp = _ANALYZE.format(theme=job["theme"], shape=tpl["shape"], length=tpl["length"],
+                               tech="|".join(kd.TECHNIQUES))
+        form, last = None, ""
+        for _ in range(2):
+            try:
+                text = await run_llm("vision", "Read the 5 nails and write the redesign JSON.", system_prompt=sysp,
+                                     attachments=paths[:1], timeout=240.0)
+                m = re.search(r"\{.*\}", text or "", re.S)
+                if m:
+                    form = _norm_form(json.loads(m.group(0)))
+                    break
+                last = "AI không trả JSON"
+            except Exception as exc:  # noqa: BLE001
+                last = str(exc)[:200]
+                logger.warning("theme analyze failed: %s", exc)
+        if form is None:
+            raise RuntimeError(last or "AI không đọc được ảnh")
+
+        def f(j):
+            j["form"] = form
+            j["analysis"] = {"status": "done", "step": "AI đã viết thiết kế mới", "at": kb.iso(kb.now())}
+        await kd._update(job_id, f)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("theme analyze")
+
+        def f(j):
+            j["analysis"] = {"status": "failed", "step": f"Lỗi: {str(exc)[:200]}", "at": kb.iso(kb.now())}
+        await kd._update(job_id, f)
+
+
+async def save_form(job_id: str, form: dict) -> dict:
+    nf = _norm_form(form)
+
+    def f(j):
+        j["form"] = nf
+    return await kd._update(job_id, f)
+
+
+# ── prompt ────────────────────────────────────────────────────────────────
+
+def design_prompt(job: dict, fix: str = "") -> str:
+    form, tpl = job["form"], template(job["template"])
+    pal = ", ".join(f"{p['hex']}{(' ' + p['name']) if p['name'] else ''}" for p in form["palette"]) or "theme colours"
+    top = "; ".join(f"{FINGERS[i]}: {n['new'] or n['technique']} (colours {', '.join(n['colors'])})"
+                    for i, n in enumerate(form["nails"]))
+    cat = any(n["technique"] == "cateye" for n in form["nails"])
+    return (
+        "Image 1 is the fixed Handora nail template: 10 plain nude press-on nails on a flat #F9F4F6 background, "
+        "2 rows x 5 (thumb largest on the left -> pinky smallest on the right), cuticle at the top, free edge at "
+        "the bottom, '@Handoranails.com' at the bottom. Keep every nail exactly as it is: same outline, "
+        f"{tpl['shape']} shape, size, length, position and spacing; keep the background and the text unchanged. "
+        "Image 2 shows the ORIGINAL design: use it only for the layout and technique of each nail (where each "
+        "element sits, its size, how many dots, the french line); never copy its colours, background, hand or skin. "
+        "Paint the new design ONLY inside the existing nail outlines, never outside them. "
+        f"Theme: {job.get('theme') or form.get('theme_vi')}. Palette (only these colours): {pal}. "
+        f"Top row, left to right: {top}. Bottom row: the SAME five designs, each mirrored left-right on the nail "
+        "directly below it (thumb under thumb ... pinky under pinky); the cuticle stays at the top. "
+        + ("Cat-eye nails: smooth magnetic shimmer with one soft vertical light band down the centre, never a "
+           "diagonal stripe. " if cat else "")
+        + "Real gel polish with a glossy top coat, crisp tidy hand-painted line work, dots all the same size and "
+        "evenly spaced; no drop shadow, no glow, no gradient haze, no new text, no sparkle mark, no props. Do not "
+        "resize, stretch or reshape any nail."
+        + (f" FIX from the previous attempt: {fix}" if fix else ""))
+
+
+# ── finalize: standard layout + mirrored bottom row (code, deterministic) ──
+
+@lru_cache(maxsize=12)
+def _mask(key: str) -> np.ndarray:
+    return np.array(Image.open(TPL_DIR / key / "mask.png"))
+
+
+def _best_shift(ink: np.ndarray, m: np.ndarray, box: tuple[int, int, int, int]) -> tuple[int, int, float]:
+    """Shift (dx, dy) of the template nail mask that best overlaps the generated nail (IoU on a coarse grid)."""
+    x0, y0, x1, y1 = box
+    W = ink.shape[0]
+    X0, Y0, X1, Y1 = max(0, x0 - SEARCH), max(0, y0 - SEARCH), min(W, x1 + SEARCH), min(W, y1 + SEARCH)
+    win = ink[Y0:Y1, X0:X1]
+    mm = m[y0:y1, x0:x1]
+    best = (0, 0, -1.0)
+    for dy in range(-SEARCH, SEARCH + 1, 3):
+        for dx in range(-SEARCH, SEARCH + 1, 3):
+            ox, oy = x0 + dx - X0, y0 + dy - Y0
+            if ox < 0 or oy < 0 or ox + mm.shape[1] > win.shape[1] or oy + mm.shape[0] > win.shape[0]:
+                continue
+            sub = win[oy:oy + mm.shape[0], ox:ox + mm.shape[1]]
+            inter = np.count_nonzero(sub & mm)
+            iou = inter / max(1, np.count_nonzero(mm) + np.count_nonzero(sub) - inter)
+            if iou > best[2]:
+                best = (dx, dy, iou)
+    return best
+
+
+def finalize(raw: bytes, key: str) -> tuple[bytes, dict]:
+    """Generated tray -> standard Handora white photo. Returns (PNG bytes, info)."""
+    idx = _index()
+    W = idx["canvas"]
+    bg = tuple(int(idx["bg"][i:i + 2], 16) for i in (1, 3, 5))
+    tpl = template(key)
+    lab = _mask(key)
+    gen = Image.open(io.BytesIO(raw)).convert("RGB")
+    if gen.size != (W, W):
+        gen = gen.resize((W, W), Image.LANCZOS)
+    g = np.asarray(gen).astype(np.int16)
+    # "ink" = differs from the flat background; only used to find each nail again, never to cut it
+    ink = np.abs(g - np.array(bg, np.int16)).sum(axis=2) > 24
+    base = Image.open(TPL_DIR / key / "template.jpg").convert("RGB")
+    out = Image.new("RGB", (W, W), bg)
+    tb = tuple(tpl["text_box"])
+    txt = base.crop(tb)  # only the ink of "@Handoranails.com" (its strip background is a shade off #F9F4F6)
+    lum = np.asarray(txt.convert("L")).astype(np.float32)
+    a = np.clip((lum.max() - 6 - lum) * 4.0, 0, 255).astype(np.uint8)
+    out.paste(txt, tb[:2], Image.fromarray(a))
+    dy_rows = idx["tip_bottom"] - idx["tip_top"]
+    pad = 8
+    info: dict[str, Any] = {"iou": [], "shift": []}
+    for n in [x for x in tpl["nails"] if x["row"] == "top"]:
+        i = n["i"]
+        m = lab == (i + 1) * 20
+        x0, x1, y0, y1 = n["x0"], n["x1"], n["y0"], n["y1"]
+        dx, dy, iou = _best_shift(ink, m, (x0, y0, x1, y1))
+        info["iou"].append(round(float(iou), 3))
+        info["shift"].append([int(dx), int(dy)])
+        box = (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
+        alpha = Image.fromarray((m * 255).astype(np.uint8)).crop(box)
+        alpha = alpha.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1.0))
+        src = gen.crop((box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)).convert("RGBA")
+        src.putalpha(alpha)
+        out.paste(src, box[:2], src)
+        flip = src.transpose(Image.FLIP_LEFT_RIGHT)
+        out.paste(flip, (box[0], box[1] + dy_rows), flip)
+    info["iou_min"] = min(info["iou"]) if info["iou"] else 0
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True)
+    return buf.getvalue(), info
+
+
+# ── generation ────────────────────────────────────────────────────────────
+
+async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str, dict]:
+    tpl_mid = _template_media(job["template"])
+    photo = list(job["inputs"])[:1]
+    prompt = design_prompt(job, fix)
+    if v == "nb3":
+        await kd._set_var(job_id, v, status="running", step="Nano Banana 3 đang vẽ lên khuôn (Flow)", rid=None)
+        raw_mid, used = await kd._flow_image(prompt, photo, source=tpl_mid)
+    elif v == "gpt":
+        await kd._set_var(job_id, v, status="running", step="ChatGPT đang vẽ lên khuôn (hàng đợi Codex)", rid=None)
+        params = {"prompt": prompt, "source_media_id": tpl_mid, "ref_media_ids": photo,
+                  "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": kd.GPT_MODEL, "quality": "high",
+                  "background": "opaque"}
+        raw_mid, used = await kd._request("edit_image", params, timeout_s=3600)
+        used = used if used and not used.startswith("OPENAI:") else "GPT Image (Codex · gói ChatGPT)"
+    else:
+        raise RuntimeError(f"bản không hợp lệ: {v}")
+    await kd._set_var(job_id, v, step="Đặt lên khuôn chuẩn + hàng dưới đối xứng gương")
+    p = await ps._media_path(raw_mid)
+    if p is None:
+        raise RuntimeError("không tải được ảnh vừa tạo")
+    png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"])
+    mid = ps._save_local_media(png)
+    note = "Vẽ lên khuôn " + job["template"] + (" · form lệch, xem kỹ" if info["iou_min"] < 0.8 else "")
+    return mid, used, note, {"raw_media_id": raw_mid, "fit": info}
+
+
+_QA = (
+    "You are the strict QA of a press-on nail shop. Photo 1 is the ORIGINAL design (5 nails). Photo 2 is the new "
+    "set (10 nails, 2 rows x 5, bottom row = top row mirrored) redesigned for the theme \"{theme}\" with the "
+    "palette {pal}. Intended new nails, thumb -> pinky: {nails}. Check:\n"
+    "layout_ok: every top-row nail keeps the original nail's layout and technique (same element positions, "
+    "sizes, counts, french line, dot grid), only colours / motifs changed.\n"
+    "theme_ok: colours are the theme palette and the swapped motifs read as the theme; nothing left from the "
+    "old theme (e.g. no autumn leaves / browns left in a valentine set).\n"
+    "clean_ok: designs stay inside the nails, dots even, no smudge, no drop shadow, no text or star mark on the "
+    "nails, looks like real glossy gel.\n"
+    "Reply JSON only: {{\"score\": 0-10, \"layout_ok\": bool, \"theme_ok\": bool, \"clean_ok\": bool, "
+    "\"issues\": [\"<short English fix instruction>\", ...]}}"
+)
+
+
+async def qa_check(job: dict, mid: str) -> dict:
+    from flowboard.services.llm.registry import run_llm
+
+    try:
+        main = (await kd._input_paths(job))[:1]
+        p = await ps._media_path(mid)
+        if not main or p is None:
+            return {"pass": True, "skipped": "no image"}
+        form = job["form"]
+        text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA.format(
+            theme=job.get("theme", ""), pal=", ".join(x["hex"] for x in form["palette"]),
+            nails="; ".join(f"{n['finger']}: {n['new']}" for n in form["nails"])),
+            attachments=main + [str(p.resolve())], timeout=180.0)
+        m = re.search(r"\{.*\}", text or "", re.S)
+        d = json.loads(m.group(0)) if m else {}
+        oks = {k: bool(d.get(k, True)) for k in ("layout_ok", "theme_ok", "clean_ok")}
+        try:
+            score = float(d.get("score") or 0)
+        except (TypeError, ValueError):
+            score = 0.0
+        issues = [str(x)[:200] for x in (d.get("issues") or []) if str(x).strip()][:6]
+        return {"pass": all(oks.values()) and score >= 7, "score": score, **oks, "issues": issues}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("theme qa failed: %s", exc)
+        return {"pass": True, "skipped": str(exc)[:120]}
+
+
+def _qa_note(qa: dict) -> str:
+    if qa.get("skipped"):
+        return "chưa tự chấm được"
+    bad = [lbl for k, lbl in (("layout_ok", "bố cục"), ("theme_ok", "chủ đề"), ("clean_ok", "độ sạch"))
+           if not qa.get(k, True)]
+    return f"tự chấm {qa.get('score', 0):g}/10" + (f" (lỗi: {', '.join(bad)})" if bad else " đạt")
+
+
+async def _run_variant(job_id: str, v: str) -> None:
+    kd._CUR.set((job_id, v))
+    try:
+        job = kd.load(job_id)
+        if not job.get("form"):
+            raise RuntimeError("chưa có thiết kế (chờ AI đọc ảnh xong)")
+        mid, used, note, extra = await _make(job_id, job, v, "")
+        await kd._set_var(job_id, v, step="AI tự chấm (bố cục, chủ đề, độ sạch)")
+        qa = await qa_check(job, mid)
+        if not qa.get("pass"):
+            fix = "; ".join(qa.get("issues") or []) or "keep the original layout of every nail"
+            await kd._set_var(job_id, v, step=f"Tự chấm trượt ({_qa_note(qa)}) — tạo lại 1 lần", qa_first=qa)
+            try:
+                mid2, used2, note2, extra2 = await _make(job_id, kd.load(job_id), v, fix)
+                await kd._set_var(job_id, v, step="AI tự chấm lần 2")
+                qa2 = await qa_check(job, mid2)
+                if qa2.get("pass") or float(qa2.get("score") or 0) >= float(qa.get("score") or 0):
+                    mid, used, note, extra, qa = mid2, used2, note2 + " · tạo lại sau tự chấm", extra2, qa2
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("theme retry %s/%s failed: %s", job_id, v, exc)
+        note = f"{note} · {_qa_note(qa)}"
+
+        def f(j):
+            kd._push_result(j, v, mid, used, note)
+            j["variants"][v].update(extra, qa=qa)
+        await kd._update(job_id, f)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("theme variant %s/%s", job_id, v)
+        await kd._set_var(job_id, v, status="failed", step="Lỗi", error=kd._friendly(str(exc)))
+
+
+def generate(job_id: str, variants: list[str]) -> dict:
+    job = kd.load(job_id)
+    if job.get("mode") != "theme":
+        raise ValueError("phiên này không phải Redesign theo chủ đề")
+    if not job.get("form"):
+        raise ValueError("Chờ AI đọc ảnh xong rồi mới tạo")
+    for v in variants:
+        if v not in VARIANTS:
+            raise ValueError(f"bản không hợp lệ: {v}")
+        cur = dict(job["variants"].get(v) or {})
+        cur.update(status="running", step="Đang xếp hàng", at=kb.iso(kb.now()))
+        cur.pop("error", None)
+        job["variants"][v] = cur
+    kd._save(job)
+    for v in variants:
+        kd._spawn(job_id, v, _run_variant(job_id, v))
+    return job
+
+
+def resume(job: dict) -> int:
+    """Startup: re-run what a deploy cut off (the template edit is cheap to redo; never lose the job)."""
+    n = 0
+    jid = job["id"]
+    if (job.get("analysis") or {}).get("status") == "running":
+        kd._spawn(jid, "analyze", _analyze(jid)); n += 1
+    for v, cur in (job.get("variants") or {}).items():
+        if (cur or {}).get("status") != "running" or v not in VARIANTS:
+            continue
+        if str(cur.get("step", "")).startswith(("Cắt vùng", "Nano Banana 3 đang sửa vùng", "Đang xếp hàng sửa vùng")):
+            cur.update(status="done" if cur.get("media_id") else "failed", step="Sửa vùng bị ngắt do deploy",
+                       error="Server khởi động lại giữa lúc sửa vùng — bấm Sửa vùng lại")
+            kd._save(job)
+            continue
+        if cur.get("rid"):
+            kd._spawn(jid, v, _resume_variant(jid, v, int(cur["rid"]))); n += 1
+        else:
+            kd._spawn(jid, v, _run_variant(jid, v)); n += 1
+    return n
+
+
+async def _resume_variant(job_id: str, v: str, rid: int) -> None:
+    """The image request survived the restart: wait for it, then finalize (no new request, no credit spent)."""
+    try:
+        raw_mid, used = await kd._wait_rid(rid, 3600)
+        if v == "nb3":
+            raw_mid = await kd._clean_star(raw_mid)
+        p = await ps._media_path(raw_mid)
+        if p is None:
+            raise RuntimeError("không tải được ảnh vừa tạo")
+        job = kd.load(job_id)
+        png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"])
+        mid = ps._save_local_media(png)
+        if v == "gpt" and (not used or used.startswith("OPENAI:")):
+            used = "GPT Image (Codex · gói ChatGPT)"
+
+        def f(j):
+            kd._push_result(j, v, mid, used, "Vẽ lên khuôn (nối lại sau khi server khởi động lại)")
+            j["variants"][v].update(raw_media_id=raw_mid, fit=info)
+        await kd._update(job_id, f)
+    except Exception as exc:  # noqa: BLE001
+        await kd._set_var(job_id, v, status="failed", step="Lỗi", error=kd._friendly(str(exc)))
