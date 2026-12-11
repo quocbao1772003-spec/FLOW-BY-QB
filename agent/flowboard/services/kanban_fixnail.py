@@ -109,7 +109,8 @@ def fix_prompt(turned: bool, note: str = "") -> str:
         + (f" Note from the reviewer: {note.strip()[:300]}" if note and note.strip() else ""))
 
 
-async def run(photo_id: int, box: dict, row: int, col: int, note: str, user_id: Optional[int]) -> None:
+async def run(photo_id: int, box: dict, row: int, col: int, note: str, user_id: Optional[int],
+              pick: Optional[str] = None) -> None:
     from flowboard.services import kanban_finish as fin
     from flowboard.services import nail_orient
 
@@ -161,7 +162,7 @@ async def run(photo_id: int, box: dict, row: int, col: int, note: str, user_id: 
         last = ""
         for attempt in range(2):
             try:
-                raw_mid, used = await ps._edit(card_id, photo_id, crop_mid, cell_mid, prompt, user_id)
+                raw_mid, used = await ps._edit(card_id, photo_id, crop_mid, cell_mid, prompt, user_id, pick=pick)
                 break
             except Exception as exc:  # noqa: BLE001
                 last = str(exc)[:200]
@@ -209,10 +210,10 @@ async def run(photo_id: int, box: dict, row: int, col: int, note: str, user_id: 
         _RUNNING.discard(photo_id)
 
 
-def start(photo_id: int, box: dict, row: int, col: int, note: str = "") -> None:
+def start(photo_id: int, box: dict, row: int, col: int, note: str = "", model: Optional[str] = None) -> None:
     uid = users.current_user_id.get()
     _set_fix(photo_id, status="running", step="Đang xếp hàng", box=box, row=row, col=col)
-    t = asyncio.get_event_loop().create_task(run(photo_id, box, row, col, note, uid))
+    t = asyncio.get_event_loop().create_task(run(photo_id, box, row, col, note, uid, model))
     _BG.add(t)
     t.add_done_callback(_BG.discard)
 

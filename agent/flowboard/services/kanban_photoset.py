@@ -636,12 +636,12 @@ def safe_prompt(prompt: str, level: int = 0) -> str:
 
 
 async def _edit(card_id: int, photo_id: int, src: str, white: str, prompt: str, user_id: Optional[int],
-                model: str = MODEL) -> tuple[str, str]:
+                model: str = MODEL, pick: Optional[str] = None) -> tuple[str, str]:
     """edit_image with the UNSAFE ladder: safe prompt first, softer prompt, then NB2.1."""
     last: Optional[Exception] = None
     for level, mdl in ((0, model),) + UNSAFE_LADDER:
         try:
-            return await _edit_once(card_id, photo_id, src, white, safe_prompt(prompt, level), user_id, mdl)
+            return await _edit_once(card_id, photo_id, src, white, safe_prompt(prompt, level), user_id, mdl, pick)
         except RuntimeError as exc:
             if not is_unsafe(str(exc)):
                 raise
@@ -651,7 +651,7 @@ async def _edit(card_id: int, photo_id: int, src: str, white: str, prompt: str, 
 
 
 async def _edit_once(card_id: int, photo_id: int, src: str, white: str, prompt: str, user_id: Optional[int],
-                     model: str = MODEL) -> tuple[str, str]:
+                     model: str = MODEL, pick: Optional[str] = None) -> tuple[str, str]:
     """One edit_image request, waited on. Returns (raw media id, model that really rendered it)."""
     from flowboard.worker.processor import get_worker
 
@@ -663,6 +663,9 @@ async def _edit_once(card_id: int, photo_id: int, src: str, white: str, prompt: 
     }
     if model != MODEL:
         params.pop("thinking_level", None)
+    from flowboard.services import model_pick
+
+    params = model_pick.apply(params, pick)  # Owner 11/12: model chọn tay
     if user_id is not None:
         params["_user_id"] = user_id
     with get_session() as s:

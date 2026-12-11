@@ -334,3 +334,36 @@ def test_no_chrome_window_moves_job_to_next_account(client):
     seen.clear()
     asyncio.run(processor._run_on_accounts(handler, "gen_image", {}))
     assert seen == ["b@x.test"]
+
+
+def test_user_picked_model_never_swapped_and_reports_quota(client):
+    _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+    _connect("b@x.test", "inst-BBBBBBBBBBBBBBBB")
+    seen = []
+
+    async def handler(params):
+        seen.append((flow_client.user_info["email"], params.get("image_model")))
+        return {}, "BOQ_QUOTA_DAILY"
+
+    from flowboard.services import model_pick
+
+    params = model_pick.apply({"prompt": "p", "thinking_level": "MED"}, "NANO_BANANA_2_1")
+    assert params["_user_model"] and "thinking_level" not in params
+    _, err = asyncio.run(processor._run_on_accounts(handler, "edit_image", params))
+    assert seen == [("a@x.test", "NANO_BANANA_2_1"), ("b@x.test", "NANO_BANANA_2_1")]
+    assert err.startswith("MODEL_QUOTA") and "Nano Banana 3" in err
+    # whole accounts are not exhausted: an auto job still runs
+    assert all(not a["exhausted"] for a in account_pool.snapshot()["accounts"])
+    from flowboard.services import kanban as kb
+    assert kb.friendly_error(err).startswith("Hết lượt Nano Banana 2.1")
+    assert model_pick.norm("OPENAI:gpt-image-2.6-sunburst") == "GPT" and model_pick.norm("x") == "auto"
+
+
+def test_pick_variants_swaps_by_model():
+    from flowboard.services import kanban_design as kd
+
+    j = {}
+    assert kd.pick_variants(j, ["gpt", "nb3"], None) == ["gpt", "nb3"] and j["model_pick"] == "auto"
+    assert kd.pick_variants(j, ["gpt", "nb3"], "GPT") == ["gpt"] and j["model_pick"] == "GPT"
+    assert kd.pick_variants(j, ["gpt", "nb3"], "NANO_BANANA_2_1") == ["nb3"]
+    assert kd.pick_variants(j, ["real"], "GPT") == ["real"]

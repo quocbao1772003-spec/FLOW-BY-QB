@@ -38,6 +38,7 @@ from flowboard.db import get_session
 from flowboard.db.models import Request
 from flowboard.services import kanban as kb
 from flowboard.services import kanban_photoset as ps
+from flowboard.services import model_pick as mp
 from flowboard.services import users
 
 logger = logging.getLogger(__name__)
@@ -504,20 +505,40 @@ def _friendly(err: str) -> str:
     return kb.friendly_error(e)
 
 
-async def _flow_image(prompt: str, refs: list[str], source: Optional[str] = None) -> tuple[str, str]:
+def _job_pick() -> str:
+    """Model the user picked for the running job (Owner 11/12 model picker); 'auto' when none."""
+    cur = _CUR.get()
+    if not cur:
+        return mp.AUTO
+    try:
+        return mp.norm(load(cur[0]).get("model_pick"))
+    except Exception:  # noqa: BLE001
+        return mp.AUTO
+
+
+async def _flow_image(prompt: str, refs: list[str], source: Optional[str] = None,
+                      pick: Optional[str] = None) -> tuple[str, str]:
+    pick = mp.norm(pick) if pick else _job_pick()
     params: dict[str, Any] = {
         "prompt": ps.safe_prompt(prompt), "ref_media_ids": refs, "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE",
         "image_model": ps.MODEL, **ps.NB3_PARAMS,
     }
     if source:
         params["source_media_id"] = source
+    params = mp.apply(params, pick)
+    ladder = ((0, ps.MODEL),) + ps.UNSAFE_LADDER
+    if pick != mp.AUTO:  # a hand-picked model never silently becomes another one
+        ladder = tuple((lv, params["image_model"]) for lv, _ in ladder)
     last: Optional[Exception] = None
-    for level, mdl in ((0, ps.MODEL),) + ps.UNSAFE_LADDER:
+    for level, mdl in ladder:
         params["prompt"], params["image_model"] = ps.safe_prompt(prompt, level), mdl
         if mdl != ps.MODEL:
             params.pop("thinking_level", None)
         try:
-            raw, used = await _request("edit_image" if source else "gen_image", dict(params))
+            raw, used = await _request("edit_image" if source else "gen_image", dict(params),
+                                       timeout_s=3600 if pick == mp.GPT else 1500)
+            if pick == mp.GPT:
+                return raw, gpt_label(used)
             return await _clean_star(raw), used
         except RuntimeError as exc:
             if not ps.is_unsafe(str(exc)):
@@ -682,10 +703,26 @@ async def _run_variant(job_id: str, v: str) -> None:
         await _set_var(job_id, v, status="failed", step="Lỗi", error=_friendly(str(exc)))
 
 
-def generate(job_id: str, variants: list[str]) -> dict:
+def pick_variants(job: dict, variants: list[str], model: Optional[str]) -> list[str]:
+    """Store the picked model on the job; GPT pick -> only the GPT variant, a Flow model -> no GPT variant."""
+    k = mp.norm(model)
+    job["model_pick"] = k
+    if k == mp.AUTO:
+        return variants
+    swap = {"nb3": "gpt"} if k == mp.GPT else {"gpt": "nb3"}
+    out: list[str] = []
+    for v in variants:
+        v = swap.get(v, v)
+        if v not in out:
+            out.append(v)
+    return out
+
+
+def generate(job_id: str, variants: list[str], model: Optional[str] = None) -> dict:
     job = load(job_id)
     if not job.get("form"):
         raise ValueError("Chờ AI phân tích xong (hoặc điền form) rồi mới Gen")
+    variants = pick_variants(job, variants, model)
     for v in variants:
         if v not in VARIANTS:
             raise ValueError(f"bản không hợp lệ: {v}")
@@ -877,7 +914,7 @@ def edit_prompt(req: str) -> str:
             "edge at the bottom; real glossy gel look, no shadow, no text, no watermark.")
 
 
-async def _run_edit(job_id: str, v: str, box: dict, req: str) -> None:
+async def _run_edit(job_id: str, v: str, box: dict, req: str, model: Optional[str] = None) -> None:
     from PIL import Image
 
     from flowboard.services import kanban_fixnail as fx
@@ -898,8 +935,8 @@ async def _run_edit(job_id: str, v: str, box: dict, req: str) -> None:
         buf = io.BytesIO()
         crop.save(buf, "PNG")
         crop_mid = ps._save_local_media(buf.getvalue())
-        await _set_var(job_id, v, step="Nano Banana 3 đang sửa vùng")
-        raw_mid, used = await _flow_image(edit_prompt(req), [], source=crop_mid)
+        await _set_var(job_id, v, step=f"{mp.label(model) if model else 'Nano Banana 3'} đang sửa vùng")
+        raw_mid, used = await _flow_image(edit_prompt(req), [], source=crop_mid, pick=model or mp.AUTO)
         rp = await ps._media_path(raw_mid)
         if rp is None:
             raise RuntimeError("không tải được ảnh sửa")
@@ -918,7 +955,7 @@ async def _run_edit(job_id: str, v: str, box: dict, req: str) -> None:
                        step="Sửa vùng lỗi", error=_friendly(str(exc)))
 
 
-def edit(job_id: str, v: str, box: dict, req: str) -> dict:
+def edit(job_id: str, v: str, box: dict, req: str, model: Optional[str] = None) -> dict:
     job = load(job_id)
     cur = job["variants"].get(v) or {}
     if v not in VARIANTS or not cur.get("media_id"):
@@ -932,7 +969,7 @@ def edit(job_id: str, v: str, box: dict, req: str) -> dict:
     cur.pop("error", None)
     job["variants"][v] = cur
     _save(job)
-    _spawn(job_id, v, _run_edit(job_id, v, box, req))
+    _spawn(job_id, v, _run_edit(job_id, v, box, req, model))
     return job
 
 

@@ -162,6 +162,9 @@ export const OMNI_FLASH_DURATIONS: OmniFlashDuration[] = [4, 6, 8, 10];
 
 interface SettingsState {
   imageModel: ImageModelKey;
+  /** Owner 11/12: "Tự động" = worker fallback NB3 -> NB2.1 -> other account. Off = run exactly imageModel. */
+  imageModelAuto: boolean;
+  setImageModelAuto(on: boolean): void;
   videoQuality: VideoQuality;
   videoModel: VideoModelFamily;
   omniFlashDuration: OmniFlashDuration;
@@ -175,6 +178,7 @@ const STORAGE_KEY = "flowboard.settings.v1";
 
 interface PersistShape {
   imageModel?: ImageModelKey;
+  imageModelAuto?: boolean;
   videoQuality?: VideoQuality;
   videoModel?: VideoModelFamily;
   omniFlashDuration?: OmniFlashDuration;
@@ -193,7 +197,8 @@ function loadPersisted(): PersistShape {
 
 function persist(state: PersistShape): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const prev = loadPersisted();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prev, ...state }));
   } catch {
     // Storage disabled / quota — non-fatal, just lose persistence.
   }
@@ -206,6 +211,12 @@ const VALID_VIDEO_QUALITIES: VideoQuality[] = ["fast", "lite", "quality", "lite_
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   imageModel: isImageModelKey(persisted.imageModel) && persisted.imageModel !== "NANO_BANANA_PRO"
     ? persisted.imageModel : "NANO_BANANA_3",
+  imageModelAuto: persisted.imageModelAuto ?? true,
+  setImageModelAuto(on) {
+    // auto runs on Flow (NB3 first) -> keep imageModel a Flow model so OpenAI-only paths stay off
+    set(on ? { imageModelAuto: true, imageModel: "NANO_BANANA_3" } : { imageModelAuto: false });
+    persist(on ? { imageModelAuto: true, imageModel: "NANO_BANANA_3" } : { imageModelAuto: false });
+  },
   videoQuality:
     persisted.videoQuality && VALID_VIDEO_QUALITIES.includes(persisted.videoQuality)
       ? persisted.videoQuality
@@ -213,9 +224,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   videoModel: persisted.videoModel ?? "veo",
   omniFlashDuration: persisted.omniFlashDuration ?? 4,
   setImageModel(model) {
-    set({ imageModel: model });
+    set({ imageModel: model, imageModelAuto: false });
     persist({
       imageModel: model,
+      imageModelAuto: false,
       videoQuality: get().videoQuality,
       videoModel: get().videoModel,
       omniFlashDuration: get().omniFlashDuration,
@@ -249,3 +261,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     });
   },
 }));
+
+/** Chip value "auto" = Tự động (worker fallback). */
+export const AUTO_MODEL = "auto" as const;
+export type ImageModelPick = ImageModelKey | typeof AUTO_MODEL;
+export const AUTO_CHIP_OPTION = {
+  value: AUTO_MODEL as ImageModelPick,
+  label: "Tự động",
+  menuLabel: "Tự động (NB3 → 2.1 → tài khoản khác)",
+  hint: "Hết lượt thì tự chuyển model/tài khoản",
+};
+
+/** Request fields for the current pick: auto -> NB3 + fallback; a model -> exactly that model. */
+export function imageModelParams(): { image_model: ImageModelKey; _user_model?: boolean; strict_model?: boolean } {
+  const st = useSettingsStore.getState();
+  return st.imageModelAuto ? { image_model: "NANO_BANANA_3" } : { image_model: st.imageModel, _user_model: true, ...(isOpenAiModel(st.imageModel) ? {} : { strict_model: true }) };
+}

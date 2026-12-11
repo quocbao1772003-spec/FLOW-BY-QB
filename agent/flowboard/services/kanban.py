@@ -344,6 +344,9 @@ def friendly_error(err: str) -> str:
     """Owner 09/12: raw Google errors ('BOQ_RPC_7_PERMISSION_DENIED — )]}'…') told him nothing."""
     e = str(err or "")
     u = e.upper()
+    if u.startswith("MODEL_QUOTA"):
+        # Owner 11/12: model chọn tay hết lượt -> báo rõ + gợi ý model khác.
+        return e.split(" — ", 1)[0].split(": ", 1)[-1][:300]
     if u.startswith("ALL_ACCOUNTS_BUSY"):
         # Owner 10/12: chỉ báo khi mọi tài khoản hết lượt/bị chặn, kèm giờ có lượt lại.
         return e.split(" — ", 1)[0].split(": ", 1)[-1][:300]
@@ -731,9 +734,10 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
                     return
                 params = dict(r.params or {})
                 params["prompt"] = ps.safe_prompt((p.reject or {}).get("prompt") or params.get("prompt") or "", level)
-                params["image_model"] = model
-                if model != ps.MODEL:
-                    params.pop("thinking_level", None)
+                if not params.get("_user_model"):  # a model picked by hand is never swapped
+                    params["image_model"] = model
+                    if model != ps.MODEL:
+                        params.pop("thinking_level", None)
                 nreq = Request(node_id=None, type="edit_image", params=params, status="queued")
                 s.add(nreq)
                 s.commit()
@@ -743,7 +747,7 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
                 s.add(p)
                 s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True,
                                     text=f"Ảnh {p.label or p.id}: Google chặn (bộ lọc nội dung) → tự đổi câu lệnh"
-                                         f"{' + Nano Banana 2.1' if model != ps.MODEL else ''}, thử lại lần {step}."))
+                                         f"{' + Nano Banana 2.1' if model != ps.MODEL and not params.get('_user_model') else ''}, thử lại lần {step}."))
                 s.commit()
                 from flowboard.worker.processor import get_worker
                 get_worker().enqueue(rid)
@@ -783,7 +787,7 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
         return
 
 
-async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
+async def regenerate_photo(photo_id: int, user_id: Optional[int], model: Optional[str] = None) -> None:
     token = users.current_user_id.set(user_id)
     try:
         with get_session() as s:
@@ -813,6 +817,9 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int]) -> None:
             "image_resolution": "2k", "thinking_level": "medium", "strict_model": True,
             "_kanban_photo_id": photo_id,
         }
+        from flowboard.services import model_pick
+
+        params = model_pick.apply(params, model)  # Owner 11/12: ô chọn model
         if user_id is not None:
             params["_user_id"] = user_id
         with get_session() as s:
@@ -897,7 +904,7 @@ async def _star_only_fix(p: KanbanPhoto, amin: float) -> bool:
     return True
 
 
-def start_regenerate(photo_id: int) -> None:
+def start_regenerate(photo_id: int, model: Optional[str] = None) -> None:
     uid = users.current_user_id.get()
     loop = asyncio.get_event_loop()
-    loop.create_task(regenerate_photo(photo_id, uid))
+    loop.create_task(regenerate_photo(photo_id, uid, model))

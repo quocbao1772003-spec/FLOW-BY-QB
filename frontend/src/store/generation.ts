@@ -3,7 +3,7 @@ import { ensureBoardProject, createRequest, getRequest, getHealth, patchNode } f
 import { generateVideoUi, VIDEO_STEPS, type VideoUiRequest } from "../api/videoUi";
 import { api } from "../api/client";
 import { useBoardStore } from "./board";
-import { useSettingsStore, isOpenAiModel } from "./settings";
+import { useSettingsStore, isOpenAiModel, imageModelParams } from "./settings";
 
 const VIDEO_UI_ASPECT = (a?: string): "16:9" | "9:16" => (a && a.includes("PORTRAIT") ? "9:16" : "16:9");
 
@@ -414,7 +414,7 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
           variant_count: variantCount,
           // User's image model preference from the Settings panel.
           // Backend resolves the nickname → real Flow model identifier.
-          image_model: useSettingsStore.getState().imageModel,
+          ...imageModelParams(),
         };
         if (refMediaIds.length > 0) {
           params.ref_media_ids = refMediaIds;
@@ -687,7 +687,7 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
           ref_media_ids: opts.refMediaIds ?? [],
           aspect_ratio: opts.aspectRatio ?? "IMAGE_ASPECT_RATIO_LANDSCAPE",
           paygate_tier: get().paygateTier ?? "PAYGATE_TIER_ONE",
-          image_model: useSettingsStore.getState().imageModel,
+          ...imageModelParams(),
         },
       });
     } catch (err) {

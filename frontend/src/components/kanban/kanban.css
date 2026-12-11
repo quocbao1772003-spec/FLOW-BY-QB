@@ -275,3 +275,10 @@ button.kb-label{border:none}
 .kb-fix-cell:hover{background:rgba(255,216,77,.18)}
 .kb-fix-cell.on{border:2px solid #f2b400;background:rgba(255,216,77,.25)}
 .kb-btn-fix{color:#1a1400;background:#ffd84d;border-color:#ffd84d;gap:6px}
+/* Ô chọn model (Owner 11/12) */
+.kb-model{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg-2);white-space:nowrap}
+.kb-model__lbl{color:var(--fg-3)}
+.kb-model select{height:28px;max-width:230px;padding:0 6px;border:1px solid var(--border-1,#d0d0d8);border-radius:7px;background:var(--bg-1,#fff);color:var(--fg-0);font-size:12px}
+.kb-model--compact .kb-model__lbl{display:none}
+.kb-model--compact select{height:26px;max-width:110px}
+@media (max-width:640px){.kb-model__lbl{display:none}.kb-model select{max-width:120px}}

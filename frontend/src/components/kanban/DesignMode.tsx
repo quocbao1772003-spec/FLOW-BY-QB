@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ModelPicker, modelParam } from "./ModelPicker";
 import { IconClose, IconUpload } from "../../canvas/icons";
 import { mediaUrl, thumbUrl, uploadImageLocal } from "../../api/client";
 import { IMAGE_ACCEPT, browserCanPreview, clipboardImages, imageFiles } from "../../lib/imageFiles";
@@ -136,7 +137,7 @@ export function DesignMode({ collection, disabled, onChoice }: {
     if (!job || !form) return;
     setErr(""); setBusy("gen");
     try {
-      const j = await design.generate(job.id, vs, form);
+      const j = await design.generate(job.id, vs, form, modelParam());
       setJob(j); setDirty(false);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     setBusy("");
@@ -280,6 +281,7 @@ export function DesignMode({ collection, disabled, onChoice }: {
             <button type="button" className="page__cta kd-btn" onClick={() => void gen(["nb3", "gpt", "clawzy"])} disabled={lock}>
               {busy === "gen" ? <><span className="kb-spin" aria-hidden="true" />Đang gửi…</> : anyResult ? "Gen lại cả 3 bản" : "Gen 3 bản"}
             </button>
+            <ModelPicker />
             <span className="kb-new__hint">Cả 3 bản: nền trắng, khay 2 hàng × 5 móng, đầu nhọn hướng xuống.</span>
           </div>
         </section>
@@ -344,7 +346,7 @@ export function DesignMode({ collection, disabled, onChoice }: {
           title={CARDS.find((c) => c.v === editing)!.t}
           onClose={() => setEditing(null)}
           onSubmit={async (box, req) => {
-            const j = await design.edit(job.id, editing, box, req);
+            const j = await design.edit(job.id, editing, box, req, modelParam());
             setJob(j);
             setEditing(null);
           }}
@@ -393,6 +395,7 @@ export function RegionEditor({ mediaId, title, onClose, onSubmit }: {
           onChange={(e) => setReq(e.target.value)} disabled={busy} />
         {err && <span className="kb-new__err">{err}</span>}
         <div className="kb-btnrow kd-ed__f">
+          <ModelPicker compact />
           <button type="button" className="accounts-btn" onClick={onClose} disabled={busy}>Huỷ</button>
           <button type="button" className="page__cta kd-btn" disabled={busy || !box || req.trim().length < 2}
             onClick={async () => {

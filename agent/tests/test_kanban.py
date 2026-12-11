@@ -97,7 +97,7 @@ def test_photo_reject_regenerates_and_completes(client, monkeypatch):
     enq = []
     monkeypatch.setattr("flowboard.worker.processor.get_worker", lambda: type("W", (), {"enqueue": lambda self, r: enq.append(r)})())
     started = []
-    monkeypatch.setattr(kb, "start_regenerate", lambda pid: started.append(pid))
+    monkeypatch.setattr(kb, "start_regenerate", lambda pid, model=None: started.append(pid))
 
     assert client.post(f"/api/kanban/photos/{ph['Hộp']['id']}/reject", json={}).status_code == 422
     r = client.post(f"/api/kanban/photos/{ph['Hộp']['id']}/reject",

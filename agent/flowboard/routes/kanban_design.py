@@ -58,6 +58,7 @@ async def save_form(job_id: str, body: FormIn):
 class GenIn(BaseModel):
     variants: List[str] = ["nb3", "gpt", "clawzy"]
     form: dict[str, Any] | None = None
+    model: str | None = Field(default=None, max_length=40)
 
 
 @router.post("/jobs/{job_id}/generate")
@@ -66,7 +67,7 @@ async def generate(job_id: str, body: GenIn):
     if body.form:
         await kd.save_form(job_id, body.form)
     try:
-        return kd.view(kd.generate(job_id, body.variants))
+        return kd.view(kd.generate(job_id, body.variants, body.model))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
 
@@ -74,6 +75,7 @@ async def generate(job_id: str, body: GenIn):
 class EditIn(BaseModel):
     box: dict[str, float]
     request: str = Field(min_length=2, max_length=500)
+    model: str | None = Field(default=None, max_length=40)
 
 
 @router.post("/jobs/{job_id}/variants/{variant}/edit")
@@ -82,7 +84,7 @@ async def region_edit(job_id: str, variant: str, body: EditIn):
     if not all(k in body.box for k in ("x", "y", "w", "h")):
         raise HTTPException(422, "Vùng chọn thiếu x/y/w/h")
     try:
-        return kd.view(kd.edit(job_id, variant, body.box, body.request))
+        return kd.view(kd.edit(job_id, variant, body.box, body.request, body.model))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
 
@@ -133,6 +135,7 @@ async def create_theme_job(body: ThemeJobIn):
 class ThemeAnalyzeIn(BaseModel):
     theme: str | None = Field(default=None, max_length=600)
     template: str | None = Field(default=None, max_length=40)
+    model: str | None = Field(default=None, max_length=40)
 
 
 @router.post("/theme/jobs/{job_id}/analyze")
@@ -168,6 +171,6 @@ async def theme_generate(job_id: str, body: ThemeGenIn):
             await kd._update(job_id, f)
         if body.form:
             await kt.save_form(job_id, body.form)
-        return kd.view(kt.generate(job_id, body.variants))
+        return kd.view(kt.generate(job_id, body.variants, body.model))
     except ValueError as exc:
         raise HTTPException(422, str(exc))

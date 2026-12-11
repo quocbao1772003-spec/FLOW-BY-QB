@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ModelPicker, modelParam } from "./ModelPicker";
 import { IconClose, IconUpload } from "../../canvas/icons";
 import { mediaUrl, thumbUrl, uploadImageLocal } from "../../api/client";
 import { IMAGE_ACCEPT, browserCanPreview, clipboardImages, imageFiles } from "../../lib/imageFiles";
@@ -103,7 +104,7 @@ export function ThemeMode({ collection, disabled, onChoice }: {
   async function gen(vs: V[]) {
     if (!job || !form) return;
     setErr(""); setBusy("gen");
-    try { setJob(await api.generate(job.id, vs, form, tpl || undefined)); setDirty(false); }
+    try { setJob(await api.generate(job.id, vs, form, tpl || undefined, modelParam())); setDirty(false); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     setBusy("");
   }
@@ -298,6 +299,7 @@ export function ThemeMode({ collection, disabled, onChoice }: {
             <button type="button" className="page__cta kd-btn" onClick={() => void gen(["gpt", "nb3"])} disabled={lock}>
               {busy === "gen" ? <><span className="kb-spin" aria-hidden="true" />Đang gửi…</> : anyResult ? "Tạo lại cả 2 bản" : "Tạo 2 bản"}
             </button>
+            <ModelPicker />
             <span className="kb-new__hint">Vẽ lên khuôn {tpls.find((t) => t.key === (tpl || job?.template))?.label || ""} → chuẩn ảnh nền trắng Handora (1080, chóp 514/838, khe 6px).</span>
           </div>
         </section>
@@ -353,7 +355,7 @@ export function ThemeMode({ collection, disabled, onChoice }: {
       {editing && job && job.variants[editing]?.media_id && (
         <RegionEditor mediaId={job.variants[editing]!.media_id!} title={CARDS.find((c) => c.v === editing)!.t}
           onClose={() => setEditing(null)}
-          onSubmit={async (box, req) => { setJob(await api.edit(job.id, editing, box, req)); setEditing(null); }} />
+          onSubmit={async (box, req) => { setJob(await api.edit(job.id, editing, box, req, modelParam())); setEditing(null); }} />
       )}
     </div>
   );

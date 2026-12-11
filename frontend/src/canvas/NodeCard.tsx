@@ -7,7 +7,9 @@ import {
   useSettingsStore,
   OMNI_FLASH_DURATIONS,
   imageModelChipOptions,
-  type ImageModelKey,
+  AUTO_MODEL,
+  AUTO_CHIP_OPTION,
+  type ImageModelPick,
   type OmniFlashDuration,
 } from "../store/settings";
 import { useHasOpenAiKey, useOpenAiModels } from "../store/openaiKey";
@@ -2000,6 +2002,9 @@ export function NodeCard(props: NodeProps<FlowNode>) {
   const setVideoQuality = useSettingsStore((s) => s.setVideoQuality);
   const imageModel = useSettingsStore((s) => s.imageModel);
   const setImageModel = useSettingsStore((s) => s.setImageModel);
+  const imageModelAuto = useSettingsStore((s) => s.imageModelAuto);
+  const setImageModelAuto = useSettingsStore((s) => s.setImageModelAuto);
+  const pickImageModel = (v: ImageModelPick) => (v === AUTO_MODEL ? setImageModelAuto(true) : setImageModel(v));
   const hasOpenAiKey = useHasOpenAiKey();
   const openAiModels = useOpenAiModels();
   const [mentions, setMentions] = useState<{
@@ -2527,11 +2532,11 @@ export function NodeCard(props: NodeProps<FlowNode>) {
                 ariaLabel="Video model"
               />
             ) : (
-              <ChipSelect<ImageModelKey>
-                value={imageModel}
+              <ChipSelect<ImageModelPick>
+                value={imageModelAuto ? AUTO_MODEL : imageModel}
                 heading="Model ảnh"
-                options={imageModelChipOptions(hasOpenAiKey, true, openAiModels)}
-                onChange={setImageModel}
+                options={[AUTO_CHIP_OPTION, ...imageModelChipOptions(hasOpenAiKey, true, openAiModels)]}
+                onChange={pickImageModel}
                 title="Model tạo ảnh — áp dụng cho các lần tạo ảnh tiếp theo (giống mục Cài đặt)"
                 ariaLabel="Image model"
               />

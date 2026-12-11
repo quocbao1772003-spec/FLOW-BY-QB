@@ -721,12 +721,13 @@ async def _run_variant(job_id: str, v: str) -> None:
         await kd._set_var(job_id, v, status="failed", step="Lỗi", error=kd._friendly(str(exc)))
 
 
-def generate(job_id: str, variants: list[str]) -> dict:
+def generate(job_id: str, variants: list[str], model: Optional[str] = None) -> dict:
     job = kd.load(job_id)
     if job.get("mode") != "theme":
         raise ValueError("phiên này không phải Redesign theo chủ đề")
     if not job.get("form"):
         raise ValueError("Chờ AI đọc ảnh xong rồi mới tạo")
+    variants = kd.pick_variants(job, variants, model)
     for v in variants:
         if v not in VARIANTS:
             raise ValueError(f"bản không hợp lệ: {v}")

@@ -58,9 +58,10 @@ export const design = {
   get: (id: string) => call<DJob>("GET", `/jobs/${id}`),
   reanalyze: (id: string) => call<DJob>("POST", `/jobs/${id}/analyze`),
   saveForm: (id: string, form: DForm) => call<DJob>("PUT", `/jobs/${id}/form`, { form }),
-  generate: (id: string, variants: VariantKey[], form?: DForm) => call<DJob>("POST", `/jobs/${id}/generate`, { variants, form }),
-  edit: (id: string, v: VariantKey, box: Box, request: string) =>
-    call<DJob>("POST", `/jobs/${id}/variants/${v}/edit`, { box, request }),
+  generate: (id: string, variants: VariantKey[], form?: DForm, model?: string) =>
+    call<DJob>("POST", `/jobs/${id}/generate`, { variants, form, model }),
+  edit: (id: string, v: VariantKey, box: Box, request: string, model?: string) =>
+    call<DJob>("POST", `/jobs/${id}/variants/${v}/edit`, { box, request, model }),
   pick: (id: string, v: VariantKey, index: number) => call<DJob>("POST", `/jobs/${id}/variants/${v}/pick`, { index }),
 };
 
@@ -95,9 +96,9 @@ export const theme = {
   reanalyze: (id: string, themeText?: string, template?: string) =>
     call<TJob>("POST", `/theme/jobs/${id}/analyze`, { theme: themeText, template }),
   get: (id: string) => call<TJob>("GET", `/jobs/${id}`),
-  generate: (id: string, variants: ("gpt" | "nb3")[], form?: TForm, template?: string) =>
-    call<TJob>("POST", `/theme/jobs/${id}/generate`, { variants, form, template }),
-  edit: (id: string, v: "gpt" | "nb3", box: Box, request: string) =>
-    call<TJob>("POST", `/jobs/${id}/variants/${v}/edit`, { box, request }),
+  generate: (id: string, variants: ("gpt" | "nb3")[], form?: TForm, template?: string, model?: string) =>
+    call<TJob>("POST", `/theme/jobs/${id}/generate`, { variants, form, template, model }),
+  edit: (id: string, v: "gpt" | "nb3", box: Box, request: string, model?: string) =>
+    call<TJob>("POST", `/jobs/${id}/variants/${v}/edit`, { box, request, model }),
   pick: (id: string, v: "gpt" | "nb3", index: number) => call<TJob>("POST", `/jobs/${id}/variants/${v}/pick`, { index }),
 };

@@ -9,6 +9,7 @@ import {
   type KbBoard, type KbBoardSummary, type KbCard, type KbPhoto,
 } from "./api";
 import { NewCardDialog } from "./NewCardDialog";
+import { ModelPicker, modelParam } from "./ModelPicker";
 import "./kanban.css";
 import { IMAGE_ACCEPT } from "../../lib/imageFiles";
 
@@ -760,9 +761,10 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                           : p.status === "failed" ? <>Lỗi: {p.reject.error}</>
                           : p.status === "pending" ? <>Đã tạo lại, chờ anh duyệt</>
                           : p.status === "approved" ? <>Đã duyệt bản mới</> : <>Đã từ chối</>}
+                        {p.status === "failed" && <span style={{ marginLeft: "auto" }}><ModelPicker compact /></span>}
                         {p.status === "failed" && (
-                          <button type="button" className="accounts-btn" style={{ marginLeft: "auto", height: 26 }}
-                            disabled={doing.has(p.id)} onClick={() => void act(p.id, () => kb.regenerate(p.id))}>
+                          <button type="button" className="accounts-btn" style={{ height: 26 }}
+                            disabled={doing.has(p.id)} onClick={() => void act(p.id, () => kb.regenerate(p.id, modelParam()))}>
                             {doing.has(p.id) ? "Đang gửi…" : "Thử lại"}
                           </button>
                         )}
@@ -994,7 +996,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
     if (!fix?.sel || !fix.pick) return;
     setBusy(true);
     try {
-      onPhoto(await kb.fixNail(p.id, { ...fix.sel, ...fix.pick, note: fix.note }));
+      onPhoto(await kb.fixNail(p.id, { ...fix.sel, ...fix.pick, note: fix.note, model: modelParam() }));
       setFix(null);
       onChanged();
     } catch (e) {
@@ -1023,7 +1025,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
     if (!chips.length && !reason.trim()) return;
     setBusy(true);
     try {
-      onPhoto(await kb.reject(p.id, reason.trim(), chips));
+      onPhoto(await kb.reject(p.id, reason.trim(), chips, modelParam()));
       onChanged();
       onIndex((index + 1) % photos.length);
     } catch (e) {
@@ -1093,6 +1095,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
               <button type="button" className="accounts-btn" disabled={busy || p.status === "approved"} onClick={() => void approve()}>
                 {p.status === "approved" ? "Đã duyệt" : "Duyệt ảnh này"}
               </button>
+              <ModelPicker compact />
               <button type="button" className="accounts-btn kb-btn-bad" disabled={busy || (!chips.length && !reason.trim())} onClick={() => void reject()}>
                 <Ic d={P.x} /> {busy ? "Đang gửi…" : "Từ chối · tạo lại"}
               </button>
@@ -1107,7 +1110,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
         )}
         {fix && (
           <div className="kb-rej kb-fix" style={{ borderColor: "var(--accent-tint)" }}>
-            <div className="kb-rej__h"><Ic d={P.zap} style={{ color: "var(--accent-0)" }} />Sửa móng này<small>Nano Banana 3</small></div>
+            <div className="kb-rej__h"><Ic d={P.zap} style={{ color: "var(--accent-0)" }} />Sửa móng này</div>
             <div className="kb-rej__ai">
               1. Kéo chuột khoanh <b>1 móng</b> trên ảnh {fix.sel ? "✓" : ""}<br />
               2. Bấm móng mẫu tương ứng trên ảnh nền trắng {fix.pick ? "✓" : ""}
@@ -1127,6 +1130,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
             <textarea className="kb-ta" placeholder="Ghi chú thêm (không bắt buộc), vd: con bọ rùa phải ở đầu móng" value={fix.note}
               onChange={(e) => setFix({ ...fix, note: e.target.value })} />
             <div className="kb-btnrow">
+              <ModelPicker compact />
               <button type="button" className="accounts-btn" onClick={() => setFix(null)}>Huỷ</button>
               <button type="button" className="accounts-btn kb-btn-fix" disabled={busy || !fix.sel || !fix.pick} onClick={() => void sendFix()}>
                 {busy ? "Đang gửi…" : "Sửa móng này"}

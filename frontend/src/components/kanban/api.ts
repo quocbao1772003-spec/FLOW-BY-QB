@@ -134,13 +134,13 @@ export const kb = {
   comment: (id: number, text: string) => call<KbComment>("POST", `/cards/${id}/comments`, { text }),
   addPhoto: (id: number, label: string, media_id: string) => call<KbPhoto>("POST", `/cards/${id}/photos`, { label, media_id }),
   approve: (photoId: number) => call<KbPhoto>("POST", `/photos/${photoId}/approve`),
-  reject: (photoId: number, reason: string, chips: string[]) =>
-    call<KbPhoto>("POST", `/photos/${photoId}/reject`, { reason, chips, regenerate: true }),
-  regenerate: (photoId: number) => call<KbPhoto>("POST", `/photos/${photoId}/regenerate`),
+  reject: (photoId: number, reason: string, chips: string[], model?: string) =>
+    call<KbPhoto>("POST", `/photos/${photoId}/reject`, { reason, chips, regenerate: true, model }),
+  regenerate: (photoId: number, model?: string) => call<KbPhoto>("POST", `/photos/${photoId}/regenerate`, { model }),
   nailPicker: (cardRef: string | number) =>
     call<{ media_id: string; cells: { row: number; col: number; x: number; y: number; w: number; h: number }[] }>(
       "GET", `/cards/${encodeURIComponent(String(cardRef))}/nail-picker`),
-  fixNail: (photoId: number, body: { x: number; y: number; w: number; h: number; row: number; col: number; note?: string }) =>
+  fixNail: (photoId: number, body: { x: number; y: number; w: number; h: number; row: number; col: number; note?: string; model?: string }) =>
     call<KbPhoto>("POST", `/photos/${photoId}/fix-nail`, body),
   updatePhoto: (photoId: number, patch: Record<string, unknown>) => call<KbPhoto>("PATCH", `/photos/${photoId}`, patch),
   deletePhoto: (photoId: number) => call<{ ok: boolean }>("DELETE", `/photos/${photoId}`),

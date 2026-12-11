@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBoardStore } from "../store/board";
 import { useGenerationStore } from "../store/generation";
-import { useSettingsStore, imageModelChipOptions, isOpenAiModel, type ImageModelKey } from "../store/settings";
+import { useSettingsStore, imageModelChipOptions, isOpenAiModel, AUTO_MODEL, AUTO_CHIP_OPTION, type ImageModelPick } from "../store/settings";
 import { useHasOpenAiKey, useOpenAiModels } from "../store/openaiKey";
 import { ChipSelect } from "./ChipSelect";
 import { mediaUrl, uploadImage, uploadImageLocal } from "../api/client";
@@ -36,6 +36,9 @@ export function ImageGenPage() {
   const dispatchGeneration = useGenerationStore((s) => s.dispatchGeneration);
   const imageModel = useSettingsStore((s) => s.imageModel);
   const setImageModel = useSettingsStore((s) => s.setImageModel);
+  const imageModelAuto = useSettingsStore((s) => s.imageModelAuto);
+  const setImageModelAuto = useSettingsStore((s) => s.setImageModelAuto);
+  const pickImageModel = (v: ImageModelPick) => (v === AUTO_MODEL ? setImageModelAuto(true) : setImageModel(v));
   const hasOpenAiKey = useHasOpenAiKey();
   const openAiModels = useOpenAiModels();
   const openResultViewer = useGenerationStore((s) => s.openResultViewer);
@@ -187,12 +190,12 @@ export function ImageGenPage() {
         </h2>
 
         <span className="imagegen-form__label">MODEL</span>
-        <ChipSelect<ImageModelKey>
+        <ChipSelect<ImageModelPick>
           variant="field"
-          value={imageModel}
+          value={imageModelAuto ? AUTO_MODEL : imageModel}
           heading="Model ảnh"
-          options={imageModelChipOptions(hasOpenAiKey, false, openAiModels)}
-          onChange={setImageModel}
+          options={[AUTO_CHIP_OPTION, ...imageModelChipOptions(hasOpenAiKey, false, openAiModels)]}
+          onChange={pickImageModel}
           ariaLabel="Image model"
         />
 

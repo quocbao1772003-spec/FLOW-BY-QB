@@ -1546,9 +1546,17 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
             and is_quota_error(err)
             and not str(err).startswith("ALL_ACCOUNTS")
         ):
-            account_pool.mark_exhausted(client, err)
+            user_model = params.get("image_model") if params.get("_user_model") else None
+            if user_model:
+                # Owner 11/12: a model picked by hand keeps its model; only that model's
+                # quota is marked and the job may try the same model on another account.
+                account_pool.mark_model_out(client, str(user_model), err)
+            else:
+                account_pool.mark_exhausted(client, err)
             tried.append(key)
-            nxt = account_pool.pick_client("flow", exclude=tried + unfit, rotating=True)
+            out_of_model = [account_pool.key_of(c) for c in account_pool.connected_clients()
+                            if user_model and account_pool.model_out(c, str(user_model))]
+            nxt = account_pool.pick_client("flow", exclude=tried + unfit + out_of_model, rotating=True)
             if nxt is not None:
                 nkey = account_pool.key_of(nxt)
                 logger.info("account %s out of quota — retrying on %s", key, nkey)
@@ -1556,7 +1564,11 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
                 account_pool.record_switch(key, nkey, str(err))
                 client = nxt
                 continue
-            if len(tried) > 1 or account_pool.connected_clients()[1:]:
+            if user_model:
+                from flowboard.services import model_pick
+
+                err = model_pick.quota_error(user_model, err)
+            elif len(tried) > 1 or account_pool.connected_clients()[1:]:
                 err = _all_accounts_busy_error(account_pool, tried, err)
         break
     if isinstance(result, dict):

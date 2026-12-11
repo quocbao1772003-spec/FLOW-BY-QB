@@ -814,6 +814,11 @@ class RejectBody(BaseModel):
     reason: str = ""
     chips: list[str] = Field(default_factory=list)
     regenerate: bool = True
+    model: Optional[str] = None  # Owner 11/12: ô chọn model ("auto" | key | "GPT")
+
+
+class ModelBody(BaseModel):
+    model: Optional[str] = None
 
 
 @router.post("/photos/{photo_id}/reject")
@@ -842,12 +847,12 @@ async def reject_photo(photo_id: int, body: RejectBody):
         s.refresh(p)
         out = kb.photo_out(p)
     if body.regenerate:
-        kb.start_regenerate(photo_id)
+        kb.start_regenerate(photo_id, body.model)
     return out
 
 
 @router.post("/photos/{photo_id}/regenerate")
-async def regenerate_photo(photo_id: int):
+async def regenerate_photo(photo_id: int, body: Optional[ModelBody] = None):
     p0 = _photo(photo_id)
     if not (p0.reject or {}).get("reason") and not (p0.reject or {}).get("chips"):
         raise HTTPException(409, "Chưa có lý do từ chối")
@@ -861,7 +866,7 @@ async def regenerate_photo(photo_id: int):
         s.commit()
         s.refresh(p)
         out = kb.photo_out(p)
-    kb.start_regenerate(photo_id)
+    kb.start_regenerate(photo_id, body.model if body else None)
     return out
 
 
@@ -886,6 +891,7 @@ class FixNailBody(BaseModel):
     row: int = Field(ge=0, le=1)
     col: int = Field(ge=0, le=4)
     note: str = ""
+    model: Optional[str] = None
 
 
 @router.post("/photos/{photo_id}/fix-nail")
@@ -897,6 +903,7 @@ async def fix_nail(photo_id: int, body: FixNailBody):
         raise HTTPException(409, "Ảnh này không sửa móng được")
     if p0.status == "regenerating" or ((p0.reject or {}).get("fix") or {}).get("status") == "running":
         raise HTTPException(409, "Ảnh này đang được tạo lại / sửa, chờ xong rồi sửa tiếp")
-    fx.start(photo_id, {"x": body.x, "y": body.y, "w": body.w, "h": body.h}, body.row, body.col, body.note)
+    fx.start(photo_id, {"x": body.x, "y": body.y, "w": body.w, "h": body.h}, body.row, body.col, body.note,
+             model=body.model)
     with get_session() as s:
         return kb.photo_out(s.get(KanbanPhoto, photo_id))
