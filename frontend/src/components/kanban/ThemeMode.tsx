@@ -219,12 +219,22 @@ export function ThemeMode({ collection, disabled, onChoice }: {
             </div>
           </div>
           <div className="kd-nails">
-            <span className="kb-field__l">Hàng trên · trái → phải (hàng dưới = đối xứng gương, code tự đặt)</span>
+            <span className="kb-field__l">Hàng trên · trái → phải — giữ 80–90% bố cục gốc, không thêm element (hàng dưới = 5 mẫu này xáo vị trí {(form.bottom_order ?? [2, 4, 0, 1, 3]).map((k) => "ABCDE"[k]).join(",")}, code tự đặt)</span>
             <div className="kd-nails__grid">
               {form.nails.map((n, i) => (
                 <div key={i} className="kd-nail">
-                  <div className="kd-nail__h"><b>{FINGERS[i]}</b></div>
+                  <div className="kd-nail__h"><b>{"ABCDE"[i]} · {FINGERS[i]}</b></div>
                   {n.orig_vi && <small className="kt-orig" title={n.orig}>Gốc: {n.orig_vi}</small>}
+                  <div className="kt-els">
+                    {n.base_vi && <small className="kt-el"><i className="kt-el__a kt-el__a--base">nền</i>{n.base_vi}</small>}
+                    {!n.elements?.length && <small className="kt-el"><i className="kt-el__a kt-el__a--plain">trơn</i>không element → chỉ đổi màu</small>}
+                    {n.elements?.map((e, k) => (
+                      <small key={k} className="kt-el" title={`${e.old} → ${e.new}`}>
+                        <i className={`kt-el__a kt-el__a--${e.action}`}>{e.action === "swap" ? "đổi element" : "đổi màu"}</i>
+                        {e.count}× {e.old_vi || e.old}{e.place ? ` (${e.place})` : ""}{e.action === "swap" ? <> → <b>{e.new_vi || e.new}</b></> : null}
+                      </small>
+                    ))}
+                  </div>
                   <select className="kb-input kb-select" value={n.technique} aria-label="Kỹ thuật"
                     onChange={(e) => setNail(i, { technique: e.target.value as TNail["technique"] })}>
                     {TECHNIQUES.map((t) => <option key={t.v} value={t.v}>{t.t}</option>)}

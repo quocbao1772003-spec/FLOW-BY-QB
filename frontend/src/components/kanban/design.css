@@ -153,3 +153,9 @@
 .kt-map__old{display:flex;flex-direction:column;font-size:12.5px;color:var(--fg-2)}
 .kt-map__old small{font-size:10.5px;color:var(--fg-4);text-transform:uppercase;letter-spacing:.04em}
 @media (max-width:760px){.kt-map__row{grid-template-columns:1fr 16px 1.3fr}.kt-map__row>small{grid-column:1/-1}.kt-map__row .kb-input{font-size:16px}}
+.kt-els{display:flex;flex-direction:column;gap:3px}
+.kt-el{font-size:11px;line-height:1.35;color:var(--fg-3)}
+.kt-el b{color:var(--fg-1);font-weight:600}
+.kt-el__a{font-style:normal;font-size:10px;font-weight:600;padding:0 5px;margin-right:4px;border-radius:4px;background:var(--surface-2,#eee);color:var(--fg-2)}
+.kt-el__a--swap{background:var(--accent-tint);color:var(--accent-0)}
+.kt-el__a--plain{background:transparent;border:1px solid var(--border-alpha-1)}
