@@ -769,7 +769,10 @@ def bottom_check(png: bytes, key: str, order: list[int]) -> bool:
     tv = [vec(n) for n in tops]
     for j, n in enumerate(bots):
         b = vec(n)
-        if int(np.argmin([float(np.abs(b - t).mean()) for t in tv])) != order[j]:
+        d = [float(np.abs(b - t).mean()) for t in tv]
+        # look-alike designs (e.g. 3 plain nails) are interchangeable: the asked design only has to be about as
+        # close as the closest one (real misplacements of a motif nail are 10+ apart)
+        if d[order[j]] > min(d) + max(4.0, 0.4 * min(d)):
             return False
     return all(order[j] != j for j in range(5))
 
