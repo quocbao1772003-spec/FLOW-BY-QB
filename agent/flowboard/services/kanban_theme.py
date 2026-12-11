@@ -321,6 +321,33 @@ def finalize(raw: bytes, key: str) -> tuple[bytes, dict]:
 
 # ── generation ────────────────────────────────────────────────────────────
 
+async def _watch_codex_quota(job_id: str) -> None:
+    """ChatGPT plan out of image credits -> say so on the card instead of 'đang vẽ' for an hour."""
+    from flowboard.db import get_session
+    from flowboard.db.models import Request
+
+    shown = ""
+    while True:
+        await asyncio.sleep(10)
+        try:
+            rid = (kd.load(job_id)["variants"].get("gpt") or {}).get("rid")
+            if not rid:
+                continue
+            with get_session() as s:
+                r = s.get(Request, int(rid))
+                cx = dict((r.result or {}).get("codex") or {}) if r else {}
+            if cx.get("error_kind") == "quota":
+                m = re.search(r"try again at ([^.]+?\d{4}[^.]*?(?:AM|PM))", str(cx.get("last_error") or ""))
+                step = ("Gói ChatGPT hết lượt tạo ảnh" + (f" (tới {m.group(1)})" if m else "")
+                        + " — tự thử lại; chọn bản Nano Banana 3 nếu cần gấp")
+                if step != shown:
+                    await kd._set_var(job_id, "gpt", step=step)
+                    shown = step
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            pass
+
 async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str, dict]:
     tpl_mid = _template_media(job["template"])
     photo = list(job["inputs"])[:1]
@@ -333,7 +360,11 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
         params = {"prompt": prompt, "source_media_id": tpl_mid, "ref_media_ids": photo,
                   "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": kd.GPT_MODEL, "quality": "high",
                   "background": "opaque"}
-        raw_mid, used = await kd._request("edit_image", params, timeout_s=3600)
+        watch = asyncio.get_event_loop().create_task(_watch_codex_quota(job_id))
+        try:
+            raw_mid, used = await kd._request("edit_image", params, timeout_s=3600)
+        finally:
+            watch.cancel()
         used = used if used and not used.startswith("OPENAI:") else "GPT Image (Codex · gói ChatGPT)"
     else:
         raise RuntimeError(f"bản không hợp lệ: {v}")
@@ -350,7 +381,9 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
 _QA = (
     "You are the strict QA of a press-on nail shop. Photo 1 is the ORIGINAL design (5 nails). Photo 2 is the new "
     "set (10 nails, 2 rows x 5, bottom row = top row mirrored) redesigned for the theme \"{theme}\" with the "
-    "palette {pal}. Intended new nails, thumb -> pinky: {nails}. Check:\n"
+    "palette {pal}, painted on the Handora {shape} {length} form the user chose (the nail SHAPE and LENGTH are "
+    "meant to differ from photo 1 - never report that) with the shop line '@Handoranails.com' under the nails "
+    "(intended - never report it). Intended new nails, thumb -> pinky: {nails}. Check:\n"
     "layout_ok: every top-row nail keeps the original nail's layout and technique (same element positions, "
     "sizes, counts, french line, dot grid), only colours / motifs changed.\n"
     "theme_ok: colours are the theme palette and the swapped motifs read as the theme; nothing left from the "
@@ -373,6 +406,7 @@ async def qa_check(job: dict, mid: str) -> dict:
         form = job["form"]
         text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA.format(
             theme=job.get("theme", ""), pal=", ".join(x["hex"] for x in form["palette"]),
+            shape=template(job["template"])["shape"], length=template(job["template"])["length"],
             nails="; ".join(f"{n['finger']}: {n['new']}" for n in form["nails"])),
             attachments=main + [str(p.resolve())], timeout=180.0)
         m = re.search(r"\{.*\}", text or "", re.S)
