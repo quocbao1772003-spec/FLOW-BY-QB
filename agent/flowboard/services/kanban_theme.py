@@ -186,8 +186,9 @@ _ANALYZE = (
     'pattern-only nails = false), "technique": "{tech}", "base_vi": "<nền + kỹ thuật gốc → màu mới, tiếng Việt '
     'ngắn>", "orig_vi": "<móng gốc, tiếng Việt ngắn>", "orig": "<English, original nail>", "elements": [{{"old": '
     '"<English: count + size + technique + object>", "old_vi": "<tiếng Việt>", "count": <int>, "place": '
-    '"<cuticle|mid-nail|free edge|left|right ...>", "action": "swap|recolor", "new": "<English: same count + size '
-    '+ technique + new object; for recolor = same accent in its new colour>", "new_vi": "<tiếng Việt>"}}] ([] when '
+    '"<cuticle|mid-nail|free edge|left|right ...>", "action": "swap|recolor", "old_object": "<1 English noun: the old object, e.g. star>", "new": "<English: '
+    'same count + size + technique + new object; for recolor = same accent in its new colour>", "new_object": '
+    '"<1 English noun: the new object, e.g. bow>", "new_vi": "<tiếng Việt>"}}] ([] when '
     'the nail has no element), "new": "<English 15-40 words: the redesigned nail, base + exactly its elements and '
     'their place>", "new_vi": "<móng mới, tiếng Việt ngắn>", "colors": ["#RRGGBB", ...] (this option palette hex '
     'only)}}]}}]}}'
@@ -196,6 +197,10 @@ _ANALYZE = (
 # words that do not name the object ("gold rose petal outline" -> rose petal)
 _GENERIC = {"outline", "charm", "motif", "drawing", "art", "accent", "cluster", "group", "detail", "design",
             "relief", "piece", "shape", "line", "decal", "sticker", "embellishment", "element"}
+_PLACE = {"tip", "edge", "free", "cuticle", "nail", "side", "left", "right", "middle", "mid", "base", "french",
+          "smile", "curve", "border", "top", "bottom", "corner", "area", "half"}
+_STOP = {"the", "a", "an", "of", "and", "hand", "tiny", "small", "medium", "large", "big", "thin", "fine", "above",
+         "below", "under", "beside", "between", "hung", "tied", "set", "laid"}
 _NEUTRAL = {"flake", "foil", "stud", "pearl", "dot", "rhinestone", "stone", "gem", "crystal", "bead", "glitter",
             "fleck", "speck", "caviar", "sparkle", "shimmer", "chrome", "dust"}
 
@@ -203,9 +208,20 @@ _NEUTRAL = {"flake", "foil", "stud", "pearl", "dot", "rhinestone", "stone", "gem
 def obj_words(txt: Any) -> set[str]:
     """The object a description names = its last non-generic word, singular ("2 tiny gold rose petal outlines"
     -> {"petal"}, "1 love-letter envelope charm" -> {"envelope"})."""
-    ws = [w[:-1] if w.endswith("s") and not w.endswith("ss") else w for w in re.findall(r"[a-z]+", str(txt or "").lower())]
-    ws = [w for w in ws if w not in _GENERIC]
+    t = str(txt or "").lower()
+    # drop the place phrase ("... curved along the french tip line", "... at the cuticle")
+    parts = re.split(r"\b(?:at|on|along|across|over|near|around|in|into|following|by|from|to|with)\b", t)
+    t = next((x for x in parts if re.search(r"[a-z]{3,}", x)), t)
+    ws = [w[:-1] if w.endswith("s") and not w.endswith("ss") else w for w in re.findall(r"[a-z]+", t)]
+    ws = [w for w in ws if w not in _GENERIC and w not in _PLACE and w not in _STOP and not w.endswith(("ed", "ing"))]
     return {ws[-1]} if ws else set()
+
+
+def _obj(e: dict, side: str) -> set[str]:
+    """The AI's own one-noun name of the object (v2 JSON) or, for older replies, read from the description."""
+    w = str(e.get(f"{side}_object") or "").strip().lower()
+    w = w[:-1] if w.endswith("s") and not w.endswith("ss") else w
+    return {w} if w else obj_words(e.get(side))
 
 
 def options_issues(options: list[dict]) -> list[str]:
@@ -219,9 +235,9 @@ def options_issues(options: list[dict]) -> list[str]:
         new: set[str] = set()
         for n in o.get("nails") or []:
             for e in n.get("elements") or []:
-                old_w = obj_words(e.get("old")) - _NEUTRAL
+                old_w = _obj(e, "old") - _NEUTRAL
                 if e.get("action") == "swap":
-                    nw = obj_words(e.get("new"))
+                    nw = _obj(e, "new")
                     new |= nw - _NEUTRAL
                     if old_w and old_w <= nw:
                         issues.append(f"option {k + 1}: '{e.get('new')}' still names the old object "
@@ -416,6 +432,10 @@ def _norm_el(e: Any) -> Optional[dict]:
         cnt = 1
     act = str(e.get("action") or "recolor").strip().lower()
     out = {k: re.sub(r"\s+", " ", str(e.get(k) or "")).strip()[:160] for k in ("old", "old_vi", "place", "new", "new_vi")}
+    for k in ("old_object", "new_object"):
+        w = re.findall(r"[a-z]+", str(e.get(k) or "").lower())
+        if w:
+            out[k] = w[-1][:30]
     out.update(count=cnt, action=act if act in ("recolor", "swap") else "recolor")
     if not out["new"]:
         out["new"], out["new_vi"] = out["old"], out["old_vi"]
@@ -934,7 +954,7 @@ def _old_objects(form: dict) -> str:
     for n in form.get("nails") or []:
         for e in n.get("elements") or []:
             if e.get("action") == "swap":
-                w = " ".join(sorted(obj_words(e.get("old"))))
+                w = " ".join(sorted(_obj(e, "old")))
                 if w and w not in seen:
                     seen.append(w)
     return ", ".join(seen) or "none"

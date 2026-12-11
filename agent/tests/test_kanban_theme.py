@@ -258,3 +258,9 @@ def test_tray_prompt_keeps_every_nail_in_place_and_asks_handmade_look():
     assert "handmade_ok" in q and "old_gone_ok" in q
     assert "{" not in kt._ANALYZE.format(photo=kt._PHOTO_ROW5, coll="c", theme="t", shape="s", length="l",
                                         tech="solid", fix="").split("Reply with JSON")[0]
+
+
+def test_obj_words_ignores_the_place_phrase():
+    assert kt.obj_words("1 curved 3D red silk ribbon bow sculpted along the french tip line") == {"bow"}
+    assert kt.obj_words("2 tiny gold rose petal outlines at the cuticle") == {"petal"}
+    assert kt.obj_words("1 champagne bubble chain curved on the free edge") == {"chain"}
