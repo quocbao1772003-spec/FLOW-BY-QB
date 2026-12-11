@@ -30,6 +30,8 @@ logger = logging.getLogger(__name__)
 
 _BG: set = set()
 _RUNNING: set[int] = set()
+EDIT_LIMIT_MSG = ("Ảnh này đã sửa 1 lần — theo luật mới chỉ được sửa 1 lần/ảnh, giờ chỉ TẠO LẠI MỚI: "
+                  "bấm ✕ Từ chối ghi lý do, AI sẽ tạo lại từ đầu bằng Nano Banana 3.")
 CTX = 0.6  # context around the selection, × its size, on every side
 
 
@@ -124,6 +126,8 @@ async def run(photo_id: int, box: dict, row: int, col: int, note: str, user_id: 
             card = s.get(KanbanCard, p.card_id)
             meta = dict(card.photoset or {})
             src_mid, label, card_id = p.media_id, p.label, card.id
+            if not kb.can_edit(p):  # Owner 11/12: mỗi ảnh chỉ sửa 1 lần, sau đó chỉ tạo lại mới
+                raise RuntimeError(EDIT_LIMIT_MSG)
         white = meta.get("source_media")
         if not white:
             with get_session() as s:
@@ -157,7 +161,7 @@ async def run(photo_id: int, box: dict, row: int, col: int, note: str, user_id: 
         crop_mid = ps._save_local_media(buf.getvalue())
         cell_mid = ps._save_local_media(cell)
         prompt = fix_prompt(turned, note)
-        _set_fix(photo_id, step="Nano Banana 3 đang sửa móng", crop=crop_mid, ref=cell_mid)
+        _set_fix(photo_id, step="Nano Banana 3 đang sửa móng (lần sửa duy nhất)", crop=crop_mid, ref=cell_mid)
         raw_mid, used = None, ""
         last = ""
         for attempt in range(2):
@@ -186,7 +190,7 @@ async def run(photo_id: int, box: dict, row: int, col: int, note: str, user_id: 
         with get_session() as s:
             p = s.get(KanbanPhoto, photo_id)
             hist = list(p.history or [])
-            hist.append({"media_id": new_mid, "at": kb.iso(kb.now()), "model": used,
+            hist.append({"media_id": new_mid, "at": kb.iso(kb.now()), "model": used, "kind": "edit",
                          "note": f"Sửa 1 móng ({'hàng trên' if row == 0 else 'hàng dưới'} {fingers[col] if col < 5 else col + 1}) "
                                  f"bằng {used} — chỉ vùng đã chọn"})
             p.history = hist
@@ -311,12 +315,12 @@ async def qa_thumb(photo_path: str, thumb_ref_path: str) -> dict:
 
 
 async def thumb_guard(photo_id: int, user_id: Optional[int] = None) -> dict:
-    """Check the thumb of one pending hand photo; flipped -> NB3 region edit of the thumb
-    (up to THUMB_MAX_FIX times). Returns the last check."""
+    """Check the thumb of one pending hand photo; flipped -> fresh NB3 regeneration of the
+    whole shot (Owner 11/12, at most kb.AUTO_QA_REGEN_MAX times per photo). Returns the check."""
     from flowboard.services import nail_orient
 
     res: dict = {"flipped": None}
-    for attempt in range(THUMB_MAX_FIX + 1):
+    for attempt in range(1):
         with get_session() as s:
             p = s.get(KanbanPhoto, photo_id)
             if p is None or p.is_reference or p.status != "pending" or not p.media_id:
@@ -353,22 +357,30 @@ async def thumb_guard(photo_id: int, user_id: Optional[int] = None) -> dict:
         logger.info("thumb guard photo %s try %s: %s", photo_id, attempt, res)
         if not res.get("flipped"):
             return res
-        if attempt >= THUMB_MAX_FIX or not res.get("box"):
-            with get_session() as s:
-                s.add(KanbanComment(card_id=card_id, author="Phòng Ảnh SP", is_agent=True,
-                                    text=f"Ảnh {label}: AI soát riêng ngón cái vẫn thấy NGƯỢC sau {attempt} lần sửa "
-                                         "— cần người xem/khoanh 'Sửa móng này'."))
-                s.commit()
-            return res
+        # Owner 11/12: ảnh lỗi (QA tự động) -> ƯU TIÊN TẠO LẠI MỚI từ đầu, không sửa chồng.
         with get_session() as s:
-            s.add(KanbanComment(card_id=card_id, author="Phòng Ảnh SP", is_agent=True,
-                                text=f"Ảnh {label}: AI soát riêng ngón cái thấy ngược design (chân móng: "
-                                     f"{str(res.get('photo_cuticle'))[:60]}; mẫu: {str(res.get('ref_cuticle'))[:60]}) "
-                                     "→ tự sửa đúng móng cái bằng Nano Banana 3 (sửa vùng)."))
-            s.commit()
-        _set_fix(photo_id, status="running", step="Đang xếp hàng (tự sửa ngón cái)", box=res["box"], row=row, col=0)
-        await run(photo_id, res["box"], row, 0,
-                  "The thumb nail design was upside down: the motif of the reference's cuticle end (top) must sit "
-                  "where the nail meets the thumb skin, and the reference's free-edge motif at the thumb's tip.",
-                  user_id)
+            p = s.get(KanbanPhoto, photo_id)
+            rej = dict(p.reject or {}) if p is not None else {}
+            n_auto = int(rej.get("auto_regen") or 0)
+            if p is not None and p.status == "pending" and n_auto < kb.AUTO_QA_REGEN_MAX:
+                rej.update(reason="AI soát tự động: ngón cái ngược design so với ảnh nền trắng", chips=[],
+                           by="AI soát", at=kb.iso(kb.now()), auto_regen=n_auto + 1)
+                for k in ("prompt", "source", "mode", "error", "analysis"):
+                    rej.pop(k, None)
+                p.reject, p.status, p.request_id, p.updated_at = rej, "regenerating", None, kb.now()
+                s.add(p)
+                s.add(KanbanComment(card_id=card_id, author="Phòng Ảnh SP", is_agent=True,
+                                    text=f"Ảnh {label}: AI soát riêng ngón cái thấy ngược design → TẠO LẠI MỚI từ đầu "
+                                         f"bằng Nano Banana 3 (lần tự động {n_auto + 1}/{kb.AUTO_QA_REGEN_MAX})."))
+                s.commit()
+                go = True
+            else:
+                s.add(KanbanComment(card_id=card_id, author="Phòng Ảnh SP", is_agent=True,
+                                    text=f"Ảnh {label}: AI soát riêng ngón cái vẫn thấy NGƯỢC sau {n_auto} lần tự tạo "
+                                         "lại — cần người xem (Từ chối → tạo lại, hoặc 'Sửa móng này' 1 lần)."))
+                s.commit()
+                go = False
+        if go:
+            await kb.regenerate_photo(photo_id, user_id)
+        return res
     return res

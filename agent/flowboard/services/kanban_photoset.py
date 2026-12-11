@@ -582,6 +582,110 @@ _MODEL_LABELS = {"BELUGA_THINKING_MED": "Nano Banana 3", "BELUGA_THINKING_LOW": 
                  "HARBOR_SEAL": "Nano Banana 2 Lite", "GEM_PIX_2": "Nano Banana Pro"}
 
 
+def is_nb3_label(label: Optional[str]) -> Optional[bool]:
+    """True = Nano Banana 3; False = model khác (2.1/2/Pro/GPT, hoặc NB3 bị hạ); None = không rõ."""
+    t = str(label or "")
+    if not t or "chưa báo model" in t or t.lower().startswith("không rõ"):
+        return None
+    if "→" in t and "2.1" in t:  # "NB3 hết lượt → chạy bằng 2.1"
+        return False
+    if t.startswith("Nano Banana 3") or t.upper().startswith(("NANO_BANANA_3", "BELUGA_THINKING")):
+        return True
+    if t.startswith(("Nano Banana 2", "Nano Banana Pro", "Nano Banana PRO", "GPT")) or t.upper().startswith("OPENAI"):
+        return False
+    return None  # tag lạ: không đoán
+
+
+def request_model_label(req: Optional[Request]) -> str:
+    """Model đã vẽ ảnh của 1 request (media_entries > image_model_used > params)."""
+    if req is None:
+        return ""
+    res, prm = dict(req.result or {}), dict(req.params or {})
+    ents = [e for e in (res.get("media_entries") or []) if isinstance(e, dict) and e.get("model_used")]
+    if ents:
+        lab = model_label(ents[0]["model_used"])
+    elif res.get("image_model_used"):
+        lab = model_label("BELUGA" if res["image_model_used"] == "NANO_BANANA_2_1" else str(res["image_model_used"]))
+    else:
+        m = str(prm.get("image_model") or "")
+        if m.upper().startswith("OPENAI") or res.get("via"):
+            lab = "GPT Image" + (f" ({m.split(':', 1)[-1]})" if ":" in m else "")
+        elif m in ("NANO_BANANA_3", ""):
+            lab = "Nano Banana 3" if m else ""
+        else:
+            from flowboard.services import model_pick
+            lab = model_pick.label(m) or m
+    return lab + (f" · {res['model_note']}" if res.get("model_note") else "")
+
+
+def _requests_by_photo(s) -> dict[int, list]:
+    out: dict[int, list] = {}
+    for r in s.exec(select(Request).where(Request.type.in_(("edit_image", "gen_image")))
+                    .order_by(Request.id.desc())).all():
+        prm = r.params or {}
+        pid = prm.get("_kanban_photo_id") or prm.get("_kanban_photoset_photo")
+        if isinstance(pid, int):
+            out.setdefault(pid, []).append(r)
+    return out
+
+
+def audit_models(dry_run: bool = False) -> dict:
+    """Owner 11/12: ghi bù model vào lịch sử ảnh (từ request), đánh dấu ảnh tay/hộp KHÔNG phải NB3
+    (needs_nb3) + bình luận trên thẻ để tạo lại bằng NB3. Không tự tạo lại (tốn lượt)."""
+    labels = {sh[3] for sh in SHOTS}
+    out: dict[str, Any] = {"checked": 0, "nb3": 0, "other": [], "unknown": [], "backfilled": 0}
+    with get_session() as s:
+        photos = s.exec(select(KanbanPhoto).where(KanbanPhoto.is_reference == False)).all()  # noqa: E712
+        cards: dict[int, list[str]] = {}
+        by_photo = _requests_by_photo(s)
+        for p in photos:
+            if (p.label or "") not in labels or not p.media_id:
+                continue
+            out["checked"] += 1
+            m = kb.photo_model(p)
+            if not m:  # bản cũ không ghi model: tìm request đã vẽ ảnh này
+                hist = list(p.history or [])
+                draw = next((i for i in range(len(hist) - 1, -1, -1)
+                             if isinstance(hist[i], dict) and kb._hist_kind(hist[i])), None)
+                mid = hist[draw]["media_id"] if draw is not None else None
+                req = None
+                if mid:
+                    for r in by_photo.get(p.id, []):
+                        if mid in ((r.result or {}).get("media_ids") or []):
+                            req = r
+                            break
+                m = request_model_label(req) if req is not None else ""
+                if m and draw is not None:
+                    hist[draw] = {**hist[draw], "model": m}
+                    p.history = hist
+                    out["backfilled"] += 1
+            ok = is_nb3_label(m)
+            c = s.get(KanbanCard, p.card_id)
+            item = {"card": c.code if c else p.card_id, "photo": p.id, "label": p.label, "model": m or None,
+                    "status": p.status}
+            if ok:
+                out["nb3"] += 1
+                continue
+            (out["other"] if ok is False else out["unknown"]).append(item)
+            if ok is False:
+                rej = dict(p.reject or {})
+                if not rej.get("needs_nb3"):
+                    rej["needs_nb3"] = True
+                    p.reject = rej
+                    cards.setdefault(p.card_id, []).append(f"{p.label} ({m})")
+            s.add(p)
+        if not dry_run:
+            for cid, items in cards.items():
+                s.add(KanbanComment(card_id=cid, author="AI", is_agent=True,
+                                    text="Rà model (Owner 11/12: ảnh tay + hộp chỉ Nano Banana 3): ảnh tạo bằng model "
+                                         "khác → cần tạo lại bằng NB3: " + "; ".join(items)))
+            s.commit()
+        else:
+            s.rollback()
+    out["marked_cards"] = len(cards)
+    return out
+
+
 def model_label(tag: str) -> str:
     """'Nano Banana 3 (BELUGA_THINKING_MED)'; unknown when an old extension did not report it."""
     if not tag:
@@ -608,7 +712,8 @@ def _note_model(card_id: int, key: str, label: str) -> None:
 # that ask to "remove the watermark" or describe skin/fingers in detail trip the
 # filter. Every edit is sent through safe_prompt(); on UNSAFE we soften further,
 # then switch to Nano Banana 2.1, before giving up with a Vietnamese message.
-UNSAFE_LADDER: tuple[tuple[int, str], ...] = ((1, MODEL), (2, MODEL), (2, "NANO_BANANA_2_1"))
+# Owner 11/12: ảnh tay + hộp CHỈ Nano Banana 3 — thang UNSAFE chỉ đổi câu lệnh/seed, không đổi model.
+UNSAFE_LADDER: tuple[tuple[int, str], ...] = ((1, MODEL), (2, MODEL), (2, MODEL))
 _WM = re.compile(r"\s*\(?\s*(?:✦\s*)?(?:AI[- ]?)?watermarks?(?:\s+of\s+the\s+AI\s+tool)?\s*\)?", re.I)
 
 
@@ -661,11 +766,9 @@ async def _edit_once(card_id: int, photo_id: int, src: str, white: str, prompt: 
         **NB3_PARAMS,
         "_kanban_photoset": card_id, "_kanban_photoset_photo": photo_id,
     }
-    if model != MODEL:
-        params.pop("thinking_level", None)
-    from flowboard.services import model_pick
-
-    params = model_pick.apply(params, pick)  # Owner 11/12: model chọn tay
+    # Owner 11/12: ảnh tay + hộp chỉ NB3 — bỏ ô chọn model, worker không hạ model (_nb3_only):
+    # hết lượt thì đổi tài khoản còn NB3, hết cả thì thẻ "Chờ NB3".
+    params["image_model"], params["_nb3_only"] = MODEL, True
     if user_id is not None:
         params["_user_id"] = user_id
     with get_session() as s:
@@ -688,7 +791,10 @@ async def _edit_once(card_id: int, photo_id: int, src: str, white: str, prompt: 
             ents = [e for e in (res.get("media_entries") or []) if isinstance(e, dict)]
             used = next((e.get("model_used") for e in ents if e.get("media_id") == mids[0] and e.get("model_used")), "")
             label = model_label(used or ("BELUGA" if res.get("image_model_used") else ""))
-            return mids[0], label + (f" · {res['model_note']}" if res.get("model_note") else "")
+            label += (f" · {res['model_note']}" if res.get("model_note") else "")
+            if is_nb3_label(label) is False:  # không bao giờ nhận ảnh model khác (Owner 11/12)
+                raise RuntimeError(f"WRONG_MODEL: Google trả ảnh {label}, không phải Nano Banana 3")
+            return mids[0], label
         if st in ("failed", "timeout", "canceled"):
             raise RuntimeError(f"{st}: {(err or '')[:200]}")
         if time.time() - t0 > 1500:
@@ -708,7 +814,8 @@ class QuotaWait(RuntimeError):
 
 def _wait_step(until: Optional[float]) -> str:
     at = kb.hhmm_vn(until)
-    return f"Chờ lượt, tự tạo lại lúc {at}" if at else "Chờ lượt, tự tạo lại khi có tài khoản Flow còn lượt"
+    return (f"Chờ NB3: hết lượt Nano Banana 3 mọi tài khoản, tự tạo lại lúc {at} (không hạ model)" if at
+            else "Chờ NB3: tự tạo lại khi có tài khoản Flow còn lượt Nano Banana 3 (không hạ model)")
 
 
 def _wait_quota(card_id: int, until: Optional[float]) -> None:
@@ -718,8 +825,8 @@ def _wait_quota(card_id: int, until: Optional[float]) -> None:
     step = _wait_step(until)
     _set_meta(card_id, status="waiting_quota", step=step, retry_at=until, current=None, error=None)
     if was != "waiting_quota":
-        _comment(card_id, f"Tài khoản Flow hết lượt tạo ảnh → {step.lower()} "
-                          "(tự đổi sang tài khoản khác còn lượt nếu có kết nối).")
+        _comment(card_id, f"Hết lượt Nano Banana 3 trên mọi tài khoản Flow → {step} "
+                          "(tự đổi sang tài khoản khác còn lượt NB3 nếu có kết nối; không dùng model khác).")
 
 
 async def run(card_id: int, user_id: Optional[int]) -> None:
@@ -806,8 +913,8 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                 raw_mid = None
                 attempt, hops = 0, 0
                 while attempt < 3:
-                    ok, until = kb.quota_state()
-                    if not ok and until:  # every account is out of quota: wait, don't burn a try
+                    ok, until = kb.quota_state(nb3=True)
+                    if not ok:  # every account is out of NB3 quota: wait, don't burn a try
                         raise QuotaWait(until, last_err or "BOQ_QUOTA_DAILY")
                     _set_meta(card_id, status="running", step=f"Tạo ảnh {i}/{total} · {label[2:]}"
                               + (f" (tạo lại vì ngược móng {qa_round})" if qa_round else "")
@@ -819,7 +926,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                         last_err = str(exc)[:200]
                         logger.warning("photoset %s %s try %d: %s", code, key, attempt + 1, exc)
                         if kb.is_quota_text(exc):
-                            ok, until = kb.quota_state()
+                            ok, until = kb.quota_state(nb3=True)
                             if not ok:
                                 raise QuotaWait(until, last_err)
                             hops += 1
@@ -879,13 +986,13 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                 p = s.get(KanbanPhoto, pid)
                 hist = list(p.history or [])
                 hist.append({"media_id": raw_mid, "at": kb.iso(kb.now()), "note": f"Ảnh thô {used_model}",
-                             "model": used_model})
+                             "model": used_model, "kind": "fresh"})
                 if clean_mid != raw_mid:
                     hist.append({"media_id": clean_mid, "at": kb.iso(kb.now()), "note": "Đã làm sạch: " + note})
                 p.history = hist
                 p.media_id = clean_mid
                 p.status = "pending"
-                p.reject = {}
+                p.reject = {k: v for k, v in (p.reject or {}).items() if k == "auto_regen"}
                 p.updated_at = kb.now()
                 s.add(p)
                 s.commit()
@@ -941,7 +1048,7 @@ def quota_tick() -> int:
     Mark them "Chờ lượt", and once any account can generate again (another account
     connected, or the daily quota reopened) re-queue them; the photo-set lock runs
     the cards one after another. Returns how many cards/photos were re-queued."""
-    ok, until = kb.quota_state()
+    ok, until = kb.quota_state(nb3=True)
     waiting: list[tuple[int, Optional[int]]] = []
     singles: list[int] = []
     with get_session() as s:

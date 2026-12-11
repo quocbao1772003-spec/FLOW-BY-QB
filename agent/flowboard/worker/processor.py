@@ -1452,11 +1452,40 @@ NB3_FALLBACK = "NANO_BANANA_2_1"
 NB3_NOTE = "NB3 hết lượt → chạy bằng 2.1"
 
 
+def nb3_reopen(pool) -> Optional[float]:
+    """Giờ sớm nhất một tài khoản đang kết nối dùng lại được NB3 (None = có tài khoản dùng ngay)."""
+    now = time.time()
+    untils = []
+    for c in pool.connected_clients():
+        key = pool.key_of(c)
+        ex = pool._exhausted(key, now) if key else None
+        mo = (pool._state.get("model_out") or {}).get(f"{key}|{NB3_KEY}")
+        u = max(float((ex or {}).get("until") or 0), float((mo or {}).get("until") or 0))
+        if u <= now:
+            return None
+        untils.append(u)
+    return min(untils) if untils else None
+
+
+def nb3_wait_error(pool, tried: list, err) -> str:
+    """Owner 11/12: hết lượt NB3 mọi tài khoản -> thẻ CHỜ NB3 (không hạ model)."""
+    when = ""
+    try:
+        t = nb3_reopen(pool)
+        if t:
+            vn = datetime.fromtimestamp(t, timezone.utc) + timedelta(hours=7)
+            when = f" Có lượt NB3 lại lúc {vn.strftime('%H:%M %d/%m')} (giờ VN)."
+    except Exception:  # noqa: BLE001
+        logger.exception("nb3_reopen failed")
+    return (f"NB3_QUOTA_WAIT: Chờ Nano Banana 3 — hết lượt NB3 trên mọi tài khoản Flow "
+            f"({', '.join(k for k in tried if k)}), không hạ model.{when} — {str(err)[:160]}")[:500]
+
+
 def _wants_nb3(req_type: str, params: dict) -> bool:
     """NB3 job that may fall back to NB2.1. A model the user picked by hand in the
     model box (``_user_model``) runs as is: out of quota is reported, never swapped.
     (``strict_model`` only stops the extension's own NOT_FOUND chain; kanban sets it.)"""
-    if req_type not in _ROTATING_TYPES or _is_openai(params) or params.get("_user_model"):
+    if req_type not in _ROTATING_TYPES or _is_openai(params) or params.get("_user_model") or params.get("_nb3_only"):
         return False
     m = params.get("image_model")
     if not isinstance(m, str) or not m.strip():
@@ -1486,7 +1515,17 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
         # their own service (flow_music / flow_video_ui), same balancer.
         return await handler(dict(params))
     unfit = _nb3_unfit_accounts(account_pool, req_type, params)
+    nb3_only = bool(params.get("_nb3_only")) and req_type in _ROTATING_TYPES
+    if nb3_only:
+        # Owner 11/12 (Kanban bộ ảnh SP): chỉ Nano Banana 3 — bỏ qua tài khoản đã hết lượt NB3.
+        params = dict(params)
+        params["image_model"], params["strict_model"] = NB3_KEY, True
+        params.pop("_user_model", None)
+        unfit = unfit + [account_pool.key_of(c) for c in account_pool.connected_clients()
+                         if account_pool.model_out(c, NB3_KEY)]
     client = account_pool.pick_client("flow", exclude=unfit) or account_pool.current()
+    if nb3_only and client is not None and client.connected and account_pool.model_out(client, NB3_KEY):
+        return {}, nb3_wait_error(account_pool, [account_pool.key_of(client)], "NB3 hết lượt mọi tài khoản")
     tried: list[str] = []
     switched: list[dict] = []
     nb3 = _wants_nb3(req_type, params)
@@ -1616,7 +1655,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
             and is_quota_error(err)
             and not str(err).startswith("ALL_ACCOUNTS")
         ):
-            user_model = params.get("image_model") if params.get("_user_model") else None
+            user_model = params.get("image_model") if (params.get("_user_model") or nb3_only) else None
             if user_model:
                 # Owner 11/12: a model picked by hand keeps its model; only that model's
                 # quota is marked and the job may try the same model on another account.
@@ -1633,8 +1672,17 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
                 switched.append({"from": key, "to": nkey, "reason": str(err)[:160]})
                 account_pool.record_switch(key, nkey, str(err))
                 client = nxt
+                if nb3_only:  # Owner 11/12: đổi tài khoản còn NB3, giãn 30–60s
+                    import random
+
+                    lo, hi = IMAGE_GAP_RANGE
+                    gap = random.uniform(lo, hi) if hi > 0 else 0.0
+                    logger.info("NB3 hết lượt trên %s → chuyển %s sau %.0fs", key, nkey, gap)
+                    await asyncio.sleep(gap)
                 continue
-            if user_model:
+            if nb3_only:
+                err = nb3_wait_error(account_pool, tried, err)
+            elif user_model:
                 from flowboard.services import model_pick
 
                 err = model_pick.quota_error(user_model, err)

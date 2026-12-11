@@ -114,7 +114,7 @@ def test_photo_reject_regenerates_and_completes(client, monkeypatch):
         s.commit()
     card = client.get("/api/kanban/cards/P1").json()
     p = next(x for x in card["photos"] if x["label"] == "Hộp")
-    assert p["status"] == "pending" and p["media_id"] == "ddd4" and p["reject"]["analysis"] == "Móng to quá"
+    assert p["status"] == "pending" and p["media_id"] == "ddd4" and p["reject"]["analysis"].startswith("Móng to quá")
     assert len(p["history"]) == 2
     assert any(cm["is_agent"] for cm in card["comments"])
 
@@ -469,10 +469,10 @@ def test_quota_failure_waits_and_requeues(client, monkeypatch):
                 s.add(p)
         s.commit()
     assert kb.is_quota_text("Tài khoản Flow hết lượt tạo ảnh hôm nay") and not kb.is_quota_text("API_502")
-    monkeypatch.setattr(kb, "quota_state", lambda: (False, 1796889900.0))
+    monkeypatch.setattr(kb, "quota_state", lambda **kw: (False, 1796889900.0))
     assert ps.quota_tick() == 0
     got = client.get(f"/api/kanban/cards/{c['id']}").json()
-    assert got["photoset"]["status"] == "waiting_quota" and got["photoset"]["step"].startswith("Chờ lượt, tự tạo lại lúc")
+    assert got["photoset"]["status"] == "waiting_quota" and got["photoset"]["step"].startswith("Chờ NB3: hết lượt Nano Banana 3")
     assert got["photo_counts"]["waiting"] == 5 and got["photo_counts"]["failed"] == 0
     assert got["quota_retry_at"] == 1796889900.0
     ran = []
@@ -481,7 +481,7 @@ def test_quota_failure_waits_and_requeues(client, monkeypatch):
         ran.append(cid)
 
     monkeypatch.setattr(ps, "run", fake_run)
-    monkeypatch.setattr(kb, "quota_state", lambda: (True, None))
+    monkeypatch.setattr(kb, "quota_state", lambda **kw: (True, None))
 
     async def go():
         n = ps.quota_tick()
@@ -491,3 +491,118 @@ def test_quota_failure_waits_and_requeues(client, monkeypatch):
     assert asyncio.run(go()) == 1 and ran == [c["id"]]
     got = client.get(f"/api/kanban/cards/{c['id']}").json()
     assert got["photo_counts"]["regenerating"] == 5 and got["photoset"]["status"] == "queued"
+
+
+def test_nb3_only_edit_limit_and_fresh_first(monkeypatch):
+    """Owner 11/12: ảnh lỗi -> tạo lại mới từ ảnh dáng chuẩn; mỗi ảnh sửa tối đa 1 lần; model hiện trên ảnh."""
+    import asyncio
+    from types import SimpleNamespace
+    from flowboard.services import kanban as kb
+    from flowboard.services import kanban_photoset as ps
+
+    fresh = {"media_id": "a", "kind": "fresh", "model": "Nano Banana 3 (BELUGA_THINKING_MED)"}
+    p = SimpleNamespace(history=[fresh, {"media_id": "b", "note": "Đã làm sạch: xoá"}], is_reference=False,
+                        label="2 Tay nhẫn bạc", media_id="b", reject={"reason": "Sai design móng"})
+    assert kb.edits_used(p) == 0 and kb.can_edit(p)
+    assert kb.photo_model(p).startswith("Nano Banana 3")
+    p.history = p.history + [{"media_id": "c", "kind": "edit", "model": "Nano Banana 3"}]
+    assert kb.edits_used(p) == 1 and not kb.can_edit(p)
+    legacy = SimpleNamespace(history=[{"media_id": "a", "note": "Ảnh thô Nano Banana 3"},
+                                      {"media_id": "x", "note": "Tạo lại lần 2"}])
+    assert kb.edits_used(legacy) == 1
+    assert ps.is_nb3_label("Nano Banana 3 (BELUGA_THINKING_MED)") is True
+    assert ps.is_nb3_label("Nano Banana 2.1 (BELUGA) · NB3 hết lượt → chạy bằng 2.1") is False
+    assert ps.is_nb3_label("GPT Image") is False and ps.is_nb3_label("") is None
+    assert all(m == ps.MODEL for _lvl, m in ps.UNSAFE_LADDER)
+
+    async def fake_analyse(*a, **k):
+        return {"analysis": "Đổi chỗ ngón trỏ/áp út", "prompt": "swap index and ring designs back"}
+    monkeypatch.setattr(kb, "_analyse", fake_analyse)
+    monkeypatch.setattr(ps, "_node_media", lambda nid: "POSE02")
+    monkeypatch.setattr(ps, "read_design", lambda *a: asyncio.sleep(0, ps._fallback_design()))
+    monkeypatch.setattr(ps, "_media_path", lambda mid: asyncio.sleep(0, None))
+    plan = asyncio.run(kb._plan_regen(p, None, "W"))
+    assert plan["mode"] == "fresh" and plan["source"] == "POSE02" and "swap index" in plan["prompt"]
+    # Ảnh không có ảnh dáng chuẩn + đã sửa 1 lần -> không cho sửa nữa
+    q = SimpleNamespace(history=p.history, label="Ảnh lạ", media_id="c", reject={"reason": "x"})
+    try:
+        asyncio.run(kb._plan_regen(q, None, "W"))
+        raise AssertionError("must refuse a 2nd edit")
+    except RuntimeError as exc:
+        assert "EDIT_LIMIT" in str(exc)
+
+
+def test_processor_nb3_only_rotates_never_downgrades(monkeypatch):
+    """Owner 11/12: _nb3_only -> hết lượt NB3 đổi tài khoản khác, không chạy NB2.1; hết cả -> NB3_QUOTA_WAIT."""
+    import asyncio
+    from flowboard.worker import processor as pr
+
+    class C:
+        def __init__(self, k):
+            self.k, self.connected, self._extension_version = k, True, "0.2.15"
+
+    a, b = C("a@x"), C("b@x")
+    out: dict = {}
+
+    class Pool:
+        _state = {"model_out": {}, "exhausted": {}}
+
+        def connected_clients(self):
+            return [a, b]
+
+        def key_of(self, c):
+            return c.k
+
+        def model_out(self, c, m):
+            return f"{c.k}|{m}" in out
+
+        def mark_model_out(self, c, m, err=""):
+            out[f"{c.k}|{m}"] = 1
+            self._state["model_out"][f"{c.k}|{m}"] = {"until": 9e18}
+
+        def mark_exhausted(self, *a):
+            raise AssertionError("NB3-only must not mark the whole account")
+
+        def pick_client(self, lane, exclude=(), rotating=False, **kw):
+            return next((c for c in (a, b) if c.k not in exclude), None)
+
+        def current(self):
+            return a
+
+        def _exhausted(self, key, now=None):
+            return None
+
+        def record_switch(self, *a):
+            pass
+
+        def mark_running(self, *a):
+            pass
+
+        import contextlib
+
+        @contextlib.contextmanager
+        def hold(self, *a):
+            yield
+
+        @contextlib.contextmanager
+        def pin(self, *a):
+            yield
+
+        def account_lock(self, lane, key):
+            return asyncio.Lock()
+
+    pool = Pool()
+    monkeypatch.setattr("flowboard.services.flow_client.account_pool", pool)
+    monkeypatch.setattr(pr, "IMAGE_GAP_RANGE", (0.0, 0.0))
+    calls = []
+
+    async def handler(params):
+        calls.append((params["image_model"], params.get("strict_model")))
+        return {}, "BOQ_QUOTA_DAILY RESOURCE_EXHAUSTED"
+
+    res, err = asyncio.run(pr._run_on_accounts(handler, "edit_image",
+                                               {"image_model": "NANO_BANANA_3", "_nb3_only": True}))
+    assert calls == [("NANO_BANANA_3", True), ("NANO_BANANA_3", True)]
+    assert err.startswith("NB3_QUOTA_WAIT")
+    from flowboard.services import kanban as kb
+    assert kb.is_quota_text(err) and "Chờ Nano Banana 3" in kb.friendly_error(err)

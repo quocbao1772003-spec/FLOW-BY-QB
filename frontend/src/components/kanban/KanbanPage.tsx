@@ -10,7 +10,15 @@ import {
 } from "./api";
 import { NewCardDialog } from "./NewCardDialog";
 import { BatchDialog } from "./BatchDialog";
-import { ModelPicker, modelParam } from "./ModelPicker";
+/** Owner 11/12: ảnh tay + hộp CHỈ Nano Banana 3 — không còn ô chọn model ở ảnh SP. */
+const NB3_CHIP = <span className="kb-nb3chip" title="Ảnh tay + hộp chỉ tạo bằng Nano Banana 3. Hết lượt thì tự đổi tài khoản Flow còn lượt NB3, hết cả thì chờ reset — không hạ model.">Nano Banana 3</span>;
+
+/** Tên model ngắn hiện trên ảnh. */
+function modelShort(m?: string | null): string {
+  if (!m) return "Model: chưa rõ";
+  const t = m.split(" (")[0].split(" · ")[0];
+  return t.replace("Nano Banana", "NB");
+}
 import "./kanban.css";
 import { IMAGE_ACCEPT } from "../../lib/imageFiles";
 
@@ -738,6 +746,13 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                         </span>
                       )}
                       {p.status === "regenerating" && <div className="kb-bar"><i style={{ width: p.request_id ? "55%" : "15%" }} /></div>}
+                      {!p.is_reference && !p.is_white && p.media_id && (
+                        <span className={`kb-ph__model${p.model_nb3 === false || p.needs_nb3 ? " kb-ph__model--bad" : p.model_nb3 ? " kb-ph__model--ok" : ""}`}
+                          title={(p.model ? `Tạo bằng ${p.model}` : "Ảnh cũ chưa ghi model") + (p.model_nb3 === false || p.needs_nb3 ? " — cần tạo lại bằng Nano Banana 3" : "")
+                            + (p.edits_used ? ` · đã sửa ${p.edits_used} lần` : "")}>
+                          {modelShort(p.model)}{p.model_nb3 === false || p.needs_nb3 ? " · cần tạo lại NB3" : ""}{p.edits_used ? " · đã sửa" : ""}
+                        </span>
+                      )}
                       <span className="kb-ph__type">{i + 1}/{photos.length}{p.label ? ` · ${p.label}` : ""}</span>
                     </div>
                   );
@@ -773,10 +788,10 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                           : p.status === "failed" ? <>Lỗi: {p.reject.error}</>
                           : p.status === "pending" ? <>Đã tạo lại, chờ anh duyệt</>
                           : p.status === "approved" ? <>Đã duyệt bản mới</> : <>Đã từ chối</>}
-                        {p.status === "failed" && <span style={{ marginLeft: "auto" }}><ModelPicker compact /></span>}
+                        {p.status === "failed" && <span style={{ marginLeft: "auto" }}>{NB3_CHIP}</span>}
                         {p.status === "failed" && (
                           <button type="button" className="accounts-btn" style={{ height: 26 }}
-                            disabled={doing.has(p.id)} onClick={() => void act(p.id, () => kb.regenerate(p.id, modelParam()))}>
+                            disabled={doing.has(p.id)} onClick={() => void act(p.id, () => kb.regenerate(p.id))}>
                             {doing.has(p.id) ? "Đang gửi…" : "Thử lại"}
                           </button>
                         )}
@@ -1008,7 +1023,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
     if (!fix?.sel || !fix.pick) return;
     setBusy(true);
     try {
-      onPhoto(await kb.fixNail(p.id, { ...fix.sel, ...fix.pick, note: fix.note, model: modelParam() }));
+      onPhoto(await kb.fixNail(p.id, { ...fix.sel, ...fix.pick, note: fix.note }));
       setFix(null);
       onChanged();
     } catch (e) {
@@ -1037,7 +1052,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
     if (!chips.length && !reason.trim()) return;
     setBusy(true);
     try {
-      onPhoto(await kb.reject(p.id, reason.trim(), chips, modelParam()));
+      onPhoto(await kb.reject(p.id, reason.trim(), chips));
       onChanged();
       onIndex((index + 1) % photos.length);
     } catch (e) {
@@ -1101,13 +1116,13 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
             <textarea className="kb-ta" placeholder="Ghi lý do (vd: ngón cái bị ngược design)…" value={reason} onChange={(e) => setReason(e.target.value)} />
             <div className="kb-rej" style={{ borderColor: "var(--accent-tint)" }}>
               <div className="kb-rej__h"><Ic d={P.bot} style={{ color: "var(--accent-0)" }} />AI phân tích lý do<small>sau khi gửi</small></div>
-              <div className="kb-rej__ai">So ảnh này với ảnh chuẩn + lý do của anh → tìm nguyên nhân → viết prompt sửa → tạo lại đúng 1 ảnh này, các ảnh khác giữ nguyên. Kết quả hiện ngay trên thẻ để duyệt lại.</div>
+              <div className="kb-rej__ai">So ảnh này với ảnh chuẩn + lý do của anh → tìm nguyên nhân → TẠO LẠI MỚI từ đầu (ảnh dáng tay chuẩn + ảnh nền trắng, Nano Banana 3), không sửa chồng lên ảnh lỗi. Các ảnh khác giữ nguyên. Kết quả hiện ngay trên thẻ để duyệt lại.</div>
             </div>
             <div className="kb-btnrow">
               <button type="button" className="accounts-btn" disabled={busy || p.status === "approved"} onClick={() => void approve()}>
                 {p.status === "approved" ? "Đã duyệt" : "Duyệt ảnh này"}
               </button>
-              <ModelPicker compact />
+              {NB3_CHIP}
               <button type="button" className="accounts-btn kb-btn-bad" disabled={busy || (!chips.length && !reason.trim())} onClick={() => void reject()}>
                 <Ic d={P.x} /> {busy ? "Đang gửi…" : "Từ chối · tạo lại"}
               </button>
@@ -1115,9 +1130,12 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
           </>
         )}
         {!p.is_reference && p.media_id && p.status !== "regenerating" && !fixing && !fix && (
-          <button type="button" className="accounts-btn" onClick={() => setFix({ sel: null, pick: null, note: "" })}
-            title="Khoanh 1 móng trên ảnh → Nano Banana 3 sửa đúng vùng đó theo móng mẫu, phần còn lại giữ nguyên">
-            <Ic d={P.zap} /> Sửa móng này
+          <button type="button" className="accounts-btn" disabled={p.can_edit === false}
+            onClick={() => setFix({ sel: null, pick: null, note: "" })}
+            title={p.can_edit === false
+              ? "Ảnh này đã sửa 1 lần — mỗi ảnh chỉ được sửa 1 lần, giờ chỉ Từ chối → tạo lại mới"
+              : "Khoanh 1 móng trên ảnh → Nano Banana 3 sửa đúng vùng đó theo móng mẫu (mỗi ảnh chỉ được sửa 1 lần)"}>
+            <Ic d={P.zap} /> {p.can_edit === false ? "Đã sửa 1 lần — chỉ tạo lại mới" : "Sửa móng này (1 lần)"}
           </button>
         )}
         {fix && (
@@ -1142,7 +1160,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
             <textarea className="kb-ta" placeholder="Ghi chú thêm (không bắt buộc), vd: con bọ rùa phải ở đầu móng" value={fix.note}
               onChange={(e) => setFix({ ...fix, note: e.target.value })} />
             <div className="kb-btnrow">
-              <ModelPicker compact />
+              {NB3_CHIP}
               <button type="button" className="accounts-btn" onClick={() => setFix(null)}>Huỷ</button>
               <button type="button" className="accounts-btn kb-btn-fix" disabled={busy || !fix.sel || !fix.pick} onClick={() => void sendFix()}>
                 {busy ? "Đang gửi…" : "Sửa móng này"}
@@ -1177,7 +1195,7 @@ function PhotoViewer({ ro = false, photos, index, code, onIndex, onClose, onChan
               <div key={j} className="kb-gen__row" style={{ color: "var(--fg-3)", gap: 8 }}>
                 <img src={thumbUrl(h.media_id, 320)} alt="" loading="lazy" className="kb-hist" />
                 <span className={`kb-dot kb-dot--${j === 0 ? "ok" : "wait"}`} />
-                {h.note} · {fmtTime(h.at)}
+                {h.note}{h.model && !h.note.includes(h.model) ? ` · ${h.model}` : ""} · {fmtTime(h.at)}
               </div>
             ))}
           </>

@@ -870,6 +870,16 @@ async def regenerate_photo(photo_id: int, body: Optional[ModelBody] = None):
     return out
 
 
+@router.post("/audit-models")
+async def audit_models(dry_run: bool = False):
+    """Owner 11/12: rà ảnh tay + hộp đã tạo bằng model khác NB3 -> đánh dấu cần tạo lại bằng NB3."""
+    from flowboard.services import kanban_photoset as ps
+
+    if not kb.is_admin():
+        raise HTTPException(403, "Chỉ admin")
+    return ps.audit_models(dry_run=dry_run)
+
+
 # ── "Sửa móng này": region edit of one nail (Owner 09/12/2026) ────────────
 
 @router.get("/cards/{ref}/nail-picker")
@@ -903,6 +913,8 @@ async def fix_nail(photo_id: int, body: FixNailBody):
         raise HTTPException(409, "Ảnh này không sửa móng được")
     if p0.status == "regenerating" or ((p0.reject or {}).get("fix") or {}).get("status") == "running":
         raise HTTPException(409, "Ảnh này đang được tạo lại / sửa, chờ xong rồi sửa tiếp")
+    if not kb.can_edit(p0):  # Owner 11/12: mỗi ảnh sửa tối đa 1 lần, sau đó chỉ tạo lại mới
+        raise HTTPException(409, fx.EDIT_LIMIT_MSG)
     fx.start(photo_id, {"x": body.x, "y": body.y, "w": body.w, "h": body.h}, body.row, body.col, body.note,
              model=body.model)
     with get_session() as s:

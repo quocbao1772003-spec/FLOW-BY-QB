@@ -43,6 +43,47 @@ DEFAULT_LISTS = [
     ("Đã duyệt", None), ("Ảnh sản phẩm", None), ("Hoàn thành", "complete"),
 ]
 REGEN_MODEL = "NANO_BANANA_3"
+# Owner 11/12: ảnh lỗi -> ưu tiên TẠO LẠI MỚI từ ảnh dáng chuẩn; mỗi ảnh chỉ được SỬA (edit) tối đa 1 lần.
+MAX_EDITS = 1
+AUTO_QA_REGEN_MAX = 2  # QA tự động (ngón cái ngược) tự tạo lại mới tối đa 2 lần / ảnh
+
+
+def _hist_kind(h: dict) -> str:
+    k = h.get("kind")
+    if k in ("fresh", "edit"):
+        return k
+    n = str(h.get("note") or "")
+    if n.startswith("Ảnh thô"):
+        return "fresh"
+    if n.startswith("Sửa 1 móng") or n.startswith("Tạo lại lần"):  # bản cũ: tạo lại = edit chồng
+        return "edit"
+    return ""  # làm sạch ✦ / ảnh tải lên
+
+
+def edits_used(p: KanbanPhoto) -> int:
+    """Số lần SỬA (edit) trên ảnh hiện tại kể từ lần tạo mới gần nhất."""
+    n = 0
+    for h in reversed(list(getattr(p, "history", None) or [])):
+        k = _hist_kind(h if isinstance(h, dict) else {})
+        if k == "fresh":
+            break
+        if k == "edit":
+            n += 1
+    return n
+
+
+def can_edit(p: KanbanPhoto) -> bool:
+    return edits_used(p) < MAX_EDITS
+
+
+def photo_model(p: KanbanPhoto) -> Optional[str]:
+    """Model đã vẽ ảnh đang hiện (mục lịch sử gần nhất có ghi model)."""
+    for h in reversed(list(p.history or [])):
+        if isinstance(h, dict) and h.get("model"):
+            return str(h["model"])
+        if isinstance(h, dict) and _hist_kind(h):
+            return None  # bản vẽ gần nhất không ghi model
+    return None
 
 
 def now() -> datetime:
@@ -286,7 +327,21 @@ def _refresh_photo(s, p: KanbanPhoto) -> bool:
         mids = [m for m in ((req.result or {}).get("media_ids") or []) if isinstance(m, str) and m]
         if mids:
             hist = list(p.history or [])
-            hist.append({"media_id": mids[0], "at": iso(now()), "note": f"Tạo lại lần {len(hist) + 1}"})
+            from flowboard.services.kanban_photoset import request_model_label
+            kind = "fresh" if rej.get("mode") in ("pose", "fresh") else "edit"
+            mlab = request_model_label(req)
+            from flowboard.services.kanban_photoset import is_nb3_label
+            if is_nb3_label(mlab) is False:  # Owner 11/12: không nhận ảnh model khác NB3
+                p.status = "failed"
+                rej["error"] = f"WRONG_MODEL: Google trả ảnh {mlab}, không phải Nano Banana 3"
+                p.reject = rej
+                p.updated_at = now()
+                s.add(p)
+                return True
+            hist.append({"media_id": mids[0], "at": iso(now()), "kind": kind, "model": mlab,
+                         "note": (f"Tạo lại mới (lần {len(hist) + 1})" if kind == "fresh"
+                                  else f"Sửa ảnh (lần {len(hist) + 1})") + (f" bằng {mlab}" if mlab else "")})
+            rej.pop("needs_nb3", None)
             p.history = hist
             p.media_id = mids[0]
             p.status = "pending"
@@ -311,13 +366,23 @@ def is_quota_text(err: Any) -> bool:
     return "QUOTA" in u or "RESOURCE_EXHAUSTED" in u or "hết lượt" in t.lower()
 
 
-def quota_state() -> tuple[bool, Optional[float]]:
-    """(an account can generate right now, earliest time an exhausted account reopens)."""
+def quota_state(nb3: bool = False) -> tuple[bool, Optional[float]]:
+    """(an account can generate right now, earliest time an exhausted account reopens).
+    ``nb3``: only Nano Banana 3 counts (Owner 11/12: ảnh tay + hộp không hạ model)."""
     import time as _t
 
     from flowboard.services.flow_client import account_pool as pool
 
     now = _t.time()
+    if nb3:
+        try:
+            from flowboard.worker.processor import nb3_reopen
+            if not pool.connected_clients():
+                return True, None  # no extension: the job reports "not connected" itself
+            t = nb3_reopen(pool)
+            return (True, None) if t is None else (False, t)
+        except Exception:  # noqa: BLE001
+            return True, None
     try:
         if any(pool.is_available(c, now) for c in pool.connected_clients()):
             return True, None
@@ -344,6 +409,10 @@ def friendly_error(err: str) -> str:
     """Owner 09/12: raw Google errors ('BOQ_RPC_7_PERMISSION_DENIED — )]}'…') told him nothing."""
     e = str(err or "")
     u = e.upper()
+    if u.startswith("NB3_QUOTA_WAIT"):
+        return e.split(" — ", 1)[0].split(": ", 1)[-1][:300]
+    if u.startswith("WRONG_MODEL"):
+        return e.split(": ", 1)[-1][:200] + " — đã bỏ ảnh, tự tạo lại bằng NB3."
     if u.startswith("MODEL_QUOTA"):
         # Owner 11/12: model chọn tay hết lượt -> báo rõ + gợi ý model khác.
         return e.split(" — ", 1)[0].split(": ", 1)[-1][:300]
@@ -506,7 +575,17 @@ def photo_out(p: KanbanPhoto) -> dict:
         "media_id": p.media_id, "node_id": p.node_id, "status": p.status,
         "is_reference": p.is_reference, "is_white": is_white(p), "request_id": p.request_id,
         "reject": p.reject or {}, "history": p.history or [], "updated_at": iso(p.updated_at),
+        **_model_info(p),
     }
+
+
+def _model_info(p: KanbanPhoto) -> dict:
+    if p.is_reference or is_white(p):
+        return {}
+    from flowboard.services.kanban_photoset import is_nb3_label
+    m = photo_model(p)
+    return {"model": m, "model_nb3": is_nb3_label(m), "edits_used": edits_used(p), "can_edit": can_edit(p),
+            "needs_nb3": bool((p.reject or {}).get("needs_nb3"))}
 
 
 def _photoset_summary(c: KanbanCard) -> Optional[dict]:
@@ -658,7 +737,7 @@ async def _plan_regen(p: KanbanPhoto, card: Optional[KanbanCard], ref_media: Opt
     rej = dict(p.reject or {})
     # "Thử lại" after a failed attempt: same plan again — re-analysing gave a
     # different (sometimes wrong) instruction each time.
-    if rej.get("prompt") and rej.get("error") and rej.get("source"):
+    if rej.get("prompt") and rej.get("error") and rej.get("source") and (rej.get("mode") != "edit" or can_edit(p)):
         return {"source": rej["source"], "prompt": rej["prompt"], "analysis": None, "mode": rej.get("mode") or "edit",
                 "ref": rej.get("ref")}
     reason = " ".join([*(rej.get("chips") or []), rej.get("reason") or ""]).lower()
@@ -674,7 +753,17 @@ async def _plan_regen(p: KanbanPhoto, card: Optional[KanbanCard], ref_media: Opt
             orefs = await ps.shot_refs(card.id, ref_media, wp, meta.get("design") or {})
             sref, turned = ps.ref_for_shot(orefs, shot[1])
             sref = sref or ref_media
-    if shot and ref_media and any(w in reason for w in _POSE_WORDS):
+    # Owner 11/12: ảnh lỗi -> ƯU TIÊN TẠO LẠI MỚI từ ảnh dáng chuẩn (không sửa chồng). Chỉ ảnh không thuộc
+    # bộ ảnh chuẩn (không có ảnh dáng) mới phải sửa, và mỗi ảnh chỉ được sửa 1 lần.
+    hint = ""
+    if shot and ref_media:
+        try:
+            res0 = await _analyse(p.media_id, sref, rej.get("reason", ""), rej.get("chips") or [], p.label or "")
+        except Exception:  # noqa: BLE001
+            res0 = {"analysis": "", "prompt": ""}
+        hint = (res0.get("prompt") or "").strip()
+        rej["_analysis"] = (res0.get("analysis") or "").strip()
+    if shot and ref_media:
         key, ref, row, label, _suffix, _amin = shot
         src = ps._node_media(ps.ref_nodes()[ref])
         if src:
@@ -686,16 +775,22 @@ async def _plan_regen(p: KanbanPhoto, card: Optional[KanbanCard], ref_media: Opt
                 design = await ps.read_design(str(wp.resolve()), name) if wp else ps._fallback_design()
                 if card:
                     _DESIGN_CACHE[card.id] = design
-            prompt = ps.box_prompt(name) if row is None else ps.hand_prompt(name, shape, design, ref, row, ready=turned)
-            return {"source": src, "prompt": prompt, "mode": "pose", "ref": sref,
-                    "analysis": f"Lỗi về dáng tay → tạo lại từ ảnh dáng tay chuẩn (ref {ref}) + ảnh nền trắng, "
-                                "đúng quy trình bộ ảnh chính thức."}
+            extra = (("A previous render of this photo was rejected. Avoid that mistake: " + hint[:600]) if hint else "")
+            prompt = (ps.box_prompt(name) + (" " + extra if extra else "")) if row is None else                 ps.hand_prompt(name, shape, design, ref, row, ready=turned, extra=extra)
+            why = rej.get("_analysis") or ""
+            return {"source": src, "prompt": prompt, "mode": "fresh", "ref": sref,
+                    "analysis": (why + " " if why else "") + f"→ TẠO LẠI MỚI từ ảnh dáng chuẩn (ref {ref}) + ảnh nền trắng "
+                                "bằng Nano Banana 3 (không sửa chồng lên ảnh lỗi)."}
+    if not can_edit(p):
+        raise RuntimeError("EDIT_LIMIT: Ảnh này đã được sửa 1 lần và không có ảnh dáng chuẩn để tạo lại mới — "
+                           "tải ảnh khác lên thay.")
     res = await _analyse(p.media_id, sref, rej.get("reason", ""), rej.get("chips") or [], p.label or "")
     prompt = res["prompt"]
     if turned:
         prompt += (" The flat-lay nail image is already turned like the upright fingers: on each reference nail the "
                    "pointed free edge is at the top. Copy every nail as it appears there; do not rotate or flip designs.")
-    return {"source": p.media_id, "prompt": prompt, "analysis": res["analysis"], "mode": "edit", "ref": sref}
+    return {"source": p.media_id, "prompt": prompt, "analysis": res["analysis"] + " (sửa 1 lần duy nhất)",
+            "mode": "edit", "ref": sref}
 
 
 async def _clean_result(photo_id: int, rid: int, amin: float) -> None:
@@ -734,10 +829,7 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
                     return
                 params = dict(r.params or {})
                 params["prompt"] = ps.safe_prompt((p.reject or {}).get("prompt") or params.get("prompt") or "", level)
-                if not params.get("_user_model"):  # a model picked by hand is never swapped
-                    params["image_model"] = model
-                    if model != ps.MODEL:
-                        params.pop("thinking_level", None)
+                params["image_model"], params["_nb3_only"] = ps.MODEL, True  # Owner 11/12: chỉ NB3
                 nreq = Request(node_id=None, type="edit_image", params=params, status="queued")
                 s.add(nreq)
                 s.commit()
@@ -746,8 +838,8 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
                 p.request_id = rid
                 s.add(p)
                 s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True,
-                                    text=f"Ảnh {p.label or p.id}: Google chặn (bộ lọc nội dung) → tự đổi câu lệnh"
-                                         f"{' + Nano Banana 2.1' if model != ps.MODEL and not params.get('_user_model') else ''}, thử lại lần {step}."))
+                                    text=f"Ảnh {p.label or p.id}: Google chặn (bộ lọc nội dung) → tự đổi câu lệnh "
+                                         f"(vẫn Nano Banana 3), thử lại lần {step}."))
                 s.commit()
                 from flowboard.worker.processor import get_worker
                 get_worker().enqueue(rid)
@@ -815,11 +907,8 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int], model: Optiona
             "ref_media_ids": [plan.get("ref") or ref_media] if (plan.get("ref") or ref_media) else [],
             "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": REGEN_MODEL,
             "image_resolution": "2k", "thinking_level": "medium", "strict_model": True,
-            "_kanban_photo_id": photo_id,
+            "_kanban_photo_id": photo_id, "_nb3_only": True,  # Owner 11/12: chỉ NB3, bỏ ô chọn model
         }
-        from flowboard.services import model_pick
-
-        params = model_pick.apply(params, model)  # Owner 11/12: ô chọn model
         if user_id is not None:
             params["_user_id"] = user_id
         with get_session() as s:

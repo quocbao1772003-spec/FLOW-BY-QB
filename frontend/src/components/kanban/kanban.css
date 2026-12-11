@@ -282,3 +282,9 @@ button.kb-label{border:none}
 .kb-model--compact .kb-model__lbl{display:none}
 .kb-model--compact select.kb-select{height:28px;max-width:120px}
 @media (max-width:640px){.kb-model__lbl{display:none}.kb-model select.kb-select{max-width:130px}}
+
+/* Owner 11/12: tên model trên từng ảnh SP */
+.kb-ph__model{position:absolute;right:6px;bottom:28px;max-width:calc(100% - 12px);padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:16px;color:#fff;background:rgba(0,0,0,.62);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
+.kb-ph__model--ok{background:rgba(22,120,90,.85)}
+.kb-ph__model--bad{background:rgba(200,60,40,.92)}
+.kb-nb3chip{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;color:#60dbb0;border:1px solid rgba(96,219,176,.45);white-space:nowrap}

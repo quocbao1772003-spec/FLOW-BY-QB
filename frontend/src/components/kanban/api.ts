@@ -30,9 +30,15 @@ export interface KbPhoto {
   request_id: number | null;
   reject: { reason?: string; chips?: string[]; by?: string; at?: string; analysis?: string; prompt?: string; error?: string;
     fix?: { status: "running" | "done" | "failed"; step?: string; at?: string } };
-  history: { media_id: string; at: string; note: string }[];
+  history: { media_id: string; at: string; note: string; model?: string; kind?: "fresh" | "edit" }[];
   updated_at: string | null;
   can_delete?: boolean;
+  /** Owner 11/12: model đã vẽ ảnh đang hiện; model_nb3 false = model khác NB3 (cần tạo lại). */
+  model?: string | null;
+  model_nb3?: boolean | null;
+  edits_used?: number;
+  can_edit?: boolean;
+  needs_nb3?: boolean;
 }
 export interface KbComment { id: number; author: string; is_agent: boolean; text: string; created_at: string | null; can_delete?: boolean }
 export interface KbActivity { at: string; by: string; what: string }
