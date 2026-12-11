@@ -17,6 +17,8 @@ Luật Owner 11/12: bám 80–90% bố cục gốc, không thêm element; hàng 
 
 - gpt: API OpenAI (dự phòng) ·  · tự chấm 9.0/10, count_ok=True, bottom_ok=True, layout_ok=True
 
+- nb3: Nano Banana 3 (BELUGA_THINKING_MED) ·  · tự chấm 8.0/10, count_ok=True, bottom_ok=True, layout_ok=False
+
 ## Đỏ chấm bi + nơ → Easter mint/vàng bơ (almond)
 
 Ảnh: `truoc-sau-ca2-red-easter.jpg`
@@ -30,3 +32,9 @@ Luật Owner 11/12: bám 80–90% bố cục gốc, không thêm element; hàng 
 | E · Út | Nền: French nude + tip đỏ cong sâu, 6 chấm trắng → French nude + tip mint cong sâu, giữ 6 chấm trắng (giữ kỹ thuật, đổi màu)<br>đổi màu: 6× 6 chấm bi trắng nhỏ trên và dọc đường viền tip đỏ |
 
 - gpt: API OpenAI (dự phòng) ·  · tự chấm 9.0/10, count_ok=True, bottom_ok=True, layout_ok=True
+
+- nb3: Nano Banana 3 (BELUGA_THINKING_MED) ·  · tự chấm 9.0/10, count_ok=True, bottom_ok=True, layout_ok=True
+
+## Ghi chú NB3 (11/12)
+- ca1 NB3 8/10 KHÔNG ĐẠT: ngón cái bị vẽ ngược (viền sculpted lên đầu móng). QA tự động đã bắt đúng lỗi → người dùng bấm "Sửa"/tạo lại. GPT 9/10 đạt.
+- ca2 NB3 9/10 đạt, GPT 9/10 đạt.
