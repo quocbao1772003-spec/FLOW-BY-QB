@@ -49,7 +49,7 @@ def _dot(a, n, col):
 
 def test_finalize_bottom_row_is_shuffled_handora_order():
     key = "almond-medium"
-    png, info = kt.finalize(_paint(key, (10, -8)), key)
+    png, info = kt.finalize(_paint(key, (10, -8)), key, bottom="code")  # legacy copy mode
     assert info["iou_min"] > 0.85
     assert info["bottom_order"] == list(kt.BOTTOM_ORDER)
     assert all(abs(s[0] - 10) <= 3 and abs(s[1] + 8) <= 3 for s in info["shift"])
@@ -157,7 +157,7 @@ def test_finalize_refits_a_redrawn_tray_and_edge_check():
     buf = io.BytesIO()
     im.save(buf, "PNG")
     png, info = kt.finalize(buf.getvalue(), key, [1, 4, 0, 2, 3])
-    assert info["fit"] == "own_outline"
+    assert info["fit"].startswith("own_outline")
     ok, issues = kt.edge_check(png, key)
     assert ok, issues
     # the old cut (template mask only) on the same raw shows background inside nails
@@ -169,3 +169,13 @@ def test_finalize_refits_a_redrawn_tray_and_edge_check():
         kt.FIT_IOU = kt_fit
     assert not kt.edge_check(bad, key)[0]
     assert np.asarray(Image.open(io.BytesIO(png))).shape[0] == W
+
+
+def test_bottom_row_is_asked_from_the_model():
+    """Owner 11/12: the image model paints the shuffled bottom row; the prompt names every bottom nail's design."""
+    form = {"nails": [{"hero": i in (1, 3)} for i in range(5)]}
+    txt = kt._bottom_text(form)
+    order = kt.form_order(form)
+    for j, t in enumerate(order):
+        assert f"bottom {kt.FINGERS[j]} (column {j + 1}) = the design of the top {kt.FINGERS[t]}" in txt
+    assert "replaced afterwards by code" not in open(kt.__file__, encoding="utf-8").read()

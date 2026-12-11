@@ -402,6 +402,18 @@ def _nail_spec(i: int, n: dict) -> str:
     return head + f" - elements on this nail, {orig_count(n)} in total and nothing else: " + "; ".join(parts) + "."
 
 
+def _bottom_text(form: dict) -> str:
+    """Owner 11/12: the image model paints the bottom row itself = the same 5 designs SHUFFLED (Handora rule:
+    every design changes column, no two main nails side by side); code never copies the top row down."""
+    order = form_order(form)
+    parts = [f"bottom {FINGERS[j]} (column {j + 1}) = the design of the top {FINGERS[t]} (top column {t + 1})"
+             for j, t in enumerate(order)]
+    return ("BOTTOM ROW: paint the SAME 5 top-row designs again but SHUFFLED to other columns, exactly: "
+            + "; ".join(parts) + ". Each design is redrawn to fit its new nail's size and outline (same base, same "
+            "elements, same counts and relative places, cuticle end up, pointed free edge down, never mirrored, "
+            "never stretched); the bottom row must NOT repeat the top row in the same order. ")
+
+
 def design_prompt(job: dict, fix: str = "") -> str:
     form, tpl = job["form"], template(job["template"])
     pal = ", ".join(f"{p['hex']}{(' ' + p['name']) if p['name'] else ''}" for p in form["palette"]) or "theme colours"
@@ -419,9 +431,9 @@ def design_prompt(job: dict, fix: str = "") -> str:
         "NEVER ADD ANYTHING: no element that is not listed below - no extra hearts, arrows, dots, sparkles, "
         "petals or stickers; a nail listed with no motif stays without motif. Swapped motifs are complete, plain "
         "theme objects (no seed, leaf, vein, stem or outline of the old object left). "
-        "Paint ONLY inside the existing nail outlines. The bottom row is replaced afterwards by code: just repeat "
-        "the top-row designs there. "
-        f"Theme: {job.get('theme') or form.get('theme_vi')}. "
+        "Paint ONLY inside the existing nail outlines. "
+        + _bottom_text(form)
+        + f"Theme: {job.get('theme') or form.get('theme_vi')}. "
         + (f"Swapped motifs (old -> new, use exactly these): {_map_text(form)}. " if form.get("element_map") else "")
         + f"Palette (only these colours): {pal}. "
         f"Top row, left to right: {top} "
@@ -466,7 +478,8 @@ def _best_shift(ink: np.ndarray, m: np.ndarray, box: tuple[int, int, int, int]) 
 FIT_IOU = 0.85  # below this the model redrew the tray (Nano Banana) -> fit each nail by its own outline
 
 
-def _own_nails(g: np.ndarray, tops: list[dict], split_y: int, text_y: int) -> Optional[list[tuple[int, int, int, int]]]:
+def _own_nails(g: np.ndarray, tops: list[dict], split_y: int, text_y: int,
+               bottom: bool = False) -> Optional[list[tuple[int, int, int, int]]]:
     """Owner 11/12: Nano Banana redraws the whole tray bigger / wider, so cutting it with the template mask
     chops nails and leaves background inside them. Find the 5 generated top-row nails by their own outline
     (background = median of the corners, holes such as gloss highlights filled). -> 5 boxes left->right or None."""
@@ -484,7 +497,8 @@ def _own_nails(g: np.ndarray, tops: list[dict], split_y: int, text_y: int) -> Op
     boxes = []
     for ct in cnts:
         x, y, w, h = cv2.boundingRect(ct)
-        if cv2.contourArea(ct) < min_area or y + h / 2 > split_y or w > W / 4.5:
+        cy = y + h / 2
+        if cv2.contourArea(ct) < min_area or (cy < split_y if bottom else cy > split_y) or w > W / 4.5:
             continue
         boxes.append((x, y, x + w, y + h))
     if len(boxes) == len(tops):
@@ -492,7 +506,7 @@ def _own_nails(g: np.ndarray, tops: list[dict], split_y: int, text_y: int) -> Op
     # nails drawn touching each other -> one blob: map the template top row onto the generated row's
     # bounding box (one scale + offset for the whole tray) and take each nail's box from there
     big = [cv2.boundingRect(ct) for ct in cnts if cv2.contourArea(ct) >= min_area * 0.5]
-    big = [(x, y, x + w, y + h) for x, y, w, h in big if y + h / 2 <= split_y]
+    big = [(x, y, x + w, y + h) for x, y, w, h in big if (y + h / 2 > split_y) == bottom]
     if not big:
         return None
     gx0, gy0 = min(b[0] for b in big), min(b[1] for b in big)
@@ -506,7 +520,7 @@ def _own_nails(g: np.ndarray, tops: list[dict], split_y: int, text_y: int) -> Op
              round(gx0 + (n["x1"] - tx0) * sx), round(gy0 + (n["y1"] - ty0) * sy)) for n in sorted(tops, key=lambda t: t["x0"])]
 
 
-def finalize(raw: bytes, key: str, order: Any = None) -> tuple[bytes, dict]:
+def finalize(raw: bytes, key: str, order: Any = None, bottom: str = "model") -> tuple[bytes, dict]:
     """Generated tray -> standard Handora white photo. Returns (PNG bytes, info).
 
     Top row = the generated top-row nails put back on the exact template outline. Bottom row = the SAME five
@@ -569,42 +583,51 @@ def finalize(raw: bytes, key: str, order: Any = None) -> tuple[bytes, dict]:
 
     tops = sorted([x for x in tpl["nails"] if x["row"] == "top"], key=lambda x: x["x0"])
     bots = sorted([x for x in tpl["nails"] if x["row"] == "bottom"], key=lambda x: x["x0"])
-    art: list[Image.Image] = []  # each top design, RGB crop of its padded outline box (drift undone)
-    shifts = []
-    for n in tops:
-        m = lab == (n["i"] + 1) * 20
-        dx, dy, iou = _best_shift(ink, m, (n["x0"], n["y0"], n["x1"], n["y1"]))
-        shifts.append((dx, dy))
-        info["iou"].append(round(float(iou), 3))
-        info["shift"].append([int(dx), int(dy)])
+    # Owner 11/12: the image model paints all 10 nails (bottom row = shuffled designs, asked in the prompt);
+    # code only puts each painted nail back on its template outline. bottom="code" = old copy of the top row.
+    split = (max(n["y1"] for n in tops) + min(n["y0"] for n in bots)) // 2
+    rows = [(tops, False), (bots, True)] if bottom == "model" else [(tops, False)]
     own = None
-    if min(info["iou"] or [1]) < FIT_IOU:
-        split = (max(n["y1"] for n in tops) + min(n["y0"] for n in bots)) // 2
-        own = _own_nails(g, tops, split, tb[1] - 10)
-    info["fit"] = "own_outline" if own else "template_shift"
-    if own:
-        info["own_boxes"] = [list(map(int, b)) for b in own]
-    for k, n in enumerate(tops):
-        x0, x1, y0, y1 = n["x0"], n["x1"], n["y0"], n["y1"]
-        box = (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
-        if own:
-            # scale the generated nail's own box onto the template nail box (whole nail kept, no background inside)
-            cx0, cy0, cx1, cy1 = own[k]
-            sx, sy = (cx1 - cx0) / (x1 - x0), (cy1 - cy0) / (y1 - y0)
-            src_box = (cx0 - pad * sx, cy0 - pad * sy, cx1 + pad * sx, cy1 + pad * sy)
-            crop = gen.resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS, box=src_box)
-        else:
-            dx, dy = shifts[k]
-            crop = gen.crop((box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy))
-        art.append(crop)
-        src = crop.convert("RGBA")
-        src.putalpha(alpha_of(n, box, crop))
-        out.paste(src, box[:2], src)
-    for j, n in enumerate(bots):
-        box = (n["x0"] - pad, n["y0"] - pad, n["x1"] + pad, n["y1"] + pad)
-        src = art[order[j]].resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS).convert("RGBA")
-        src.putalpha(alpha_of(n, box, src))
-        out.paste(src, box[:2], src)
+    fits = []
+    for nails, is_bot in rows:
+        shifts = []
+        ious = []
+        for n in nails:
+            m = lab == (n["i"] + 1) * 20
+            dx, dy, iou = _best_shift(ink, m, (n["x0"], n["y0"], n["x1"], n["y1"]))
+            shifts.append((dx, dy))
+            ious.append(round(float(iou), 3))
+            info["shift"].append([int(dx), int(dy)])
+        info["iou"] += ious
+        boxes = _own_nails(g, nails, split, tb[1] - 10, bottom=is_bot) if min(ious) < FIT_IOU else None
+        own = own or boxes
+        fits.append("own_outline" if boxes else "template_shift")
+        if boxes:
+            info.setdefault("own_boxes", []).extend([list(map(int, x)) for x in boxes])
+        art: list[Image.Image] = []
+        for k, n in enumerate(nails):
+            x0, x1, y0, y1 = n["x0"], n["x1"], n["y0"], n["y1"]
+            box = (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
+            if boxes:
+                # scale the generated nail's own box onto the template nail box (whole nail, no background inside)
+                cx0, cy0, cx1, cy1 = boxes[k]
+                sx, sy = (cx1 - cx0) / (x1 - x0), (cy1 - cy0) / (y1 - y0)
+                src_box = (cx0 - pad * sx, cy0 - pad * sy, cx1 + pad * sx, cy1 + pad * sy)
+                crop = gen.resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS, box=src_box)
+            else:
+                dx, dy = shifts[k]
+                crop = gen.crop((box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy))
+            art.append(crop)
+            src = crop.convert("RGBA")
+            src.putalpha(alpha_of(n, box, crop))
+            out.paste(src, box[:2], src)
+        if bottom != "model":
+            for j, n in enumerate(bots):
+                box = (n["x0"] - pad, n["y0"] - pad, n["x1"] + pad, n["y1"] + pad)
+                src = art[order[j]].resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS).convert("RGBA")
+                src.putalpha(alpha_of(n, box, src))
+                out.paste(src, box[:2], src)
+    info["fit"] = "/".join(fits)
     info["iou_min"] = min(info["iou"]) if info["iou"] else 0
     buf = io.BytesIO()
     out.save(buf, "PNG", optimize=True)
@@ -794,7 +817,7 @@ async def qa_check(job: dict, mid: str) -> dict:
                              + ("no motif on this nail, keep it plain (base only)" if plain else f"only {limit}"))
         count_ok = not extra
         if not bottom_ok:
-            issues.append("bottom row order wrong")
+            issues.append("bottom row wrong - " + _bottom_text(form).strip())
         issues = edge_issues + issues
         from flowboard.services import llm_queue
 
