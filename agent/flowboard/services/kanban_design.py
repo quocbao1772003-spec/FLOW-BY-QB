@@ -416,6 +416,7 @@ async def _request(rtype: str, params: dict, timeout_s: int = 1500) -> tuple[str
 
 
 API_LABEL = "API OpenAI (dự phòng)"
+API_MAIN_LABEL = "GPT Image (API OpenAI)"
 CODEX_LABEL = "GPT Image (Codex · gói ChatGPT)"
 
 
@@ -440,7 +441,10 @@ async def watch_gpt(job_id: str, v: str = "gpt") -> None:
                 r = s.get(Request, int(rid))
                 cx = dict((r.result or {}).get("codex") or {}) if r else {}
             fb = ci.fallback_state()
-            if fb.get("active"):
+            if ci.backend() == "api" and not cx:
+                # Owner 11/12 tối: API key is the main path (parallel, no gap); Codex only as backup.
+                step, model = "ChatGPT đang vẽ qua API OpenAI (song song)", API_MAIN_LABEL
+            elif fb.get("active"):
                 step, model = "Gói ChatGPT hết lượt → đang vẽ qua API OpenAI (dự phòng)", API_LABEL
             elif cx.get("error_kind") == "quota" or fb.get("sub_exhausted"):
                 why = ("tạm dừng dự phòng API" if fb.get("paused") else
@@ -473,6 +477,10 @@ async def _wait_rid(rid: int, timeout_s: int = 1500, model: str = "") -> tuple[s
             used = next((e.get("model_used") for e in ents if e.get("media_id") == mids[0] and e.get("model_used")), "")
             if res.get("via") == "api_fallback":  # ChatGPT plan out -> paid API (Owner 11/12): say so on the card
                 return mids[0], API_LABEL
+            if res.get("via") == "api":  # Owner 11/12 tối: API key = main path
+                return mids[0], API_MAIN_LABEL
+            if res.get("via") == "codex_backup":
+                return mids[0], CODEX_LABEL + " · API lỗi → Codex dự phòng"
             label = ps.model_label(used) if used else str(res.get("image_model_used") or res.get("model") or model)
             return mids[0], label + (f" · {res['model_note']}" if res.get("model_note") else "")
         if st in ("failed", "timeout", "canceled"):
