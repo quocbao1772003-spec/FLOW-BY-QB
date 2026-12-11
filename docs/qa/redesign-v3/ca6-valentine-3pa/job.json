@@ -1,0 +1,910 @@
+{
+ "id": "084156f9f642",
+ "mode": "theme",
+ "created_at": "2026-12-11T06:54:24.689863+00:00",
+ "user_id": 1,
+ "collection": {
+  "key": "VLT",
+  "name": "Valentine 2027"
+ },
+ "inputs": [
+  "151dc1ad-6454-4dde-b4ef-9b24927b6593"
+ ],
+ "theme": "Valentine 2027",
+ "template": "almond-medium",
+ "form": {
+  "palette": [
+   {
+    "hex": "#E8C4B0",
+    "name": "Sheer Nude"
+   },
+   {
+    "hex": "#F4B6C2",
+    "name": "Rose Pink"
+   },
+   {
+    "hex": "#7B1E2B",
+    "name": "Wine Red"
+   },
+   {
+    "hex": "#B3122E",
+    "name": "Cherry Red"
+   },
+   {
+    "hex": "#5E7D3A",
+    "name": "Leaf Green"
+   }
+  ],
+  "theme_vi": "Valentine cổ điển – cherry đỏ",
+  "summary_vi": "Giữ nguyên french sâu chấm bi, đổi đầu móng sang hồng phấn, chấm bi đỏ rượu vang; 2 chùm việt quất thành cherry 3D đỏ bóng, lá giữ nguyên đổi xanh ô liu.",
+  "nails": [
+   {
+    "finger": "thumb",
+    "technique": "french",
+    "base_vi": "Nude trong + french sâu vàng → french hồng phấn",
+    "orig": "Sheer nude base, deep pastel yellow french tip with small navy polka dots",
+    "orig_vi": "Nền nude, french vàng bơ sâu, chấm bi navy",
+    "elements": [
+     {
+      "old": "About 13 small navy painted dots on the tip",
+      "old_vi": "~13 chấm bi navy nhỏ",
+      "place": "free edge",
+      "new": "About 13 small wine red painted dots on the tip",
+      "new_vi": "~13 chấm bi đỏ rượu vang",
+      "count": 13,
+      "action": "recolor"
+     }
+    ],
+    "new": "Sheer nude base with a deep rose pink french tip covered by about 13 small wine red hand-painted polka dots.",
+    "new_vi": "Nude, french hồng phấn chấm bi đỏ rượu",
+    "colors": [
+     "#E8C4B0",
+     "#F4B6C2",
+     "#7B1E2B"
+    ],
+    "hero": false
+   },
+   {
+    "finger": "index",
+    "technique": "3d",
+    "base_vi": "Nude + french vàng → french hồng phấn",
+    "orig": "Nude base, yellow french with navy dots, cluster of 3 3D blueberries and 3 small painted green leaves on the right side at the smile line",
+    "orig_vi": "French vàng chấm bi navy, chùm 3 việt quất 3D + 3 lá xanh bên phải",
+    "elements": [
+     {
+      "old": "About 12 small navy painted dots",
+      "old_vi": "~12 chấm bi navy",
+      "place": "free edge",
+      "new": "About 12 small wine red painted dots",
+      "new_vi": "~12 chấm bi đỏ rượu",
+      "count": 12,
+      "action": "recolor"
+     },
+     {
+      "old": "3 medium 3D blueberries",
+      "old_vi": "3 quả việt quất 3D",
+      "place": "right, mid-nail at smile line",
+      "new": "3 medium 3D glossy cherry red cherries",
+      "new_vi": "3 quả cherry 3D đỏ bóng",
+      "count": 3,
+      "action": "swap"
+     },
+     {
+      "old": "3 small hand-painted green leaves",
+      "old_vi": "3 lá xanh vẽ tay nhỏ",
+      "place": "around the cluster, right mid-nail",
+      "new": "3 small hand-painted olive green leaves",
+      "new_vi": "3 lá xanh ô liu vẽ tay",
+      "count": 3,
+      "action": "recolor"
+     }
+    ],
+    "new": "Nude base, rose pink french with about 12 wine red dots; on the right at the smile line a cluster of 3 glossy 3D cherry red cherries with 3 small olive leaves.",
+    "new_vi": "French hồng chấm đỏ rượu, chùm 3 cherry 3D + 3 lá bên phải",
+    "colors": [
+     "#E8C4B0",
+     "#F4B6C2",
+     "#7B1E2B",
+     "#B3122E"
+    ],
+    "hero": true
+   },
+   {
+    "finger": "middle",
+    "technique": "french",
+    "base_vi": "Nude + french vàng → french hồng phấn",
+    "orig": "Sheer nude base, deep yellow french tip with navy polka dots",
+    "orig_vi": "French vàng sâu chấm bi navy",
+    "elements": [
+     {
+      "old": "About 14 small navy painted dots",
+      "old_vi": "~14 chấm bi navy",
+      "place": "free edge",
+      "new": "About 14 small wine red painted dots",
+      "new_vi": "~14 chấm bi đỏ rượu",
+      "count": 14,
+      "action": "recolor"
+     }
+    ],
+    "new": "Sheer nude base with a deep rose pink french tip and about 14 small wine red hand-painted polka dots.",
+    "new_vi": "Nude, french hồng chấm bi đỏ rượu",
+    "colors": [
+     "#E8C4B0",
+     "#F4B6C2",
+     "#7B1E2B"
+    ],
+    "hero": false
+   },
+   {
+    "finger": "ring",
+    "technique": "3d",
+    "base_vi": "Nude + french vàng → french hồng phấn",
+    "orig": "Nude base, yellow french with navy dots, cluster of 2 3D blueberries and 3 small painted green leaves on the left side at the smile line",
+    "orig_vi": "French vàng chấm bi navy, chùm 2 việt quất 3D + 3 lá bên trái",
+    "elements": [
+     {
+      "old": "About 11 small navy painted dots",
+      "old_vi": "~11 chấm bi navy",
+      "place": "free edge",
+      "new": "About 11 small wine red painted dots",
+      "new_vi": "~11 chấm bi đỏ rượu",
+      "count": 11,
+      "action": "recolor"
+     },
+     {
+      "old": "2 medium 3D blueberries",
+      "old_vi": "2 quả việt quất 3D",
+      "place": "left, mid-nail at smile line",
+      "new": "2 medium 3D glossy cherry red cherries",
+      "new_vi": "2 quả cherry 3D đỏ bóng",
+      "count": 2,
+      "action": "swap"
+     },
+     {
+      "old": "3 small hand-painted green leaves",
+      "old_vi": "3 lá xanh vẽ tay",
+      "place": "around the cluster, left mid-nail",
+      "new": "3 small hand-painted olive green leaves",
+      "new_vi": "3 lá xanh ô liu",
+      "count": 3,
+      "action": "recolor"
+     }
+    ],
+    "new": "Nude base, rose pink french with about 11 wine red dots; on the left at the smile line 2 glossy 3D cherry red cherries with 3 small olive leaves.",
+    "new_vi": "French hồng chấm đỏ rượu, 2 cherry 3D + 3 lá bên trái",
+    "colors": [
+     "#E8C4B0",
+     "#F4B6C2",
+     "#7B1E2B",
+     "#B3122E"
+    ],
+    "hero": true
+   },
+   {
+    "finger": "pinky",
+    "technique": "french",
+    "base_vi": "Nude + french vàng → french hồng phấn",
+    "orig": "Sheer nude base, deep yellow french tip with navy polka dots",
+    "orig_vi": "French vàng sâu chấm bi navy",
+    "elements": [
+     {
+      "old": "About 10 small navy painted dots",
+      "old_vi": "~10 chấm bi navy",
+      "place": "free edge",
+      "new": "About 10 small wine red painted dots",
+      "new_vi": "~10 chấm bi đỏ rượu",
+      "count": 10,
+      "action": "recolor"
+     }
+    ],
+    "new": "Sheer nude base with a deep rose pink french tip and about 10 small wine red hand-painted polka dots.",
+    "new_vi": "Nude, french hồng chấm bi đỏ rượu",
+    "colors": [
+     "#E8C4B0",
+     "#F4B6C2",
+     "#7B1E2B"
+    ],
+    "hero": false
+   }
+  ],
+  "element_map": [
+   {
+    "old": "3D blueberry",
+    "old_vi": "việt quất 3D",
+    "role": "hero",
+    "new": "3D glossy cherry",
+    "new_vi": "quả cherry 3D bóng",
+    "why_vi": "Cherry đỏ tròn cùng dáng việt quất, biểu tượng ngọt ngào của Valentine."
+   }
+  ],
+  "bottom_order": [
+   1,
+   4,
+   0,
+   2,
+   3
+  ],
+  "story_old_vi": "Bộ hè tươi mát: french vàng bơ chấm bi navy, điểm 2 chùm việt quất 3D kèm lá xanh như dĩa trái cây mùa hè.",
+  "story_new_vi": "Những chùm cherry đỏ chín – trái cây của tình yêu – trên french hồng chấm bi rượu vang.",
+  "option_name_vi": "Cherry Tình Yêu",
+  "mood_vi": "Ngọt ngào, cổ điển, đỏ rượu vang trên nền hồng phấn."
+ },
+ "analysis": {
+  "status": "done",
+  "step": "AI đã viết 3 phương án · Orca sub · claude-opus-5-5",
+  "source": "Orca sub · claude-opus-5-5",
+  "at": "2026-12-11T06:55:39.950953+00:00"
+ },
+ "variants": {},
+ "updated_at": "2026-12-11T06:55:39.951075+00:00",
+ "options": [
+  {
+   "palette": [
+    {
+     "hex": "#E8C4B0",
+     "name": "Sheer Nude"
+    },
+    {
+     "hex": "#F4B6C2",
+     "name": "Rose Pink"
+    },
+    {
+     "hex": "#7B1E2B",
+     "name": "Wine Red"
+    },
+    {
+     "hex": "#B3122E",
+     "name": "Cherry Red"
+    },
+    {
+     "hex": "#5E7D3A",
+     "name": "Leaf Green"
+    }
+   ],
+   "theme_vi": "Valentine cổ điển – cherry đỏ",
+   "summary_vi": "Giữ nguyên french sâu chấm bi, đổi đầu móng sang hồng phấn, chấm bi đỏ rượu vang; 2 chùm việt quất thành cherry 3D đỏ bóng, lá giữ nguyên đổi xanh ô liu.",
+   "nails": [
+    {
+     "finger": "thumb",
+     "technique": "french",
+     "base_vi": "Nude trong + french sâu vàng → french hồng phấn",
+     "orig": "Sheer nude base, deep pastel yellow french tip with small navy polka dots",
+     "orig_vi": "Nền nude, french vàng bơ sâu, chấm bi navy",
+     "elements": [
+      {
+       "old": "About 13 small navy painted dots on the tip",
+       "old_vi": "~13 chấm bi navy nhỏ",
+       "place": "free edge",
+       "new": "About 13 small wine red painted dots on the tip",
+       "new_vi": "~13 chấm bi đỏ rượu vang",
+       "count": 13,
+       "action": "recolor"
+      }
+     ],
+     "new": "Sheer nude base with a deep rose pink french tip covered by about 13 small wine red hand-painted polka dots.",
+     "new_vi": "Nude, french hồng phấn chấm bi đỏ rượu",
+     "colors": [
+      "#E8C4B0",
+      "#F4B6C2",
+      "#7B1E2B"
+     ],
+     "hero": false
+    },
+    {
+     "finger": "index",
+     "technique": "3d",
+     "base_vi": "Nude + french vàng → french hồng phấn",
+     "orig": "Nude base, yellow french with navy dots, cluster of 3 3D blueberries and 3 small painted green leaves on the right side at the smile line",
+     "orig_vi": "French vàng chấm bi navy, chùm 3 việt quất 3D + 3 lá xanh bên phải",
+     "elements": [
+      {
+       "old": "About 12 small navy painted dots",
+       "old_vi": "~12 chấm bi navy",
+       "place": "free edge",
+       "new": "About 12 small wine red painted dots",
+       "new_vi": "~12 chấm bi đỏ rượu",
+       "count": 12,
+       "action": "recolor"
+      },
+      {
+       "old": "3 medium 3D blueberries",
+       "old_vi": "3 quả việt quất 3D",
+       "place": "right, mid-nail at smile line",
+       "new": "3 medium 3D glossy cherry red cherries",
+       "new_vi": "3 quả cherry 3D đỏ bóng",
+       "count": 3,
+       "action": "swap"
+      },
+      {
+       "old": "3 small hand-painted green leaves",
+       "old_vi": "3 lá xanh vẽ tay nhỏ",
+       "place": "around the cluster, right mid-nail",
+       "new": "3 small hand-painted olive green leaves",
+       "new_vi": "3 lá xanh ô liu vẽ tay",
+       "count": 3,
+       "action": "recolor"
+      }
+     ],
+     "new": "Nude base, rose pink french with about 12 wine red dots; on the right at the smile line a cluster of 3 glossy 3D cherry red cherries with 3 small olive leaves.",
+     "new_vi": "French hồng chấm đỏ rượu, chùm 3 cherry 3D + 3 lá bên phải",
+     "colors": [
+      "#E8C4B0",
+      "#F4B6C2",
+      "#7B1E2B",
+      "#B3122E"
+     ],
+     "hero": true
+    },
+    {
+     "finger": "middle",
+     "technique": "french",
+     "base_vi": "Nude + french vàng → french hồng phấn",
+     "orig": "Sheer nude base, deep yellow french tip with navy polka dots",
+     "orig_vi": "French vàng sâu chấm bi navy",
+     "elements": [
+      {
+       "old": "About 14 small navy painted dots",
+       "old_vi": "~14 chấm bi navy",
+       "place": "free edge",
+       "new": "About 14 small wine red painted dots",
+       "new_vi": "~14 chấm bi đỏ rượu",
+       "count": 14,
+       "action": "recolor"
+      }
+     ],
+     "new": "Sheer nude base with a deep rose pink french tip and about 14 small wine red hand-painted polka dots.",
+     "new_vi": "Nude, french hồng chấm bi đỏ rượu",
+     "colors": [
+      "#E8C4B0",
+      "#F4B6C2",
+      "#7B1E2B"
+     ],
+     "hero": false
+    },
+    {
+     "finger": "ring",
+     "technique": "3d",
+     "base_vi": "Nude + french vàng → french hồng phấn",
+     "orig": "Nude base, yellow french with navy dots, cluster of 2 3D blueberries and 3 small painted green leaves on the left side at the smile line",
+     "orig_vi": "French vàng chấm bi navy, chùm 2 việt quất 3D + 3 lá bên trái",
+     "elements": [
+      {
+       "old": "About 11 small navy painted dots",
+       "old_vi": "~11 chấm bi navy",
+       "place": "free edge",
+       "new": "About 11 small wine red painted dots",
+       "new_vi": "~11 chấm bi đỏ rượu",
+       "count": 11,
+       "action": "recolor"
+      },
+      {
+       "old": "2 medium 3D blueberries",
+       "old_vi": "2 quả việt quất 3D",
+       "place": "left, mid-nail at smile line",
+       "new": "2 medium 3D glossy cherry red cherries",
+       "new_vi": "2 quả cherry 3D đỏ bóng",
+       "count": 2,
+       "action": "swap"
+      },
+      {
+       "old": "3 small hand-painted green leaves",
+       "old_vi": "3 lá xanh vẽ tay",
+       "place": "around the cluster, left mid-nail",
+       "new": "3 small hand-painted olive green leaves",
+       "new_vi": "3 lá xanh ô liu",
+       "count": 3,
+       "action": "recolor"
+      }
+     ],
+     "new": "Nude base, rose pink french with about 11 wine red dots; on the left at the smile line 2 glossy 3D cherry red cherries with 3 small olive leaves.",
+     "new_vi": "French hồng chấm đỏ rượu, 2 cherry 3D + 3 lá bên trái",
+     "colors": [
+      "#E8C4B0",
+      "#F4B6C2",
+      "#7B1E2B",
+      "#B3122E"
+     ],
+     "hero": true
+    },
+    {
+     "finger": "pinky",
+     "technique": "french",
+     "base_vi": "Nude + french vàng → french hồng phấn",
+     "orig": "Sheer nude base, deep yellow french tip with navy polka dots",
+     "orig_vi": "French vàng sâu chấm bi navy",
+     "elements": [
+      {
+       "old": "About 10 small navy painted dots",
+       "old_vi": "~10 chấm bi navy",
+       "place": "free edge",
+       "new": "About 10 small wine red painted dots",
+       "new_vi": "~10 chấm bi đỏ rượu",
+       "count": 10,
+       "action": "recolor"
+      }
+     ],
+     "new": "Sheer nude base with a deep rose pink french tip and about 10 small wine red hand-painted polka dots.",
+     "new_vi": "Nude, french hồng chấm bi đỏ rượu",
+     "colors": [
+      "#E8C4B0",
+      "#F4B6C2",
+      "#7B1E2B"
+     ],
+     "hero": false
+    }
+   ],
+   "element_map": [
+    {
+     "old": "3D blueberry",
+     "old_vi": "việt quất 3D",
+     "role": "hero",
+     "new": "3D glossy cherry",
+     "new_vi": "quả cherry 3D bóng",
+     "why_vi": "Cherry đỏ tròn cùng dáng việt quất, biểu tượng ngọt ngào của Valentine."
+    }
+   ],
+   "bottom_order": [
+    1,
+    4,
+    0,
+    2,
+    3
+   ],
+   "story_old_vi": "Bộ hè tươi mát: french vàng bơ chấm bi navy, điểm 2 chùm việt quất 3D kèm lá xanh như dĩa trái cây mùa hè.",
+   "story_new_vi": "Những chùm cherry đỏ chín – trái cây của tình yêu – trên french hồng chấm bi rượu vang.",
+   "option_name_vi": "Cherry Tình Yêu",
+   "mood_vi": "Ngọt ngào, cổ điển, đỏ rượu vang trên nền hồng phấn."
+  },
+  {
+   "palette": [
+    {
+     "hex": "#E6C3A8",
+     "name": "Warm Nude"
+    },
+    {
+     "hex": "#D9B48F",
+     "name": "Latte"
+    },
+    {
+     "hex": "#4A2C21",
+     "name": "Dark Chocolate"
+    },
+    {
+     "hex": "#6B4231",
+     "name": "Milk Chocolate"
+    },
+    {
+     "hex": "#C9A24A",
+     "name": "Antique Gold"
+    }
+   ],
+   "theme_vi": "Valentine chocolate – nude, nâu, vàng",
+   "summary_vi": "French latte chấm bi chocolate đậm; việt quất thành truffle 3D rắc nhũ vàng, lá thành tim vàng nhỏ vẽ tay cùng chỗ, cùng số lượng.",
+   "nails": [
+    {
+     "finger": "thumb",
+     "technique": "french",
+     "base_vi": "Nude + french vàng → french latte",
+     "orig": "Sheer nude base, deep pastel yellow french tip with small navy polka dots",
+     "orig_vi": "Nền nude, french vàng bơ sâu, chấm bi navy",
+     "elements": [
+      {
+       "old": "About 13 small navy painted dots",
+       "old_vi": "~13 chấm bi navy",
+       "place": "free edge",
+       "new": "About 13 small dark chocolate painted dots",
+       "new_vi": "~13 chấm bi nâu chocolate",
+       "count": 13,
+       "action": "recolor"
+      }
+     ],
+     "new": "Warm nude base with a deep latte french tip covered by about 13 small dark chocolate hand-painted polka dots.",
+     "new_vi": "Nude, french latte chấm bi nâu đậm",
+     "colors": [
+      "#E6C3A8",
+      "#D9B48F",
+      "#4A2C21"
+     ],
+     "hero": false
+    },
+    {
+     "finger": "index",
+     "technique": "3d",
+     "base_vi": "Nude + french vàng → french latte",
+     "orig": "Nude base, yellow french with navy dots, cluster of 3 3D blueberries and 3 small painted leaves on the right at the smile line",
+     "orig_vi": "French vàng chấm bi navy, 3 việt quất 3D + 3 lá bên phải",
+     "elements": [
+      {
+       "old": "About 12 small navy painted dots",
+       "old_vi": "~12 chấm bi navy",
+       "place": "free edge",
+       "new": "About 12 small dark chocolate painted dots",
+       "new_vi": "~12 chấm bi nâu đậm",
+       "count": 12,
+       "action": "recolor"
+      },
+      {
+       "old": "3 medium 3D blueberries",
+       "old_vi": "3 quả việt quất 3D",
+       "place": "right, mid-nail at smile line",
+       "new": "3 medium 3D milk chocolate truffles with gold dust",
+       "new_vi": "3 viên truffle 3D rắc nhũ vàng",
+       "count": 3,
+       "action": "swap"
+      },
+      {
+       "old": "3 small hand-painted green leaves",
+       "old_vi": "3 lá xanh vẽ tay",
+       "place": "around the cluster, right mid-nail",
+       "new": "3 small hand-painted gold hearts",
+       "new_vi": "3 tim vàng nhỏ vẽ tay",
+       "count": 3,
+       "action": "swap"
+      }
+     ],
+     "new": "Warm nude base, latte french with about 12 chocolate dots; on the right at the smile line 3 gold-dusted 3D chocolate truffles with 3 small painted gold hearts.",
+     "new_vi": "French latte chấm nâu, 3 truffle 3D + 3 tim vàng bên phải",
+     "colors": [
+      "#E6C3A8",
+      "#D9B48F",
+      "#4A2C21",
+      "#6B4231"
+     ],
+     "hero": true
+    },
+    {
+     "finger": "middle",
+     "technique": "french",
+     "base_vi": "Nude + french vàng → french latte",
+     "orig": "Sheer nude base, deep yellow french tip with navy polka dots",
+     "orig_vi": "French vàng sâu chấm bi navy",
+     "elements": [
+      {
+       "old": "About 14 small navy painted dots",
+       "old_vi": "~14 chấm bi navy",
+       "place": "free edge",
+       "new": "About 14 small dark chocolate painted dots",
+       "new_vi": "~14 chấm bi nâu đậm",
+       "count": 14,
+       "action": "recolor"
+      }
+     ],
+     "new": "Warm nude base with a deep latte french tip and about 14 small dark chocolate hand-painted polka dots.",
+     "new_vi": "Nude, french latte chấm bi nâu",
+     "colors": [
+      "#E6C3A8",
+      "#D9B48F",
+      "#4A2C21"
+     ],
+     "hero": false
+    },
+    {
+     "finger": "ring",
+     "technique": "3d",
+     "base_vi": "Nude + french vàng → french latte",
+     "orig": "Nude base, yellow french with navy dots, cluster of 2 3D blueberries and 3 small painted leaves on the left at the smile line",
+     "orig_vi": "French vàng chấm bi navy, 2 việt quất 3D + 3 lá bên trái",
+     "elements": [
+      {
+       "old": "About 11 small navy painted dots",
+       "old_vi": "~11 chấm bi navy",
+       "place": "free edge",
+       "new": "About 11 small dark chocolate painted dots",
+       "new_vi": "~11 chấm bi nâu đậm",
+       "count": 11,
+       "action": "recolor"
+      },
+      {
+       "old": "2 medium 3D blueberries",
+       "old_vi": "2 quả việt quất 3D",
+       "place": "left, mid-nail at smile line",
+       "new": "2 medium 3D milk chocolate truffles with gold dust",
+       "new_vi": "2 viên truffle 3D rắc nhũ vàng",
+       "count": 2,
+       "action": "swap"
+      },
+      {
+       "old": "3 small hand-painted green leaves",
+       "old_vi": "3 lá xanh vẽ tay",
+       "place": "around the cluster, left mid-nail",
+       "new": "3 small hand-painted gold hearts",
+       "new_vi": "3 tim vàng nhỏ vẽ tay",
+       "count": 3,
+       "action": "swap"
+      }
+     ],
+     "new": "Warm nude base, latte french with about 11 chocolate dots; on the left at the smile line 2 gold-dusted 3D chocolate truffles with 3 small painted gold hearts.",
+     "new_vi": "French latte chấm nâu, 2 truffle 3D + 3 tim vàng bên trái",
+     "colors": [
+      "#E6C3A8",
+      "#D9B48F",
+      "#4A2C21",
+      "#6B4231"
+     ],
+     "hero": true
+    },
+    {
+     "finger": "pinky",
+     "technique": "french",
+     "base_vi": "Nude + french vàng → french latte",
+     "orig": "Sheer nude base, deep yellow french tip with navy polka dots",
+     "orig_vi": "French vàng sâu chấm bi navy",
+     "elements": [
+      {
+       "old": "About 10 small navy painted dots",
+       "old_vi": "~10 chấm bi navy",
+       "place": "free edge",
+       "new": "About 10 small dark chocolate painted dots",
+       "new_vi": "~10 chấm bi nâu đậm",
+       "count": 10,
+       "action": "recolor"
+      }
+     ],
+     "new": "Warm nude base with a deep latte french tip and about 10 small dark chocolate hand-painted polka dots.",
+     "new_vi": "Nude, french latte chấm bi nâu",
+     "colors": [
+      "#E6C3A8",
+      "#D9B48F",
+      "#4A2C21"
+     ],
+     "hero": false
+    }
+   ],
+   "element_map": [
+    {
+     "old": "3D blueberry",
+     "old_vi": "việt quất 3D",
+     "role": "hero",
+     "new": "3D gold-dusted chocolate truffle",
+     "new_vi": "viên truffle chocolate 3D rắc nhũ vàng",
+     "why_vi": "Chocolate là quà Valentine kinh điển, viên truffle tròn cùng dáng."
+    },
+    {
+     "old": "small painted green leaf",
+     "old_vi": "lá xanh nhỏ",
+     "role": "filler",
+     "new": "small hand-painted gold heart",
+     "new_vi": "tim vàng nhỏ vẽ tay",
+     "why_vi": "Lá thuộc trái cây hè; tim vàng như sticker gói quà chocolate."
+    }
+   ],
+   "bottom_order": [
+    1,
+    4,
+    0,
+    2,
+    3
+   ],
+   "story_old_vi": "Bộ hè tươi mát: french vàng bơ chấm bi navy, điểm 2 chùm việt quất 3D kèm lá xanh như dĩa trái cây mùa hè.",
+   "story_new_vi": "Hộp quà chocolate Valentine: viên truffle tròn rắc ánh vàng kèm tim vàng nhỏ.",
+   "option_name_vi": "Truffle Sô-cô-la",
+   "mood_vi": "Ấm áp, sang trọng như hộp chocolate Valentine viền vàng."
+  },
+  {
+   "palette": [
+    {
+     "hex": "#EBCDBE",
+     "name": "Soft Nude"
+    },
+    {
+     "hex": "#C9B6E4",
+     "name": "Lavender"
+    },
+    {
+     "hex": "#4B4A6B",
+     "name": "Graphite Indigo"
+    },
+    {
+     "hex": "#C0C4CC",
+     "name": "Chrome Silver"
+    },
+    {
+     "hex": "#A88BC9",
+     "name": "Lilac"
+    }
+   ],
+   "theme_vi": "Valentine hiện đại – lavender + bạc",
+   "summary_vi": "French lavender chấm bi xám chàm; việt quất thành tim phồng 3D chrome bạc, lá thành cánh hồng lilac vẽ tay, giữ nguyên vị trí và số lượng.",
+   "nails": [
+    {
+     "finger": "thumb",
+     "technique": "french",
+     "base_vi": "Nude + french vàng → french lavender",
+     "orig": "Sheer nude base, deep pastel yellow french tip with small navy polka dots",
+     "orig_vi": "Nền nude, french vàng bơ sâu, chấm bi navy",
+     "elements": [
+      {
+       "old": "About 13 small navy painted dots",
+       "old_vi": "~13 chấm bi navy",
+       "place": "free edge",
+       "new": "About 13 small graphite indigo painted dots",
+       "new_vi": "~13 chấm bi xám chàm",
+       "count": 13,
+       "action": "recolor"
+      }
+     ],
+     "new": "Soft nude base with a deep lavender french tip covered by about 13 small graphite indigo hand-painted polka dots.",
+     "new_vi": "Nude, french lavender chấm bi xám chàm",
+     "colors": [
+      "#EBCDBE",
+      "#C9B6E4",
+      "#4B4A6B"
+     ],
+     "hero": false
+    },
+    {
+     "finger": "index",
+     "technique": "3d",
+     "base_vi": "Nude + french vàng → french lavender",
+     "orig": "Nude base, yellow french with navy dots, cluster of 3 3D blueberries and 3 small painted leaves on the right at the smile line",
+     "orig_vi": "French vàng chấm bi navy, 3 việt quất 3D + 3 lá bên phải",
+     "elements": [
+      {
+       "old": "About 12 small navy painted dots",
+       "old_vi": "~12 chấm bi navy",
+       "place": "free edge",
+       "new": "About 12 small graphite indigo painted dots",
+       "new_vi": "~12 chấm bi xám chàm",
+       "count": 12,
+       "action": "recolor"
+      },
+      {
+       "old": "3 medium 3D blueberries",
+       "old_vi": "3 quả việt quất 3D",
+       "place": "right, mid-nail at smile line",
+       "new": "3 medium 3D silver chrome puffy hearts",
+       "new_vi": "3 tim phồng 3D chrome bạc",
+       "count": 3,
+       "action": "swap"
+      },
+      {
+       "old": "3 small hand-painted green leaves",
+       "old_vi": "3 lá xanh vẽ tay",
+       "place": "around the cluster, right mid-nail",
+       "new": "3 small hand-painted lilac rose petals",
+       "new_vi": "3 cánh hồng lilac vẽ tay",
+       "count": 3,
+       "action": "swap"
+      }
+     ],
+     "new": "Soft nude base, lavender french with about 12 graphite dots; on the right at the smile line 3 silver chrome 3D puffy hearts with 3 small painted lilac petals.",
+     "new_vi": "French lavender chấm xám, 3 tim chrome 3D + 3 cánh hoa bên phải",
+     "colors": [
+      "#EBCDBE",
+      "#C9B6E4",
+      "#4B4A6B",
+      "#C0C4CC"
+     ],
+     "hero": true
+    },
+    {
+     "finger": "middle",
+     "technique": "french",
+     "base_vi": "Nude + french vàng → french lavender",
+     "orig": "Sheer nude base, deep yellow french tip with navy polka dots",
+     "orig_vi": "French vàng sâu chấm bi navy",
+     "elements": [
+      {
+       "old": "About 14 small navy painted dots",
+       "old_vi": "~14 chấm bi navy",
+       "place": "free edge",
+       "new": "About 14 small graphite indigo painted dots",
+       "new_vi": "~14 chấm bi xám chàm",
+       "count": 14,
+       "action": "recolor"
+      }
+     ],
+     "new": "Soft nude base with a deep lavender french tip and about 14 small graphite indigo hand-painted polka dots.",
+     "new_vi": "Nude, french lavender chấm bi xám chàm",
+     "colors": [
+      "#EBCDBE",
+      "#C9B6E4",
+      "#4B4A6B"
+     ],
+     "hero": false
+    },
+    {
+     "finger": "ring",
+     "technique": "3d",
+     "base_vi": "Nude + french vàng → french lavender",
+     "orig": "Nude base, yellow french with navy dots, cluster of 2 3D blueberries and 3 small painted leaves on the left at the smile line",
+     "orig_vi": "French vàng chấm bi navy, 2 việt quất 3D + 3 lá bên trái",
+     "elements": [
+      {
+       "old": "About 11 small navy painted dots",
+       "old_vi": "~11 chấm bi navy",
+       "place": "free edge",
+       "new": "About 11 small graphite indigo painted dots",
+       "new_vi": "~11 chấm bi xám chàm",
+       "count": 11,
+       "action": "recolor"
+      },
+      {
+       "old": "2 medium 3D blueberries",
+       "old_vi": "2 quả việt quất 3D",
+       "place": "left, mid-nail at smile line",
+       "new": "2 medium 3D silver chrome puffy hearts",
+       "new_vi": "2 tim phồng 3D chrome bạc",
+       "count": 2,
+       "action": "swap"
+      },
+      {
+       "old": "3 small hand-painted green leaves",
+       "old_vi": "3 lá xanh vẽ tay",
+       "place": "around the cluster, left mid-nail",
+       "new": "3 small hand-painted lilac rose petals",
+       "new_vi": "3 cánh hồng lilac vẽ tay",
+       "count": 3,
+       "action": "swap"
+      }
+     ],
+     "new": "Soft nude base, lavender french with about 11 graphite dots; on the left at the smile line 2 silver chrome 3D puffy hearts with 3 small painted lilac petals.",
+     "new_vi": "French lavender chấm xám, 2 tim chrome 3D + 3 cánh hoa bên trái",
+     "colors": [
+      "#EBCDBE",
+      "#C9B6E4",
+      "#4B4A6B",
+      "#C0C4CC"
+     ],
+     "hero": true
+    },
+    {
+     "finger": "pinky",
+     "technique": "french",
+     "base_vi": "Nude + french vàng → french lavender",
+     "orig": "Sheer nude base, deep yellow french tip with navy polka dots",
+     "orig_vi": "French vàng sâu chấm bi navy",
+     "elements": [
+      {
+       "old": "About 10 small navy painted dots",
+       "old_vi": "~10 chấm bi navy",
+       "place": "free edge",
+       "new": "About 10 small graphite indigo painted dots",
+       "new_vi": "~10 chấm bi xám chàm",
+       "count": 10,
+       "action": "recolor"
+      }
+     ],
+     "new": "Soft nude base with a deep lavender french tip and about 10 small graphite indigo hand-painted polka dots.",
+     "new_vi": "Nude, french lavender chấm bi xám chàm",
+     "colors": [
+      "#EBCDBE",
+      "#C9B6E4",
+      "#4B4A6B"
+     ],
+     "hero": false
+    }
+   ],
+   "element_map": [
+    {
+     "old": "3D blueberry",
+     "old_vi": "việt quất 3D",
+     "role": "hero",
+     "new": "3D silver chrome puffy heart",
+     "new_vi": "tim phồng 3D chrome bạc",
+     "why_vi": "Tim chrome 3D là điểm nhấn Valentine đang trend, cùng khối tròn phồng."
+    },
+    {
+     "old": "small painted green leaf",
+     "old_vi": "lá xanh nhỏ",
+     "role": "filler",
+     "new": "small hand-painted lilac rose petal",
+     "new_vi": "cánh hồng tím nhạt vẽ tay",
+     "why_vi": "Cánh hoa cùng dáng giọt như lá, gợi bó hoa Valentine."
+    }
+   ],
+   "bottom_order": [
+    1,
+    4,
+    0,
+    2,
+    3
+   ],
+   "story_old_vi": "Bộ hè tươi mát: french vàng bơ chấm bi navy, điểm 2 chùm việt quất 3D kèm lá xanh như dĩa trái cây mùa hè.",
+   "story_new_vi": "Valentine mộng mơ: những trái tim chrome bạc rơi giữa cánh hoa lavender.",
+   "option_name_vi": "Lavender Bạc",
+   "mood_vi": "Mơ màng, hiện đại, tông lavender lạnh với ánh chrome bạc đang trend."
+  }
+ ],
+ "option": 0
+}
