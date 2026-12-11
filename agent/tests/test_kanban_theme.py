@@ -257,7 +257,7 @@ def test_tray_prompt_keeps_every_nail_in_place_and_asks_handmade_look():
                       emap="none", plan="", old="star")
     assert "handmade_ok" in q and "old_gone_ok" in q
     assert "{" not in kt._ANALYZE.format(photo=kt._PHOTO_ROW5, coll="c", theme="t", shape="s", length="l",
-                                        tech="solid", fix="").split("Reply with JSON")[0]
+                                        tech="solid", fix="", palrule=kt._palette_rule([], [])).split("Reply with JSON")[0]
 
 
 def test_obj_words_ignores_the_place_phrase():

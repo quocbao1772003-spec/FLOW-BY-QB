@@ -3,6 +3,7 @@ import asyncio
 
 from flowboard.services import kanban_batch as kbt
 from flowboard.services import kanban_design as kd
+from flowboard.services import kanban_palette as kp
 from flowboard.services import kanban_theme as kt
 
 
@@ -14,10 +15,10 @@ def _setup(monkeypatch, tmp_path):
     kbt._NEXT_AT.update(flow=0.0, gpt=0.0)
     created, gens = [], []
 
-    def fake_create(media_id, theme, template_key, ck, cn):
+    def fake_create(media_id, theme, template_key, ck, cn, palettes=None, avoid=None):
         job = {"id": f"job{len(created):06d}", "mode": "theme", "inputs": [media_id], "theme": theme,
                "template": template_key, "collection": {"key": ck, "name": cn}, "form": None,
-               "analysis": {"status": "running"}, "variants": {}}
+               "analysis": {"status": "running"}, "variants": {}, "palette_plan": palettes, "palette_avoid": avoid}
         kd._save(job)
         created.append(job["id"])
         return job
@@ -31,7 +32,17 @@ def _setup(monkeypatch, tmp_path):
 
     monkeypatch.setattr(kt, "create", fake_create)
     monkeypatch.setattr(kt, "generate", fake_generate)
+
+    async def fake_plan(theme, n):
+        return {"palettes": [{"hexes": h, "sub_theme_vi": name} for name, h in kp.FALLBACK[:3 * n]]}
+
+    monkeypatch.setattr(kp, "plan_palettes", fake_plan)
     return created, gens
+
+
+def _plan(bid):
+    """The runner plans the lot palettes in a background task; tests run it inline."""
+    asyncio.run(kbt._plan(bid))
 
 
 def _finish_analysis(jid, n=3):
@@ -56,6 +67,13 @@ def test_batch_queues_analysis_then_six_images(monkeypatch, tmp_path):
                    {"key": "VLT", "name": "Valentine 2027"}, "almond-medium")
     assert [it["plan"] for it in b["items"]][0] == ["gpt_0", "nb3_0", "gpt_1", "nb3_1", "gpt_2", "nb3_2"]
     asyncio.run(kbt._tick())
+    assert not created  # Owner 11/12 v3: palettes of the whole lot are planned before any analysis
+    _plan(b["id"])
+    assert len(kbt.load(b["id"])["palettes"]) == 9
+    asyncio.run(kbt._tick())
+    j0 = kd.load("job000000")
+    assert [p["hexes"] for p in j0["palette_plan"]] == [h for _, h in kp.FALLBACK[:3]]
+    assert len(j0["palette_avoid"]) == 6 and j0["palette_avoid"][0]["label"].endswith("PA1")
     assert len(created) == kbt.ANALYZE_CONC, [(i["state"], i["error"]) for i in kbt.load(b["id"])["items"]]  # LLM limit: 2 analyses at a time
     assert kd.load("job000000")["theme"].startswith("Valentine 2027")
     for _ in range(40):
@@ -75,6 +93,7 @@ def test_lane_runs_one_command_at_a_time_and_stop(monkeypatch, tmp_path):
     b = kbt.create([{"media_id": "m0", "sku": "A_X_01"}, {"media_id": "m1", "sku": "A_X_02"}],
                    {"key": "X", "name": "X"}, "almond-medium", model="NANO_BANANA_2_1")
     assert b["items"][0]["plan"] == ["nb3_0", "nb3_1", "nb3_2"]  # a Flow model picked -> no GPT images
+    _plan(b["id"])
     asyncio.run(kbt._tick())
     for jid in created:
         _finish_analysis(jid)

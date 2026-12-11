@@ -45,6 +45,7 @@ from PIL import Image, ImageFilter
 from flowboard.config import STORAGE_DIR
 from flowboard.services import kanban as kb
 from flowboard.services import kanban_design as kd
+from flowboard.services import kanban_palette as kp
 from flowboard.services import kanban_photoset as ps
 from flowboard.services import users
 
@@ -104,13 +105,23 @@ def templates() -> list[dict]:
 
 # ── job ───────────────────────────────────────────────────────────────────
 
-def create(media_id: str, theme: str, template_key: str, collection_key: str, collection_name: str) -> dict:
+def create(media_id: str, theme: str, template_key: str, collection_key: str, collection_name: str,
+           palettes: Optional[list] = None, avoid: Optional[list] = None) -> dict:
+    """``palettes``: the 3 palettes a batch planned for this design (Owner 11/12 v3), ``avoid``: the palettes of
+    the other designs of the batch."""
     tpl = template(template_key)
     jid = secrets.token_hex(6)
     job = {"id": jid, "mode": "theme", "created_at": kb.iso(kb.now()), "user_id": users.current_user_id.get(),
            "collection": {"key": collection_key.strip().upper(), "name": collection_name.strip()},
            "inputs": [media_id], "theme": theme.strip()[:600], "template": tpl["key"],
            "form": None, "analysis": {"status": "running", "step": "AI đang đọc ảnh mẫu"}, "variants": {}}
+    if palettes:
+        job["palette_plan"] = [{"hexes": kp.hexes_of(p), "sub_theme_vi": str(p.get("sub_theme_vi") or "")[:80],
+                                "sub_theme": str(p.get("sub_theme") or "")[:80]}
+                               for p in palettes[:3] if isinstance(p, dict)]
+    if avoid:
+        job["palette_avoid"] = [{"hexes": kp.hexes_of(a), "label": str(a.get("label") or "")[:60]}
+                                for a in avoid[:60] if isinstance(a, dict)]
     kd._save(job)
     kd._spawn(jid, "analyze", _analyze(jid))
     return job
@@ -168,9 +179,8 @@ _ANALYZE = (
     "STEP 3 - WRITE EXACTLY 3 OPTIONS = 3 different sub-themes, each a complete redesign of the same 5 nails. Per "
     "option first make the conversion table old -> new for the whole set (element_map: every swapped object with "
     "its role). Hard rules: (a) the 3 options share NO new object (if option 1 uses hearts, options 2 and 3 do "
-    "not); (b) each option's main colour family differs; (c) option 1 = the classic reading of the theme, options "
-    "2 and 3 more fashion-forward and NOT using the obvious theme colours as main colours (Valentine: e.g. nude + "
-    "chocolate + gold, lavender + silver, milk white + black + champagne); (d) every option replaces every motif "
+    "not); (b) PALETTES (Owner 11/12 v3): {palrule} (c) the palette follows the MEANING of the sub-theme and "
+    "the sub-theme is chosen to fit it; (d) every option replaces every motif "
     "object - an option that only recolours is wrong. Name the new object plainly in 'new' and never mention the "
     "old object there. If the request has 'Yêu cầu thêm:' with colours, one option follows those colours.\n"
     "{fix}"
@@ -180,7 +190,7 @@ _ANALYZE = (
     '"story_new_vi": "<chủ đề con kể chuyện gì, 1 câu>", "element_map": [{{"old": "<English>", "old_vi": "<element '
     'cũ>", "role": "hero|filler|pattern|accent|stone|plain", "new": "<English>", "new_vi": "<element mới>", '
     '"why_vi": "<vì sao hợp chủ đề con>"}}] (every swapped object), "palette": [{{"hex": "#RRGGBB", "name": '
-    '"<English colour name>"}}] (4-5), "theme_vi": "<chủ đề con, tiếng Việt>", "summary_vi": "<tóm tắt thiết kế '
+    '"<English colour name>"}}] (4-5, the FIRST is the main colour), "theme_vi": "<chủ đề con, tiếng Việt>", "summary_vi": "<tóm tắt thiết kế '
     'mới, 1-2 câu tiếng Việt>", "nails": [5 x {{"finger": "thumb|index|middle|ring|pinky", "hero": true|false '
     '(true = this nail carries the set main / accent motif that the other nails do not have; plain or '
     'pattern-only nails = false), "technique": "{tech}", "base_vi": "<nền + kỹ thuật gốc → màu mới, tiếng Việt '
@@ -481,6 +491,39 @@ def _norm_form(d: dict) -> dict:
             "main_element_vi": str(d.get("main_element_vi") or "")[:80]}
 
 
+def _palette_rule(plan: list, avoid: list) -> str:
+    if plan:
+        rows = "; ".join(f"option {k + 1} = {', '.join(kp.hexes_of(p))}"
+                         + (f" (planned sub-theme: {p.get('sub_theme') or p.get('sub_theme_vi')})"
+                            if p.get("sub_theme") or p.get("sub_theme_vi") else "")
+                         for k, p in enumerate(plan[:3]))
+        return ("the batch colour director already planned one palette per option so that no palette repeats "
+                f"anywhere in the batch - use EXACTLY these HEX colours, first = main colour: {rows}. Pick each "
+                "option's sub-theme so that it means its palette (the planned sub-theme is a suggestion).")
+    rule = ("the 3 palettes must be CREATIVE and clearly different from each other - each its own main colour "
+            "family chosen for the meaning of the sub-theme (pastel, neon, black & white, blues, teal, peach / "
+            "orange, butter yellow, mint, nude, silver / chrome, fuchsia, navy, earth tones...); at most ONE "
+            "option may use the obvious theme colours (Valentine: red / pink) as main colour.")
+    if avoid:
+        rule += (" These palettes are already used by other designs of the same batch - do NOT repeat their main "
+                 "colour family: " + " | ".join(", ".join(kp.hexes_of(a)[:4]) for a in avoid[:12]) + ".")
+    return rule
+
+
+def apply_palette(opt: dict, pal: Any) -> dict:
+    """Put a planned palette on an option (when the AI drifted): palette = the plan, every nail colour snapped."""
+    hexes = kp.hexes_of(pal)
+    if not hexes or kp.palette_dist(kp.hexes_of(opt.get("palette")), hexes) < kp.SAME_PAL:
+        return opt
+    old = {p["hex"]: p.get("name", "") for p in opt.get("palette") or []}
+    o = dict(opt)
+    o["palette"] = [{"hex": h, "name": old.get(h, "")} for h in hexes]
+    o["nails"] = [{**n, "colors": list(dict.fromkeys(kd.snap_to_palette(c, hexes) for c in n.get("colors") or []))
+                   or hexes[:1]} for n in opt.get("nails") or []]
+    o["palette_forced"] = True
+    return o
+
+
 def parse_options(d: dict) -> list[dict]:
     """AI reply -> list of full forms (>= 1). Old single-form replies still work."""
     raw = [o for o in (d.get("options") or []) if isinstance(o, dict)] if isinstance(d.get("options"), list) else []
@@ -517,10 +560,13 @@ async def _analyze(job_id: str) -> None:
         else:
             photo = _PHOTO_ROW5
 
+        plan, avoid = job.get("palette_plan") or [], job.get("palette_avoid") or []
+        palrule = _palette_rule(plan, avoid)
+
         def sysp(fix: str) -> str:
             return _ANALYZE.format(photo=photo, theme=job["theme"], shape=tpl["shape"], length=tpl["length"],
                                    coll=f"{coll.get('name') or coll.get('key') or ''} ({coll.get('key', '')})",
-                                   tech="|".join(kd.TECHNIQUES), fix=fix)
+                                   tech="|".join(kd.TECHNIQUES), fix=fix, palrule=palrule)
         best, last, fix = None, "", ""
         for _ in range(3):
             try:
@@ -531,7 +577,7 @@ async def _analyze(job_id: str) -> None:
                     last = "AI không trả JSON"
                     continue
                 opts = parse_options(json.loads(m.group(0)))
-                iss = options_issues(opts)
+                iss = options_issues(opts) + kp.palette_issues(opts, plan, avoid)
                 if best is None or len(iss) < len(best[1]):
                     best = (opts, iss)
                 if not iss:
@@ -544,6 +590,9 @@ async def _analyze(job_id: str) -> None:
         if best is None:
             raise RuntimeError(last or "AI không đọc được ảnh")
         options, opt_issues = best
+        if plan:  # the lot planned the palettes: never let a repeat through (code puts the planned one back)
+            options = [apply_palette(o, plan[k]) if k < len(plan) else o for k, o in enumerate(options)]
+            opt_issues = options_issues(options) + kp.palette_issues(options, plan, avoid)
         form = options[0]
 
         from flowboard.services import llm_queue
@@ -561,7 +610,8 @@ async def _analyze(job_id: str) -> None:
                              "step": f"AI đã viết {len(options)} chủ đề con · ảnh {lay}"
                              + (" · cần xem: " + "; ".join(opt_issues)[:160] if opt_issues else "")
                              + (f" · {src}" if src else ""),
-                             "options_check": {"ok": not opt_issues, "issues": opt_issues}}
+                             "options_check": {"ok": not opt_issues, "issues": opt_issues,
+                                               "palettes": [kp.hexes_of(o.get("palette")) for o in options]}}
         await kd._update(job_id, f)
     except Exception as exc:  # noqa: BLE001
         logger.exception("theme analyze")
@@ -1052,6 +1102,11 @@ async def qa_check(job: dict, mid: str) -> dict:
         tray, order = is_tray(job), job_order(job)
         bottom_ok = await asyncio.to_thread(bottom_check, p.read_bytes(), job["template"], order, tray)
         edge_ok, edge_issues = await asyncio.to_thread(edge_check, p.read_bytes(), job["template"])
+        pal_ok, pal_info = await asyncio.to_thread(palette_check, p.read_bytes(), job)
+        if not pal_ok:
+            edge_issues = edge_issues + [
+                f"colours read as {pal_info.get('closest')} instead of this option's palette "
+                f"{', '.join(x['hex'] for x in form['palette'])} - repaint with the option palette only"]
         text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA.format(
             theme=job.get("theme", ""), pal=", ".join(x["hex"] for x in form["palette"]),
             sub=form.get("option_name_vi") or form.get("theme_vi") or job.get("theme", ""),
@@ -1090,8 +1145,8 @@ async def qa_check(job: dict, mid: str) -> dict:
         issues = edge_issues + issues
         from flowboard.services import llm_queue
 
-        return {"pass": all(oks.values()) and count_ok and bottom_ok and edge_ok and score >= 7, "score": score, **oks,
-                "edge_ok": edge_ok,
+        return {"pass": all(oks.values()) and count_ok and bottom_ok and edge_ok and pal_ok and score >= 7,
+                "score": score, **oks, "edge_ok": edge_ok, "palette_ok": pal_ok, "palette_qa": pal_info,
                 "source": llm_queue.SOURCE.get(),
                 "count_ok": count_ok, "bottom_ok": bottom_ok, "counts": counts, "issues": (extra + issues)[:8]}
     except Exception as exc:  # noqa: BLE001
@@ -1099,12 +1154,36 @@ async def qa_check(job: dict, mid: str) -> dict:
         return {"pass": True, "skipped": str(exc)[:120]}
 
 
+def palette_check(png: bytes, job: dict) -> tuple[bool, dict]:
+    """Owner 11/12 v3, by code: the nails of the image wear THIS option's palette - closer to it than to the other
+    options of the design and the palettes of the other designs of the batch."""
+    import cv2
+
+    own = kp.hexes_of(job["form"].get("palette"))
+    others: list[tuple[str, list[str]]] = []
+    for k, o in enumerate(job.get("options") or []):
+        h = kp.hexes_of(o.get("palette"))
+        if h and kp.palette_dist(h, own) >= 1:
+            others.append((f"option {k + 1} palette", h))
+    for a in job.get("palette_avoid") or []:
+        others.append((a.get("label") or "another design of the batch", kp.hexes_of(a)))
+    W = _index()["canvas"]
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    if im.size != (W, W):
+        im = im.resize((W, W), Image.LANCZOS)
+    lab = _mask(job["template"])
+    if lab.shape[:2] != (W, W):
+        return True, {"skipped": "mask size"}
+    m = cv2.erode((lab > 0).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)  # no edge / background
+    return kp.image_palette_check(np.asarray(im), m, own, others)
+
+
 def _qa_note(qa: dict) -> str:
     if qa.get("skipped"):
         return "chưa tự chấm được"
     bad = [lbl for k, lbl in (("count_ok", "thêm element"), ("layout_ok", "bố cục"), ("theme_ok", "chủ đề"),
                               ("old_gone_ok", "còn vật cũ"), ("handmade_ok", "trông AI"),
-                              ("clean_ok", "độ sạch"), ("edge_ok", "mép móng"), ("bottom_ok", "hàng dưới"))
+                              ("clean_ok", "độ sạch"), ("edge_ok", "mép móng"), ("palette_ok", "bảng màu"), ("bottom_ok", "hàng dưới"))
            if not qa.get(k, True)]
     src = f" · AI chấm: {qa['source']}" if qa.get("source") else ""
     return f"tự chấm {qa.get('score', 0):g}/10" + (f" (lỗi: {', '.join(bad)})" if bad else " đạt") + src

@@ -35,6 +35,7 @@ LANES = {"flow": "nb3", "gpt": "gpt"}
 _RUNNER: Optional[asyncio.Task] = None
 _NEXT_AT: dict[str, float] = {"flow": 0.0, "gpt": 0.0}
 _LOCK = asyncio.Lock()
+_PLANNING: set[str] = set()  # batch ids whose palette plan is being written
 
 
 # ── storage ───────────────────────────────────────────────────────────────
@@ -123,6 +124,40 @@ def create(items: list[dict], collection: dict, template: str, extra: str = "", 
     _save(b)
     kick()
     return b
+
+
+def batch_theme(b: dict, it: dict) -> str:
+    theme = b.get("theme") or kt_theme(it["collection"]["name"])
+    if b.get("extra"):
+        theme = f"{theme}. Yêu cầu thêm: {b['extra']}"
+    return theme
+
+
+async def _plan(bid: str) -> None:
+    """Owner 11/12 v3: one palette plan for the whole lot BEFORE any analysis (no palette repeats in the lot)."""
+    from flowboard.services import kanban_palette as kp
+
+    try:
+        b = load(bid)
+        res = await kp.plan_palettes(batch_theme(b, b["items"][0]), len(b["items"]))
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("batch palette plan")
+        res = {"palettes": [], "error": str(exc)[:200]}
+    async with _LOCK:
+        b = load(bid)
+        b["palettes"] = res.get("palettes") or []
+        b["palette_check"] = {k: res.get(k) for k in ("issues", "ai_issues", "source", "error") if res.get(k)}
+        _save(b)
+    _PLANNING.discard(bid)
+
+
+def item_palettes(b: dict, i: int) -> tuple[list[dict], list[dict]]:
+    """(the 3 planned palettes of item i, every other palette of the lot as 'avoid')."""
+    pals = b.get("palettes") or []
+    mine = pals[3 * i:3 * i + 3]
+    avoid = [{**p, "label": f"{b['items'][j // 3]['sku']} PA{j % 3 + 1}"} for j, p in enumerate(pals)
+             if not 3 * i <= j < 3 * i + 3 and j // 3 < len(b["items"])]
+    return mine, avoid
 
 
 def _item(b: dict, i: int) -> dict:
@@ -307,18 +342,25 @@ async def _tick() -> bool:
             if changed:
                 _save(b)
         for b in batches:
-            for it in b["items"]:
+            if "palettes" not in b and any(it["state"] == "queued" for it in b["items"]):
+                # Owner 11/12 v3: palettes of the whole lot first, then the analyses
+                if b["id"] not in _PLANNING:
+                    _PLANNING.add(b["id"])
+                    asyncio.get_running_loop().create_task(_plan(b["id"]), name=f"batch-palettes-{b['id']}")
+                for it in b["items"]:
+                    if it["state"] == "queued":
+                        it["step"] = "AI đang lập bảng màu cho cả lô"
+                continue
+            for i, it in enumerate(b["items"]):
                 if analyzing >= ANALYZE_CONC:
                     break
                 if it["state"] != "queued":
                     continue
                 token = users.current_user_id.set(b.get("user_id"))
                 try:
-                    theme = b.get("theme") or kt_theme(it["collection"]["name"])
-                    if b.get("extra"):
-                        theme = f"{theme}. Yêu cầu thêm: {b['extra']}"
-                    job = kt.create(it["media_id"], theme, b["template"], it["collection"]["key"],
-                                    it["collection"]["name"])
+                    mine, avoid = item_palettes(b, i)
+                    job = kt.create(it["media_id"], batch_theme(b, it), b["template"], it["collection"]["key"],
+                                    it["collection"]["name"], palettes=mine, avoid=avoid)
                     it.update(state="analyzing", job_id=job["id"], step="AI đang đọc ảnh mẫu")
                     analyzing += 1
                 except Exception as exc:  # noqa: BLE001
