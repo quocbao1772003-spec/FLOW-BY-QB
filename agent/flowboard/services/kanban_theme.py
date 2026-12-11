@@ -532,13 +532,39 @@ def finalize(raw: bytes, key: str, order: Any = None) -> tuple[bytes, dict]:
     lum = np.asarray(txt.convert("L")).astype(np.float32)
     a = np.clip((lum.max() - 6 - lum) * 4.0, 0, 255).astype(np.uint8)
     out.paste(txt, tb[:2], Image.fromarray(a))
-    pad = 8
+    pad = 18  # room for a 3D charm sticking out of the outline (alpha_of keeps <= 15 px of it)
     info: dict[str, Any] = {"iou": [], "shift": [], "bottom_order": order}
 
-    def alpha_of(n: dict, box: tuple) -> Image.Image:
-        m = lab == (n["i"] + 1) * 20
-        al = Image.fromarray((m * 255).astype(np.uint8)).crop(box)
-        grow = 3 if own else 7  # own-outline fit: neighbours may touch, do not reveal their edge
+    import cv2
+
+    bg_arr = np.array(bg, np.int16)
+
+    def alpha_of(n: dict, box: tuple, crop: Image.Image) -> Image.Image:
+        """Template outline + whatever of the painted nail / 3D charm sticks out of it by <= 15 px (Owner 11/12:
+        a charm cut flat at the outline = 'nail notched'), never reaching into a neighbour nail."""
+        x0, y0, x1, y1 = box
+        lab_c = lab[y0:y1, x0:x1]
+        m = (lab_c == (n["i"] + 1) * 20).astype(np.uint8)
+        others = ((lab_c > 0) & (m == 0)).astype(np.uint8)
+        ink_c = (np.abs(np.asarray(crop.convert("RGB")).astype(np.int16) - bg_arr).sum(axis=2) > 30).astype(np.uint8)
+        near = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31)))
+        ext = ink_c & near & (1 - cv2.dilate(others, np.ones((7, 7), np.uint8)))
+        ext &= 1 - cv2.dilate(m, np.ones((3, 3), np.uint8))  # only what is really outside the outline
+        dist = cv2.distanceTransform((1 - m).astype(np.uint8), cv2.DIST_L2, 3)
+        k, comp = cv2.connectedComponents(ext.astype(np.uint8))
+        bump = np.zeros_like(m)
+        for c in range(1, k):
+            sel = comp == c
+            d = dist[sel]
+            # keep a charm: attached to the outline (<= 3.5 px) and thick (>= 6 px out). Drop a thin band along
+            # the side (= the model drew the nail wider -> keep the template form) and detached slivers
+            # (= a neighbour nail's edge).
+            contact = np.count_nonzero(d <= 4.5) / 2.0  # ~ length of outline it hangs on
+            if d.size >= 12 and d.min() <= 3.5 and d.max() >= 6 and contact <= 4 * d.max():
+                bump[sel] = 1
+        union = (m | bump).astype(np.uint8) * 255
+        grow = 3 if own else 5  # own-outline fit: neighbours may touch, do not reveal their edge
+        al = Image.fromarray(union)
         return al.filter(ImageFilter.MaxFilter(grow)).filter(ImageFilter.GaussianBlur(1.0))
 
     tops = sorted([x for x in tpl["nails"] if x["row"] == "top"], key=lambda x: x["x0"])
@@ -572,12 +598,12 @@ def finalize(raw: bytes, key: str, order: Any = None) -> tuple[bytes, dict]:
             crop = gen.crop((box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy))
         art.append(crop)
         src = crop.convert("RGBA")
-        src.putalpha(alpha_of(n, box))
+        src.putalpha(alpha_of(n, box, crop))
         out.paste(src, box[:2], src)
     for j, n in enumerate(bots):
         box = (n["x0"] - pad, n["y0"] - pad, n["x1"] + pad, n["y1"] + pad)
         src = art[order[j]].resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS).convert("RGBA")
-        src.putalpha(alpha_of(n, box))
+        src.putalpha(alpha_of(n, box, src))
         out.paste(src, box[:2], src)
     info["iou_min"] = min(info["iou"]) if info["iou"] else 0
     buf = io.BytesIO()
@@ -587,14 +613,35 @@ def finalize(raw: bytes, key: str, order: Any = None) -> tuple[bytes, dict]:
 
 # ── generation ────────────────────────────────────────────────────────────
 
+def split_v(v: str) -> tuple[str, Optional[int]]:
+    """'gpt' -> ('gpt', None); 'nb3_2' -> ('nb3', 2): batch mode makes one image per option x model."""
+    base, _, suf = str(v).partition("_")
+    return base, (int(suf) if suf.isdigit() else None)
+
+
+def valid_v(v: str) -> bool:
+    base, idx = split_v(v)
+    return base in VARIANTS and (idx is None or 0 <= idx < 6)
+
+
+def job_for(job: dict, v: str) -> dict:
+    """The job as seen by variant ``v``: an option variant paints its own option's form."""
+    idx = split_v(v)[1]
+    opts = job.get("options") or []
+    if idx is not None and idx < len(opts):
+        return {**job, "form": _norm_form(opts[idx])}
+    return job
+
+
 async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str, dict]:
     tpl_mid = _template_media(job["template"])
     photo = list(job["inputs"])[:1]
     prompt = design_prompt(job, fix)
-    if v == "nb3":
+    b = split_v(v)[0]
+    if b == "nb3":
         await kd._set_var(job_id, v, status="running", step="Nano Banana 3 đang vẽ lên khuôn (Flow)", rid=None)
         raw_mid, used = await kd._flow_image(prompt, photo, source=tpl_mid)
-    elif v == "gpt":
+    elif b == "gpt":
         await kd._set_var(job_id, v, status="running", step="ChatGPT đang vẽ lên khuôn (hàng đợi Codex)", rid=None)
         params = {"prompt": prompt, "source_media_id": tpl_mid, "ref_media_ids": photo,
                   "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": kd.GPT_MODEL, "quality": "high",
@@ -784,7 +831,7 @@ def _better(a: dict, b: dict) -> bool:
 async def _run_variant(job_id: str, v: str) -> None:
     kd._CUR.set((job_id, v))
     try:
-        job = kd.load(job_id)
+        job = job_for(kd.load(job_id), v)
         if not job.get("form"):
             raise RuntimeError("chưa có thiết kế (chờ AI đọc ảnh xong)")
         mid, used, note, extra = await _make(job_id, job, v, "")
@@ -800,7 +847,7 @@ async def _run_variant(job_id: str, v: str) -> None:
                               qa_first=tries[0])
             await asyncio.sleep(random.uniform(30, 60))  # space image requests 30-60 s (Flow anti-abuse)
             try:
-                mid2, used2, note2, extra2 = await _make(job_id, kd.load(job_id), v, fix)
+                mid2, used2, note2, extra2 = await _make(job_id, job_for(kd.load(job_id), v), v, fix)
                 await kd._set_var(job_id, v, step=f"AI tự chấm lần {k + 2}")
                 qa2 = await qa_check(job, mid2)
                 if _better(qa2, qa):
@@ -829,7 +876,7 @@ def generate(job_id: str, variants: list[str], model: Optional[str] = None) -> d
         raise ValueError("Chờ AI đọc ảnh xong rồi mới tạo")
     variants = kd.pick_variants(job, variants, model)
     for v in variants:
-        if v not in VARIANTS:
+        if not valid_v(v):
             raise ValueError(f"bản không hợp lệ: {v}")
         cur = dict(job["variants"].get(v) or {})
         cur.update(status="running", step="Đang xếp hàng", at=kb.iso(kb.now()))
@@ -848,7 +895,7 @@ def resume(job: dict) -> int:
     if (job.get("analysis") or {}).get("status") == "running":
         kd._spawn(jid, "analyze", _analyze(jid)); n += 1
     for v, cur in (job.get("variants") or {}).items():
-        if (cur or {}).get("status") != "running" or v not in VARIANTS:
+        if (cur or {}).get("status") != "running" or not valid_v(v):
             continue
         if str(cur.get("step", "")).startswith(("Cắt vùng", "Nano Banana 3 đang sửa vùng", "Đang xếp hàng sửa vùng")):
             cur.update(status="done" if cur.get("media_id") else "failed", step="Sửa vùng bị ngắt do deploy",
@@ -866,16 +913,16 @@ async def _resume_variant(job_id: str, v: str, rid: int) -> None:
     """The image request survived the restart: wait for it, then finalize (no new request, no credit spent)."""
     try:
         raw_mid, used = await kd._wait_rid(rid, 3600)
-        if v == "nb3":
+        if split_v(v)[0] == "nb3":
             raw_mid = await kd._clean_star(raw_mid)
         p = await ps._media_path(raw_mid)
         if p is None:
             raise RuntimeError("không tải được ảnh vừa tạo")
-        job = kd.load(job_id)
+        job = job_for(kd.load(job_id), v)
         png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"],
                                         form_order(job.get("form") or {}))
         mid = ps._save_local_media(png)
-        if v == "gpt":
+        if split_v(v)[0] == "gpt":
             used = kd.gpt_label(used)
 
         def f(j):

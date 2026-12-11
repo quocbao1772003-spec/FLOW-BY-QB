@@ -712,7 +712,8 @@ def pick_variants(job: dict, variants: list[str], model: Optional[str]) -> list[
     swap = {"nb3": "gpt"} if k == mp.GPT else {"gpt": "nb3"}
     out: list[str] = []
     for v in variants:
-        v = swap.get(v, v)
+        base, sep, suf = v.partition("_")  # batch option variants: nb3_1 <-> gpt_1
+        v = swap.get(base, base) + sep + suf
         if v not in out:
             out.append(v)
     return out
@@ -958,7 +959,7 @@ async def _run_edit(job_id: str, v: str, box: dict, req: str, model: Optional[st
 def edit(job_id: str, v: str, box: dict, req: str, model: Optional[str] = None) -> dict:
     job = load(job_id)
     cur = job["variants"].get(v) or {}
-    if v not in VARIANTS or not cur.get("media_id"):
+    if v.partition("_")[0] not in VARIANTS or not cur.get("media_id"):
         raise ValueError("Bản này chưa có ảnh")
     if cur.get("status") == "running":
         raise ValueError("Bản này đang chạy")
