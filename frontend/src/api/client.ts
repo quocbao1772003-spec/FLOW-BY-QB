@@ -1173,8 +1173,21 @@ export interface CodexQueueJob {
   seconds: number | null;
 }
 
+export interface CodexApiFallback {
+  enabled: boolean;
+  sub_exhausted: boolean;
+  quota_until: string | null;
+  paused: boolean;
+  has_key: boolean;
+  api_error: string;
+  active: boolean;
+  cost_usd_per_image: number;
+  api_images_window: number;
+}
+
 export interface CodexQueueStatus {
   backend: "codex" | "api";
+  fallback?: CodexApiFallback;
   worker_online: boolean;
   worker_last_seen: Record<string, string | null>;
   queued: number;

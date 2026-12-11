@@ -2,6 +2,8 @@
 
   GET  /api/codex-image                      queue view (any user)
   POST /api/codex-image/retry-now            clear back-off of queued jobs (admin)
+  GET  /api/codex-image/fallback             API fallback state (Owner 11/12)
+  POST /api/codex-image/fallback {paused}    Telegram Bỏ qua (true) / Đồng ý (false) (admin)
   -- main-PC worker, admin token only --
   POST /api/codex-image/claim?worker=&wait=  long poll → {job} | {job: null}
   GET  /api/codex-image/jobs/{id}/input/{i}  input image bytes (i=-1: mask)
@@ -49,6 +51,21 @@ def get_status() -> dict:
 def retry_now() -> dict:
     _admin()
     return {"cleared": svc.retry_now()}
+
+
+class _Fallback(BaseModel):
+    paused: bool
+
+
+@router.get("/fallback")
+def get_fallback() -> dict:
+    return svc.fallback_state()
+
+
+@router.post("/fallback")
+def set_fallback(body: _Fallback) -> dict:
+    _admin()
+    return svc.set_paused(body.paused)
 
 
 @router.post("/claim")

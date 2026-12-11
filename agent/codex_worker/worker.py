@@ -6,10 +6,14 @@ Loop (one job at a time):
   POST {FLOWBOARD_URL}/api/codex-image/claim (long poll, admin token)
   → download inputs → ram_guard wait → codex exec → resize to the wanted size
   → POST /jobs/{id}/done  (or /fail with kind quota|error|blocked|timeout)
-The server keeps the queue (DB): failed / limit-hit jobs are re-queued with a
-back-off, never sent to the API. Repeated failures → @handora_ops_bot message
-(Lỗi / Ảnh hưởng / Nguyên nhân / Phương án + Đồng ý/Bỏ qua), ≤1 per kind per
-12 h, edited to "đã hồi phục" on the next success.
+The server keeps the queue (DB): failed jobs are re-queued with a back-off.
+Repeated failures → @handora_ops_bot message (Lỗi / Ảnh hưởng / Nguyên nhân /
+Phương án + Đồng ý/Bỏ qua), ≤1 per kind per 12 h, edited to "đã hồi phục" on
+the next success.
+Usage limit (Owner 11/12): the server marks the plan out until the reset time
+parsed here and sends the jobs to the paid OpenAI API; the worker sends ONE
+notice per limit window ("đã chuyển sang API, chi phí ước tính/ảnh", Đồng ý =
+giữ API, Bỏ qua = dừng API chờ gói) instead of the 3-failure alert.
 
 Run:  python worker.py            (forever; started hidden by run_worker.vbs)
       python worker.py --once     (one job then exit — tests)
@@ -217,28 +221,46 @@ def fit(png: str, size: str) -> bytes:
 
 # ── codex ─────────────────────────────────────────────────────────────
 
-QUOTA_RE = re.compile(r"usage limit|rate.?limit|too many requests|\b429\b|quota|limit reached|hit your (?:usage )?limit|"
+QUOTA_RE = re.compile(r"usage limit|upgrade to pro|rate.?limit|too many requests|\b429\b|quota|limit reached|hit your (?:usage )?limit|"
                       r"reached your .*limit", re.I)
 BLOCK_RE = re.compile(r"safety system|content polic|moderation|violat|not allowed to (?:create|generate)|"
                       r"can(?:no|')t (?:create|generate|help with) (?:that|this)", re.I)
 AUTH_RE = re.compile(r"not logged in|please (?:log ?in|sign in)|codex login|unauthori[sz]ed|\b401\b|token (?:has )?expired", re.I)
 
 
-def retry_after(text: str) -> int | None:
-    m = re.search(r"try again in\s+(?:(\d+)\s*h\w*)?\s*(?:(\d+)\s*m\w*)?\s*(?:(\d+)\s*s\w*)?", text, re.I)
+_MONTHS = {m: i + 1 for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun",
+                                            "jul", "aug", "sep", "oct", "nov", "dec"))}
+
+
+def retry_after(text: str, now: dt.datetime | None = None) -> int | None:
+    """Seconds until the plan resets, from Codex's message (local time of
+    this PC). Forms seen: "try again at 11:01 AM", "try again at Dec 15th,
+    2026 10:40 PM", "try again in 2 days 3 hours 5 minutes"."""
+    now = now or dt.datetime.now()
+    m = re.search(r"try again in\s+(?:(\d+)\s*d\w*)?[\s,]*(?:(\d+)\s*h\w*)?[\s,]*(?:(\d+)\s*m\w*)?[\s,]*"
+                  r"(?:(\d+)\s*s\w*)?", text, re.I)
     if m and any(m.groups()):
-        h, mi, s = (int(x or 0) for x in m.groups())
-        return max(60, h * 3600 + mi * 60 + s + 60)
-    m = re.search(r"try again (?:at|after)\s+(\d{1,2}):(\d{2})\s*(AM|PM)?", text, re.I)
+        d, h, mi, s = (int(x or 0) for x in m.groups())
+        return max(60, d * 86400 + h * 3600 + mi * 60 + s + 60)
+    m = re.search(r"try again (?:at|after)\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?,?\s+)?"
+                  r"(\d{1,2}):(\d{2})\s*(AM|PM)?", text, re.I)
     if m:
-        hh, mm = int(m.group(1)), int(m.group(2))
-        if m.group(3):
-            hh = hh % 12 + (12 if m.group(3).upper() == "PM" else 0)
-        now = dt.datetime.now()
-        at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        if at <= now:
-            at += dt.timedelta(days=1)
-        return int((at - now).total_seconds()) + 60
+        mon, day, year, hh, mm, ap = m.groups()
+        hh, mm = int(hh), int(mm)
+        if ap:
+            hh = hh % 12 + (12 if ap.upper() == "PM" else 0)
+        if mon and mon.lower()[:3] in _MONTHS:
+            try:
+                at = dt.datetime(int(year) if year else now.year, _MONTHS[mon.lower()[:3]], int(day), hh, mm)
+            except ValueError:
+                return None
+            if at <= now and not year:
+                at = at.replace(year=at.year + 1)
+        else:
+            at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            if at <= now:
+                at += dt.timedelta(days=1)
+        return max(60, int((at - now).total_seconds()) + 60)
     return None
 
 
@@ -276,7 +298,8 @@ def run_codex(attach: list[str], prompt: str, work: str) -> tuple[str | None, st
     if AUTH_RE.search(out):
         return None, "auth", "Codex chưa đăng nhập / phiên ChatGPT hết hạn — " + tail
     if QUOTA_RE.search(out):
-        return None, "quota", tail
+        m = re.search(r"[^\n]*(?:usage limit|upgrade to pro)[^\n]*", out, re.I)
+        return None, "quota", (m.group(0).strip() if m else tail)[:480]
     if BLOCK_RE.search(out):
         return None, "blocked", tail
     return None, "error", "Codex không trả ảnh — " + tail
@@ -303,6 +326,60 @@ PLAN = {
     "error": ("Codex lỗi khi tạo ảnh", "Tự thử lại sau 5 phút (tối đa 6 lần/job); nếu lặp, kiểm tra log "
               r"C:\ProgramData\handora-codex-image\worker.log."),
 }
+
+
+def quota_notice(st: dict, resp: dict, msg: str) -> None:
+    """Usage limit (Owner 11/12): ONE message per limit window, not the
+    3-failure alert. Buttons: Đồng ý = keep the API, Bỏ qua = stop the API
+    and wait for the plan (listener: iid codexapi-*)."""
+    fb = (resp or {}).get("fallback") or {}
+    window = fb.get("window") or fb.get("quota_until") or "?"
+    q = st.setdefault("quota", {})
+    if q.get("window") == window:
+        return
+    until = fb.get("quota_until")
+    try:
+        until_txt = dt.datetime.fromisoformat(until).astimezone().strftime("%H:%M %d/%m") if until else "chưa rõ"
+    except ValueError:
+        until_txt = until
+    cost = fb.get("cost_usd_per_image") or 0.064
+    waiting = resp.get("queued", "?")
+    if fb.get("active"):
+        head = "ℹ️ Gói ChatGPT (Codex) hết lượt tạo ảnh — đã chuyển sang API OpenAI"
+        effect = (f"{waiting} ảnh đang chờ + ảnh GPT mới chạy bằng API OpenAI (trả phí) tới {until_txt}, "
+                  f"chi phí ước tính ~${cost:.3f}/ảnh (~{cost * 26000:,.0f}đ); hết hạn tự quay lại gói.")
+        plan = "Đồng ý = tiếp tục dùng API tới khi gói hồi lượt; Bỏ qua = dừng API, ảnh chờ gói hồi lượt."
+    elif not fb.get("enabled", True):
+        head = "ℹ️ Gói ChatGPT (Codex) hết lượt tạo ảnh — đang chờ gói (API dự phòng đang tắt)"
+        effect = f"{waiting} ảnh GPT chờ tới {until_txt} (FLOWBOARD_CODEX_API_FALLBACK=0)."
+        plan = "Đồng ý = bật lại API ngay cho đợt này (cần gỡ biến môi trường trên server); Bỏ qua = chờ gói."
+    elif not fb.get("has_key"):
+        head = "⚠️ Gói ChatGPT (Codex) hết lượt tạo ảnh — CHƯA chuyển được sang API (thiếu key)"
+        effect = f"{waiting} ảnh GPT chờ tới {until_txt}."
+        plan = ("Cần Owner cấp API key OpenAI: thêm ở Flowboard › Cài đặt › OpenAI API (hoặc OPENAI_API_KEY "
+                "trong /opt/flowboard/.env). Đồng ý = dùng API khi có key; Bỏ qua = chờ gói.")
+    else:
+        head = "ℹ️ Gói ChatGPT (Codex) hết lượt tạo ảnh — API đang tạm dừng"
+        effect = f"{waiting} ảnh GPT chờ tới {until_txt}. {fb.get('api_error') or ''}".strip()
+        plan = "Đồng ý = dùng API; Bỏ qua = chờ gói hồi lượt."
+    text = (f"{head}\n"
+            f"Lỗi: {msg[:200]}\n"
+            f"Ảnh hưởng: {effect}\n"
+            f"Nguyên nhân: hết hạn mức gói ChatGPT, gói hồi lượt lúc {until_txt}.\n"
+            f"Phương án: {plan}")
+    q.clear()
+    q["window"] = window
+    tg = _tg()
+    if not tg:
+        log("quota notice: không gửi được Telegram (thiếu ops-bot.env)")
+        return
+    iid = f"codexapi-{int(time.time())}"
+    try:
+        mid = tg.send(text, iid=iid)
+        q.update({"mid": mid, "iid": iid, "at": time.time()})
+        log(f"quota notice sent (msg {mid}, until {until_txt}, api={'on' if fb.get('active') else 'off'})")
+    except Exception as e:  # noqa: BLE001
+        log(f"quota notice send failed: {e}")
 
 
 def alert(st: dict, kind: str, msg: str, job: dict) -> None:
@@ -339,6 +416,17 @@ def alert(st: dict, kind: str, msg: str, job: dict) -> None:
 
 def recovered(st: dict) -> None:
     st["fails"] = 0
+    q = st.get("quota") or {}
+    if q.get("mid") and not q.get("recovered"):
+        tg = _tg()
+        if tg:
+            try:
+                tg.api("editMessageText", chat_id=tg.OWNER, message_id=q["mid"],
+                       text=f"✅ Gói ChatGPT (Codex) đã hồi lượt lúc {dt.datetime.now():%H:%M %d/%m} — ảnh GPT quay lại tạo bằng gói, ngừng dùng API.",
+                       reply_markup={"inline_keyboard": []})
+            except Exception as e:  # noqa: BLE001
+                log(f"edit quota notice failed: {e}")
+        q["recovered"] = True
     alerts = st.get("alerts") or {}
     tg = None
     for kind, a in list(alerts.items()):
@@ -396,12 +484,16 @@ def do_job(job: dict, st: dict) -> None:
                 break
             server_kind = "error" if kind == "auth" else kind
             ra = retry_after(msg) if kind == "quota" else (600 if kind == "auth" else None)
+            resp = {}
             try:
-                call("POST", f"/api/codex-image/jobs/{jid}/fail",
-                     {"kind": server_kind, "message": msg[:480], "retry_after_s": ra, "worker": WORKER})
+                resp = call("POST", f"/api/codex-image/jobs/{jid}/fail",
+                            {"kind": server_kind, "message": msg[:480], "retry_after_s": ra, "worker": WORKER})
             except Exception as e:  # noqa: BLE001
                 log(f"job {jid}: report fail failed: {e}")
-            alert(st, kind, msg, job)
+            if kind == "quota":
+                quota_notice(st, resp, msg)
+            else:
+                alert(st, kind, msg, job)
             return
         outs.append(fit(png, job.get("size") or ""))
         log(f"job {jid}: image {k + 1} ok ({os.path.basename(png)})")

@@ -11,11 +11,22 @@ Flow:
   main PC (agent/codex_worker/worker.py, admin token) → POST /claim (long
   poll) → GET inputs → codex exec → POST /done (PNG) or POST /fail.
 
-One job at a time (the worker is sequential). No fallback to the API: when
-Codex fails or the plan's limit is hit the job goes back to the queue with
-``next_try_at``; the UI (Settings › OpenAI / GET /api/codex-image) shows
-why and when the next try is. Content blocks fail the job right away (same
-on every retry), generic errors fail after MAX_ERROR_ATTEMPTS.
+One job at a time (the worker is sequential). When Codex fails the job goes
+back to the queue with ``next_try_at``; the UI (Settings › OpenAI / GET
+/api/codex-image) shows why and when the next try is. Content blocks fail the
+job right away (same on every retry), generic errors fail after
+MAX_ERROR_ATTEMPTS.
+
+API fallback (Owner 11/12/2026): when the worker reports the plan's usage
+limit ("You've hit your usage limit … try again at <time>") the subscription
+is marked out until that time (``codex_api_fallback.json`` in storage, so a
+deploy keeps it). Until then the worker gets no job and every queued / new
+job is sent to the paid OpenAI image API (same prompt, inputs, size; edit →
+/images/edits) by the request that waits for it, ≤ API_CONCURRENCY at once.
+After the reset time jobs go back to the worker. Switches:
+  FLOWBOARD_CODEX_API_FALLBACK=0   never use the API (wait for the reset)
+  POST /api/codex-image/fallback {"paused": true}   Owner pressed "Bỏ qua"
+      on the Telegram notice: stop the API for this limit window.
 """
 from __future__ import annotations
 
@@ -28,6 +39,9 @@ from typing import Any, Optional
 
 from sqlmodel import select
 
+import json
+
+from flowboard.config import STORAGE_DIR
 from flowboard.db import get_session
 from flowboard.db.models import Asset, CodexJob, Request
 
@@ -42,6 +56,13 @@ ACTIVE = ("queued", "running")
 _worker_seen: dict[str, datetime] = {}
 _wakeup = asyncio.Event()
 
+FALLBACK_FILE = STORAGE_DIR / "codex_api_fallback.json"
+API_WORKER = "openai-api"
+API_CONCURRENCY = max(1, int(os.environ.get("FLOWBOARD_CODEX_API_CONCURRENCY", "3")))
+API_ERROR_PAUSE_S = 10 * 60      # keys down / network: stop hammering the API
+QUOTA_MAX_S = 8 * 24 * 3600      # weekly plan limits can be days away
+_api_sem: Optional[asyncio.Semaphore] = None
+
 
 def backend() -> str:
     """'codex' (default, Owner 08/12) or 'api' (paid OpenAI API, kept as a
@@ -52,6 +73,121 @@ def backend() -> str:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# ── API fallback state (Owner 11/12) ──────────────────────────────────
+
+def fallback_enabled() -> bool:
+    v = (os.environ.get("FLOWBOARD_CODEX_API_FALLBACK") or "1").strip().lower()
+    return v not in ("0", "off", "false", "no")
+
+
+def cost_per_image_usd() -> float:
+    """Estimate only (measured on Scale 03/12: ~$0.064 / 1072×1344 high)."""
+    try:
+        return float(os.environ.get("FLOWBOARD_OPENAI_IMAGE_COST_USD", "0.064"))
+    except ValueError:
+        return 0.064
+
+
+def _fb_load() -> dict:
+    try:
+        d = json.loads(FALLBACK_FILE.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _fb_save(d: dict) -> None:
+    tmp = FALLBACK_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, FALLBACK_FILE)
+
+
+def _parse(v: Any) -> Optional[datetime]:
+    if not isinstance(v, str) or not v:
+        return None
+    try:
+        return _aware(datetime.fromisoformat(v))
+    except ValueError:
+        return None
+
+
+def quota_until() -> Optional[datetime]:
+    u = _parse(_fb_load().get("quota_until"))
+    return u if u and u > _now() else None
+
+
+def _has_api_key() -> bool:
+    from flowboard.services import openai_image
+
+    try:
+        return bool(openai_image.api_keys())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def fallback_state() -> dict:
+    d = _fb_load()
+    qu = quota_until()
+    paused = bool(d.get("paused")) and qu is not None
+    api_err_until = _parse(d.get("api_error_until"))
+    api_err = api_err_until is not None and api_err_until > _now()
+    key = _has_api_key()
+    active = bool(fallback_enabled() and qu and not paused and key and not api_err)
+    return {
+        "enabled": fallback_enabled(),
+        "sub_exhausted": qu is not None,
+        "quota_until": _iso(qu),
+        "window": d.get("window") if qu else None,
+        "paused": paused,
+        "has_key": key,
+        "api_error": (d.get("api_error") or "")[:300] if api_err else "",
+        "api_error_until": _iso(api_err_until) if api_err else None,
+        "active": active,
+        "cost_usd_per_image": cost_per_image_usd(),
+        "api_images_window": int(d.get("api_images") or 0) if qu else 0,
+    }
+
+
+def mark_quota(seconds: int) -> dict:
+    """Worker hit the plan's usage limit: subscription out for ``seconds``."""
+    d = _fb_load()
+    now = _now()
+    until = now + timedelta(seconds=max(60, min(int(seconds), QUOTA_MAX_S)))
+    old = _parse(d.get("quota_until"))
+    if old is None or old <= now:  # new limit window: forget the old "Bỏ qua"
+        d = {"window": now.isoformat(), "paused": False, "api_images": 0}
+    d["quota_until"] = until.isoformat()
+    _fb_save(d)
+    _wakeup.set()
+    logger.info("codex-image: ChatGPT plan out until %s → API fallback %s", until.isoformat(),
+                "on" if fallback_enabled() else "off (env)")
+    return fallback_state()
+
+
+def set_paused(paused: bool) -> dict:
+    d = _fb_load()
+    d["paused"] = bool(paused)
+    d["paused_at"] = _now().isoformat()
+    _fb_save(d)
+    logger.info("codex-image: API fallback %s by Owner", "paused" if paused else "resumed")
+    return fallback_state()
+
+
+def _api_error(msg: str) -> None:
+    d = _fb_load()
+    d["api_error"] = msg[:300]
+    d["api_error_until"] = (_now() + timedelta(seconds=API_ERROR_PAUSE_S)).isoformat()
+    _fb_save(d)
+
+
+def _count_api_image(n: int) -> None:
+    d = _fb_load()
+    d["api_images"] = int(d.get("api_images") or 0) + n
+    d.pop("api_error", None)
+    d.pop("api_error_until", None)
+    _fb_save(d)
 
 
 def _aware(d: Optional[datetime]) -> Optional[datetime]:
@@ -178,11 +314,106 @@ async def run(params: dict, inputs: list[str], body_common: dict) -> tuple[dict,
             return res, None
         if j.status in ("failed", "canceled"):
             return {**base, "attempts": j.attempts}, (j.last_error or "CODEX_FAILED")
+        if j.status == "queued" and fallback_state()["active"]:
+            out = await _run_via_api(j.id, params, body_common, base)
+            if out is not None:
+                return out
+            continue
         if tick % 5 == 1:  # ~10 s: refresh the note the UI shows
             note = _state_note(j)
             if note != last_note:
                 _write_progress(rid, note)
                 last_note = note
+
+
+def _claim_for_api(job_id: int) -> Optional[CodexJob]:
+    with get_session() as s:
+        j = s.get(CodexJob, job_id)
+        if j is None or j.status != "queued":
+            return None
+        j.status = "running"
+        j.worker = API_WORKER
+        j.started_at = _now()
+        j.lease_until = _now() + LEASE
+        j.attempts += 1
+        s.add(j)
+        s.commit()
+        s.refresh(j)
+        s.expunge(j)
+        return j
+
+
+_KEY_ERRORS = ("OPENAI_NO_KEY", "OPENAI_ALL_KEYS_DOWN", "OPENAI_KEY_INVALID", "OPENAI_NO_CREDIT",
+               "OPENAI_FORBIDDEN", "OPENAI_RATE_LIMIT")
+_TRANSIENT = _KEY_ERRORS + ("OPENAI_TIMEOUT", "OPENAI_NETWORK", "OPENAI_SERVER_ERROR", "OPENAI_ERROR",
+                            "OPENAI_EMPTY")
+
+
+async def _run_via_api(job_id: int, params: dict, body_common: dict,
+                       base: dict) -> Optional[tuple[dict, Optional[str]]]:
+    """Sub out of credits → make this job with the paid API. None = not done
+    (back in the queue: API busy / key problem), else the run() result."""
+    from flowboard.services import openai_image
+
+    global _api_sem
+    if _api_sem is None:
+        _api_sem = asyncio.Semaphore(API_CONCURRENCY)
+    if _api_sem.locked():
+        return None
+    async with _api_sem:
+        j = _claim_for_api(job_id)
+        if j is None:
+            return None
+        rid = j.request_id
+        _write_progress(rid, {"job_id": j.id, "status": "running", "via": "api",
+                              "note": "Gói ChatGPT hết lượt — đang tạo bằng API OpenAI"})
+        logger.info("codex-image: job #%s → OpenAI API (sub out of credits)", j.id)
+        t0 = _now()
+        try:
+            res, err = await openai_image.run_api(params, list(j.inputs or []), body_common, force=True)
+        except Exception as exc:  # noqa: BLE001
+            res, err = {}, f"OPENAI_ERROR: {type(exc).__name__}: {exc}"[:300]
+        secs = int((_now() - t0).total_seconds())
+        with get_session() as s:
+            row = s.get(CodexJob, job_id)
+            if row is None:
+                return base, "CODEX_JOB_LOST: hàng đợi Codex mất job — tạo lại."
+            row.lease_until = None
+            if row.status == "canceled":
+                s.commit()
+                return base, "canceled"
+            if err is None:
+                ids = list(res.get("media_ids") or [])
+                row.status = "done"
+                row.media_ids = ids
+                row.finished_at = _now()
+                row.seconds = secs
+                row.error_kind = ""
+                s.add(row)
+                s.commit()
+                attempts = row.attempts
+            else:
+                row.error_kind = "api"
+                if err.startswith(_TRANSIENT) and row.attempts < MAX_ERROR_ATTEMPTS:
+                    row.status = "queued"
+                    row.last_error = f"API_FALLBACK: {err}"[:500]
+                    s.add(row)
+                    s.commit()
+                    if err.startswith(_KEY_ERRORS):
+                        _api_error(err)
+                    logger.info("codex-image: job #%s API error (%s) → back in queue", job_id, err[:120])
+                    return None
+                row.status = "failed"
+                row.finished_at = _now()
+                row.last_error = f"{err} (API, đã thử {row.attempts} lần)"[:500]
+                s.add(row)
+                s.commit()
+                return {**base, **(res or {}), "via": "api_fallback", "attempts": row.attempts}, row.last_error
+        _count_api_image(len(ids))
+        logger.info("codex-image: job #%s done via API (%d image(s), %ss)", job_id, len(ids), secs)
+        cost = round(cost_per_image_usd() * len(ids), 3)
+        return ({**base, **res, "provider": "openai", "via": "api_fallback", "codex_job_id": job_id,
+                 "seconds": secs, "attempts": attempts, "cost_usd_est": cost}, None)
 
 
 # ── worker side (main PC) ─────────────────────────────────────────────
@@ -213,6 +444,10 @@ def _claim_once(worker: str) -> Optional[dict]:
     now = _now()
     with get_session() as s:
         _requeue_expired(s)
+        if quota_until() is not None:
+            # Plan out of credits until the reset (Owner 11/12): the worker
+            # waits; queued jobs go to the API (or wait when paused / no key).
+            return None
         rows = s.exec(select(CodexJob).where(CodexJob.status == "queued").order_by(CodexJob.id)).all()
         for j in rows:
             nt = _aware(j.next_try_at)
@@ -333,18 +568,34 @@ def fail(job_id: int, kind: str, message: str, retry_after_s: Optional[int], wor
         else:
             wait = retry_after_s if isinstance(retry_after_s, int) and retry_after_s > 0 else RETRY_DEFAULT_S.get(kind, 300)
             j.status = "queued"
-            j.next_try_at = _now() + timedelta(seconds=min(wait, 24 * 3600))
+            # A usage-limit job is picked up by the API fallback right away
+            # (next_try_at is only for the worker).
+            j.next_try_at = _now() + timedelta(seconds=min(wait, QUOTA_MAX_S if kind == "quota" else 24 * 3600))
             j.last_error = msg if msg.startswith("CODEX_") else (
                 ("CODEX_QUOTA: gói ChatGPT hết lượt tạo ảnh — " if kind == "quota" else "CODEX_ERROR: ") + msg)
         s.add(j)
         s.commit()
         out = {"status": j.status, "next_try_at": _iso(j.next_try_at), "attempts": j.attempts}
+        wait_q = wait if kind == "quota" and not final else None
+    if wait_q:
+        out["fallback"] = mark_quota(wait_q)
+        out["queued"] = _queued_count()
     logger.info("codex-image: job #%s %s (%s) → %s", job_id, kind, msg[:120], out["status"])
     return out
 
 
+def _queued_count() -> int:
+    with get_session() as s:
+        return len(s.exec(select(CodexJob.id).where(CodexJob.status.in_(ACTIVE))).all())
+
+
 def retry_now() -> int:
-    """Owner pressed 'Thử lại ngay': clear the back-off of every queued job."""
+    """Owner pressed 'Thử lại ngay': clear the back-off of every queued job
+    (and the plan-limit mark, so the worker tries the subscription again)."""
+    d = _fb_load()
+    if d.get("quota_until"):
+        d["quota_until"] = None
+        _fb_save(d)
     n = 0
     with get_session() as s:
         for j in s.exec(select(CodexJob).where(CodexJob.status == "queued")).all():
@@ -376,6 +627,7 @@ def status(limit: int = 30) -> dict:
     secs = [j.seconds for j in done24 if j.seconds]
     return {
         "backend": backend(),
+        "fallback": fallback_state(),
         "worker_online": worker_online(),
         "worker_last_seen": {k: _iso(v) for k, v in _worker_seen.items()},
         "queued": sum(1 for j in active if j.status == "queued"),

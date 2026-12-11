@@ -65,12 +65,27 @@ export function CodexQueuePanel({ isAdmin }: { isAdmin: boolean }) {
             </span>
           </div>
           <div className="settings-panel__radio-hint">
-            Ảnh GPT Image không dùng API trả phí nữa: xếp hàng, tạo lần lượt từng ảnh.
+            Ảnh GPT Image xếp hàng, tạo lần lượt bằng gói ChatGPT; gói hết lượt thì tự chuyển sang API OpenAI.
             {q && ` Đang tạo ${q.running} · chờ ${q.queued}`}
             {q && q.waiting_retry > 0 && ` (${q.waiting_retry} chờ thử lại)`}
             {q && ` · 24h xong ${q.done_24h} ảnh`}
             {q?.avg_seconds_24h ? ` · ~${q.avg_seconds_24h}s/ảnh` : ""}
           </div>
+          {q?.fallback?.sub_exhausted && (
+            <div className="settings-panel__radio-hint openai-key__detail">
+              Gói ChatGPT hết lượt tới{" "}
+              {q.fallback.quota_until ? new Date(q.fallback.quota_until).toLocaleString("vi-VN") : "?"} —{" "}
+              {q.fallback.active
+                ? `đang tạo bằng API OpenAI (~$${q.fallback.cost_usd_per_image.toFixed(3)}/ảnh, đã tạo ${q.fallback.api_images_window} ảnh)`
+                : q.fallback.paused
+                  ? "API đã dừng theo lệnh Bỏ qua, chờ gói hồi lượt"
+                  : !q.fallback.enabled
+                    ? "API dự phòng đang tắt, chờ gói hồi lượt"
+                    : !q.fallback.has_key
+                      ? "chưa có API key OpenAI, chờ gói hồi lượt"
+                      : `API tạm dừng: ${q.fallback.api_error || "lỗi API"}`}
+            </div>
+          )}
           {waiting && (
             <div className="settings-panel__radio-hint openai-key__detail" title={waiting.last_error}>
               Lỗi gần nhất: {waiting.last_error.replace(/^CODEX_[A-Z_]+:\s*/, "")}

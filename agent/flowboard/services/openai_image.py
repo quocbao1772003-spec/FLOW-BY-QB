@@ -295,10 +295,12 @@ async def _load_media(media_id: str) -> tuple[bytes, str]:
     return data, mime
 
 async def _post(key: str, path: str, *, json: Optional[dict] = None,
-                data: Optional[dict] = None, files: Optional[list] = None) -> dict:
+                data: Optional[dict] = None, files: Optional[list] = None, force: bool = False) -> dict:
     from flowboard.services import codex_image
 
-    if codex_image.backend() != "api":  # Owner 08/12: paid image API locked
+    # Owner 08/12: paid image API locked. Owner 11/12: open again only for the
+    # Codex fallback (subscription out of credits) → force=True.
+    if codex_image.backend() != "api" and not force:
         raise OpenAIImageError("OPENAI_API_DISABLED: API tạo ảnh OpenAI đang khoá (dùng Codex). "
                                "Bật lại: FLOWBOARD_OPENAI_IMAGE_BACKEND=api.")
     try:
@@ -332,19 +334,34 @@ async def run(params: dict, *, edit_source: Optional[str] = None) -> tuple[dict,
         refs = [m for m in (params.get("ref_media_ids") or []) if isinstance(m, str) and m]
         inputs = ([edit_source] if edit_source else []) + [m for m in refs if m != edit_source]
         return await codex_image.run(params, inputs[:MAX_EDIT_IMAGES], body_common)
+    body_common = _common(params)
+    if not body_common["prompt"]:
+        return {}, "missing_prompt"
+    refs = [m for m in (params.get("ref_media_ids") or []) if isinstance(m, str) and m]
+    inputs = ([edit_source] if edit_source else []) + [m for m in refs if m != edit_source]
+    return await run_api(params, inputs[:MAX_EDIT_IMAGES], body_common)
+
+
+def api_keys() -> list[tuple[int, str]]:
+    """Key pool (Settings › OpenAI API) + env OPENAI_API_KEY of the server
+    (id 0, never stored / shown)."""
     keys = openai_keys.usable()
+    env = (os.environ.get("OPENAI_API_KEY") or "").strip()
+    if env and all(k != env for _, k in keys):
+        keys.append((0, env))
+    return keys
+
+
+async def run_api(params: dict, inputs: list[str], body_common: dict, *,
+                  force: bool = False) -> tuple[dict, Optional[str]]:
+    """Paid API call: /images/edits when there are input images (first =
+    edit source, then refs, optional mask), else /images/generations."""
+    keys = api_keys()
     if not keys:
         if openai_keys.any_key():
             return {}, ("OPENAI_ALL_KEYS_DOWN: Mọi API key OpenAI trong kho đều hết credit / sai / "
                         "đang bị giới hạn — xem Cài đặt › OpenAI API.")
         return {}, "OPENAI_NO_KEY: Chưa có API key OpenAI — thêm trong Cài đặt › OpenAI API."
-    body_common = _common(params)
-    if not body_common["prompt"]:
-        return {}, "missing_prompt"
-
-    refs = [m for m in (params.get("ref_media_ids") or []) if isinstance(m, str) and m]
-    inputs = ([edit_source] if edit_source else []) + [m for m in refs if m != edit_source]
-    inputs = inputs[:MAX_EDIT_IMAGES]
     files: list = []
     try:
         for i, mid in enumerate(inputs):
@@ -366,9 +383,9 @@ async def run(params: dict, *, edit_source: Optional[str] = None) -> tuple[dict,
         try:
             if inputs:
                 form = {k: str(v) for k, v in body_common.items()}
-                body = await _post(key, "/images/edits", data=form, files=files)
+                body = await _post(key, "/images/edits", data=form, files=files, force=force)
             else:
-                body = await _post(key, "/images/generations", json=body_common)
+                body = await _post(key, "/images/generations", json=body_common, force=force)
         except OpenAIImageError as exc:
             last_err = str(exc)
             st = openai_keys.status_for_error(last_err)
@@ -376,12 +393,14 @@ async def run(params: dict, *, edit_source: Optional[str] = None) -> tuple[dict,
                 # Content block / bad request / unknown model: same on every key.
                 return {"provider": "openai", "model": body_common["model"],
                         "key_switches": switches}, last_err
-            openai_keys.mark(key_id, st, last_err)
+            if key_id:
+                openai_keys.mark(key_id, st, last_err)
             switches.append({"key_id": key_id, "reason": last_err[:120]})
             logger.info("openai-image: key #%s → %s, trying the next key", key_id, st)
             continue
         used_id = key_id
-        openai_keys.mark(key_id, "ok", used=True)
+        if key_id:
+            openai_keys.mark(key_id, "ok", used=True)
         break
     if body is None:
         msg = last_err
