@@ -177,3 +177,57 @@
 .kt-opt__sw{display:flex;gap:3px}
 .kt-opt__sw i{flex:1;height:18px;border-radius:4px;border:1px solid rgba(255,255,255,.12)}
 @media (max-width:640px){.kt-opts{grid-template-columns:1fr}}
+/* Redesign hàng loạt (BatchDialog) */
+.tpl-dialog.kb-new.kbb{max-width:1180px;width:min(1180px,calc(100vw - 32px))}
+.kbb .kb-new__body{display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.kbb-step{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--fg-0)}
+.kbb-step .kb-model{margin-left:auto}
+.kbb-cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.kbb-cfg__wide{grid-column:1/-1}
+.kbb-drop{display:flex;align-items:center;justify-content:center;gap:8px;min-height:64px;padding:12px;border:1.5px dashed var(--border-alpha-1);border-radius:12px;color:var(--fg-2);font-size:12.5px;cursor:pointer;text-align:center}
+.kbb-drop:hover{border-color:var(--accent-0);color:var(--fg-0)}
+.kbb-rows{display:flex;flex-direction:column;gap:6px}
+.kbb-row1{display:grid;grid-template-columns:22px 44px minmax(120px,1fr) 110px 110px 28px;gap:8px;align-items:center}
+.kbb-n{font-size:11px;color:var(--fg-3);text-align:right;font-variant-numeric:tabular-nums}
+.kbb-th{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--surface-1);display:block}
+.kbb-sku.kb-input{height:32px;font-variant-numeric:tabular-nums}
+.kbb-coll.kb-select{height:32px}
+.kbb-st{font-size:11.5px;color:var(--fg-2);display:flex;align-items:center;gap:5px}
+.kbb-past{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.kbb-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.kbb-card{display:flex;gap:8px;align-items:center;padding:8px;border-radius:12px;border:1px solid var(--border-alpha-1);background:var(--surface-1)}
+.kbb-card__img{width:56px;height:56px;border-radius:8px;object-fit:cover;flex:none}
+.kbb-card__body{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;font-size:12px}
+.kbb-card__step{color:var(--fg-3);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kbb-card__btn{height:28px;flex:none}
+.kbb-pill{align-self:flex-start;font-size:10.5px;padding:1px 7px;border-radius:99px;background:var(--surface-0);color:var(--fg-2)}
+.kbb-pill--analyzing,.kbb-pill--generating{color:#f5b342}.kbb-pill--done,.kbb-pill--approved{color:#4cc38a}.kbb-pill--failed{color:#f66950}
+.kbb-sw{display:flex;gap:6px}
+.kbb-sw__o{display:inline-flex;border-radius:5px;overflow:hidden;border:1px solid var(--border-alpha-1)}
+.kbb-sw__o i{width:9px;height:12px;display:block}
+.kbb-grid{display:flex;flex-direction:column;gap:10px}
+.kbb-line{display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr));gap:8px;padding:8px;border-radius:12px;border:1px solid var(--border-alpha-1)}
+.kbb-orig{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--fg-2)}
+.kbb-orig img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+.kbb-pa{display:flex;flex-direction:column;gap:5px;min-width:0}
+.kbb-pa__h{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--fg-2);min-width:0}
+.kbb-pa__h span:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.kbb-pa__imgs{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.kbb-img{position:relative;aspect-ratio:1;border-radius:8px;border:1px solid var(--border-alpha-1);background:var(--surface-1);padding:0;overflow:hidden;cursor:pointer}
+.kbb-img:disabled{cursor:default}
+.kbb-img img{width:100%;height:100%;object-fit:cover;display:block}
+.kbb-img--ok{outline:2px solid #4cc38a;outline-offset:1px}
+.kbb-img__tag{position:absolute;left:4px;top:4px;font-size:10px;padding:1px 5px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff}
+.kbb-img__run{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:6px;text-align:center;font-size:10.5px;color:var(--fg-2);background:rgba(0,0,0,.25)}
+.kbb-img__err{color:#f66950}
+.kbb-view{width:min(760px,100%)}
+.kbb-view__img{width:100%;border-radius:10px;background:#fff}
+@media (max-width:760px){
+  .tpl-dialog.kb-new.kbb{width:100vw}
+  .kbb-cfg{grid-template-columns:1fr}
+  .kbb-row1{grid-template-columns:18px 40px 1fr 84px 28px}
+  .kbb-row1 .kbb-st{display:none}
+  .kbb-line{grid-template-columns:repeat(3,minmax(150px,1fr));overflow-x:auto}
+  .kbb-orig{grid-column:1/-1;flex-direction:row;align-items:center}
+  .kbb-orig img{width:64px}
+}

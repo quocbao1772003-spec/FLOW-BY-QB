@@ -9,6 +9,7 @@ import {
   type KbBoard, type KbBoardSummary, type KbCard, type KbPhoto,
 } from "./api";
 import { NewCardDialog } from "./NewCardDialog";
+import { BatchDialog } from "./BatchDialog";
 import { ModelPicker, modelParam } from "./ModelPicker";
 import "./kanban.css";
 import { IMAGE_ACCEPT } from "../../lib/imageFiles";
@@ -174,6 +175,7 @@ export function KanbanPage() {
   const [menu, setMenu] = useState(false);
   const [tab, setTab] = useState<number | null>(null);
   const [newCard, setNewCard] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
 
   const loadBoards = useCallback(async () => {
@@ -326,6 +328,11 @@ export function KanbanPage() {
         <input className="kb-search" placeholder="Tìm thẻ theo tên, mã, nhãn…" value={q} onChange={(e) => setQ(e.target.value)} />
         {people.length > 0 && <div className="kb-avatars">{people.map((p) => <Avatar key={p} name={p} />)}</div>}
         {board && lists[0] && (
+          <button type="button" className="accounts-btn" onClick={() => setBatchOpen(true)} title="Redesign hàng loạt: nhiều ảnh mẫu → mỗi ảnh 1 SKU × 6 ảnh">
+            Hàng loạt
+          </button>
+        )}
+        {board && lists[0] && (
           <button type="button" className="page__cta" onClick={() => setNewCard(true)}>
             <IconPlus size={13} /> <span className="kb-cta-txt">Thẻ mới</span>
           </button>
@@ -412,6 +419,11 @@ export function KanbanPage() {
             </div>
           )}
         </div>
+      )}
+
+      {batchOpen && board && (
+        <BatchDialog boardId={board.id} onClose={() => setBatchOpen(false)}
+          onCreated={() => { void loadBoards(); void loadBoard(); }} />
       )}
 
       {newCard && board && (
