@@ -793,7 +793,7 @@ def bottom_check(png: bytes, key: str, order: list[int]) -> bool:
     d = np.array([[float(np.abs(b[0] - t[0]).mean() + 0.5 * np.abs(b[1] - t[1]).sum()) for t in tf] for b in bf])
     best = min(sum(d[j, p[j]] for j in range(5)) for p in itertools.permutations(range(5)))
     asked = sum(d[j, order[j]] for j in range(5))
-    return asked <= best * BOTTOM_RATIO + 1e-6
+    return bool(asked <= best * BOTTOM_RATIO + 1e-6)  # plain bool: the QA result is saved as JSON
 
 
 async def qa_check(job: dict, mid: str) -> dict:
