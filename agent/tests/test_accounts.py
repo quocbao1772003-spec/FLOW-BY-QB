@@ -131,9 +131,13 @@ def test_nb3_quota_falls_back_to_nb21_on_same_account(client):
     seen.clear()
     result, _ = asyncio.run(processor._run_on_accounts(handler, "edit_image", {"image_model": "NANO_BANANA_2"}))
     assert seen == [("a@x.test", "NANO_BANANA_2", False)] and "model_note" not in result
-    # A model picked by hand (strict_model) is never swapped.
+    # Kanban jobs carry strict_model (extension chain off) and still fall back.
     seen.clear()
-    _, err = asyncio.run(processor._run_on_accounts(handler, "edit_image", {**params, "strict_model": True}))
+    result, _ = asyncio.run(processor._run_on_accounts(handler, "edit_image", {**params, "strict_model": True}))
+    assert result["model_note"]
+    # A model picked by hand in the model box (_user_model) is never swapped.
+    seen.clear()
+    _, err = asyncio.run(processor._run_on_accounts(handler, "edit_image", {**params, "_user_model": True}))
     assert seen[0] == ("a@x.test", "NANO_BANANA_3", True)
     assert all(m == "NANO_BANANA_3" for _, m, _ in seen)
 

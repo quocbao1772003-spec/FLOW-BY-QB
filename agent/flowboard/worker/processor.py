@@ -1383,9 +1383,10 @@ NB3_NOTE = "NB3 hết lượt → chạy bằng 2.1"
 
 
 def _wants_nb3(req_type: str, params: dict) -> bool:
-    """NB3 job that may fall back to NB2.1. A model the user picked by hand
-    (``strict_model``) runs as is: out of quota is reported, never swapped."""
-    if req_type not in _ROTATING_TYPES or _is_openai(params) or params.get("strict_model"):
+    """NB3 job that may fall back to NB2.1. A model the user picked by hand in the
+    model box (``_user_model``) runs as is: out of quota is reported, never swapped.
+    (``strict_model`` only stops the extension's own NOT_FOUND chain; kanban sets it.)"""
+    if req_type not in _ROTATING_TYPES or _is_openai(params) or params.get("_user_model"):
         return False
     m = params.get("image_model")
     if not isinstance(m, str) or not m.strip():
