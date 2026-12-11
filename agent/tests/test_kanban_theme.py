@@ -133,3 +133,39 @@ def test_parse_options_three_forms():
     assert opts[1]["palette"][0]["hex"] == "#C8A27A" and opts[0]["story_old_vi"] == "cũ"
     # old single-form reply
     assert len(kt.parse_options({"palette": [], "nails": [nail] * 5})) == 1
+
+
+def test_finalize_refits_a_redrawn_tray_and_edge_check():
+    """Owner 11/12: Nano Banana redraws the tray bigger -> nails must be refitted whole, not cut by the mask."""
+    import io
+
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    from flowboard.services import kanban_theme as kt
+
+    key = "almond-medium"
+    tpl = kt.template(key)
+    W = kt._index()["canvas"]
+    im = Image.new("RGB", (W, W), kt._index()["bg"])
+    d = ImageDraw.Draw(im)
+    # same tray drawn 1.25x bigger around the centre, nails as brown ellipses (a "redrawn" tray)
+    cx, cy = W / 2, 400
+    for n in tpl["nails"]:
+        x0, y0, x1, y1 = [(v - c) * 1.25 + c for v, c in ((n["x0"], cx), (n["y0"], cy), (n["x1"], cx), (n["y1"], cy))]
+        d.ellipse((x0 + 4, y0, x1 - 4, y1), fill=(150, 90, 60))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    png, info = kt.finalize(buf.getvalue(), key, [1, 4, 0, 2, 3])
+    assert info["fit"] == "own_outline"
+    ok, issues = kt.edge_check(png, key)
+    assert ok, issues
+    # the old cut (template mask only) on the same raw shows background inside nails
+    kt_fit = kt.FIT_IOU
+    try:
+        kt.FIT_IOU = 0.0
+        bad, _ = kt.finalize(buf.getvalue(), key, [1, 4, 0, 2, 3])
+    finally:
+        kt.FIT_IOU = kt_fit
+    assert not kt.edge_check(bad, key)[0]
+    assert np.asarray(Image.open(io.BytesIO(png))).shape[0] == W

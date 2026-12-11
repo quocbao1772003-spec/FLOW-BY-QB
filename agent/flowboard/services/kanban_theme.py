@@ -463,6 +463,49 @@ def _best_shift(ink: np.ndarray, m: np.ndarray, box: tuple[int, int, int, int]) 
     return best
 
 
+FIT_IOU = 0.85  # below this the model redrew the tray (Nano Banana) -> fit each nail by its own outline
+
+
+def _own_nails(g: np.ndarray, tops: list[dict], split_y: int, text_y: int) -> Optional[list[tuple[int, int, int, int]]]:
+    """Owner 11/12: Nano Banana redraws the whole tray bigger / wider, so cutting it with the template mask
+    chops nails and leaves background inside them. Find the 5 generated top-row nails by their own outline
+    (background = median of the corners, holes such as gloss highlights filled). -> 5 boxes left->right or None."""
+    import cv2
+
+    W = g.shape[0]
+    c = np.concatenate([g[:20, :20].reshape(-1, 3), g[:20, -20:].reshape(-1, 3), g[-20:, :20].reshape(-1, 3),
+                        g[-20:, -20:].reshape(-1, 3)])
+    bgc = np.median(c, axis=0)
+    ink = (np.abs(g - bgc).sum(axis=2) > 24).astype(np.uint8) * 255
+    ink[text_y:] = 0
+    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    cnts, _ = cv2.findContours(ink, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    min_area = 0.3 * min((n["x1"] - n["x0"]) * (n["y1"] - n["y0"]) for n in tops)
+    boxes = []
+    for ct in cnts:
+        x, y, w, h = cv2.boundingRect(ct)
+        if cv2.contourArea(ct) < min_area or y + h / 2 > split_y or w > W / 4.5:
+            continue
+        boxes.append((x, y, x + w, y + h))
+    if len(boxes) == len(tops):
+        return sorted(boxes)
+    # nails drawn touching each other -> one blob: map the template top row onto the generated row's
+    # bounding box (one scale + offset for the whole tray) and take each nail's box from there
+    big = [cv2.boundingRect(ct) for ct in cnts if cv2.contourArea(ct) >= min_area * 0.5]
+    big = [(x, y, x + w, y + h) for x, y, w, h in big if y + h / 2 <= split_y]
+    if not big:
+        return None
+    gx0, gy0 = min(b[0] for b in big), min(b[1] for b in big)
+    gx1, gy1 = max(b[2] for b in big), max(b[3] for b in big)
+    tx0, ty0 = min(n["x0"] for n in tops), min(n["y0"] for n in tops)
+    tx1, ty1 = max(n["x1"] for n in tops), max(n["y1"] for n in tops)
+    sx, sy = (gx1 - gx0) / max(1, tx1 - tx0), (gy1 - gy0) / max(1, ty1 - ty0)
+    if not (0.6 < sx < 1.8 and 0.6 < sy < 1.8):
+        return None
+    return [(round(gx0 + (n["x0"] - tx0) * sx), round(gy0 + (n["y0"] - ty0) * sy),
+             round(gx0 + (n["x1"] - tx0) * sx), round(gy0 + (n["y1"] - ty0) * sy)) for n in sorted(tops, key=lambda t: t["x0"])]
+
+
 def finalize(raw: bytes, key: str, order: Any = None) -> tuple[bytes, dict]:
     """Generated tray -> standard Handora white photo. Returns (PNG bytes, info).
 
@@ -495,19 +538,38 @@ def finalize(raw: bytes, key: str, order: Any = None) -> tuple[bytes, dict]:
     def alpha_of(n: dict, box: tuple) -> Image.Image:
         m = lab == (n["i"] + 1) * 20
         al = Image.fromarray((m * 255).astype(np.uint8)).crop(box)
-        return al.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1.0))
+        grow = 3 if own else 7  # own-outline fit: neighbours may touch, do not reveal their edge
+        return al.filter(ImageFilter.MaxFilter(grow)).filter(ImageFilter.GaussianBlur(1.0))
 
     tops = sorted([x for x in tpl["nails"] if x["row"] == "top"], key=lambda x: x["x0"])
     bots = sorted([x for x in tpl["nails"] if x["row"] == "bottom"], key=lambda x: x["x0"])
     art: list[Image.Image] = []  # each top design, RGB crop of its padded outline box (drift undone)
+    shifts = []
     for n in tops:
         m = lab == (n["i"] + 1) * 20
-        x0, x1, y0, y1 = n["x0"], n["x1"], n["y0"], n["y1"]
-        dx, dy, iou = _best_shift(ink, m, (x0, y0, x1, y1))
+        dx, dy, iou = _best_shift(ink, m, (n["x0"], n["y0"], n["x1"], n["y1"]))
+        shifts.append((dx, dy))
         info["iou"].append(round(float(iou), 3))
         info["shift"].append([int(dx), int(dy)])
+    own = None
+    if min(info["iou"] or [1]) < FIT_IOU:
+        split = (max(n["y1"] for n in tops) + min(n["y0"] for n in bots)) // 2
+        own = _own_nails(g, tops, split, tb[1] - 10)
+    info["fit"] = "own_outline" if own else "template_shift"
+    if own:
+        info["own_boxes"] = [list(map(int, b)) for b in own]
+    for k, n in enumerate(tops):
+        x0, x1, y0, y1 = n["x0"], n["x1"], n["y0"], n["y1"]
         box = (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
-        crop = gen.crop((box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy))
+        if own:
+            # scale the generated nail's own box onto the template nail box (whole nail kept, no background inside)
+            cx0, cy0, cx1, cy1 = own[k]
+            sx, sy = (cx1 - cx0) / (x1 - x0), (cy1 - cy0) / (y1 - y0)
+            src_box = (cx0 - pad * sx, cy0 - pad * sy, cx1 + pad * sx, cy1 + pad * sy)
+            crop = gen.resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS, box=src_box)
+        else:
+            dx, dy = shifts[k]
+            crop = gen.crop((box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy))
         art.append(crop)
         src = crop.convert("RGBA")
         src.putalpha(alpha_of(n, box))
@@ -589,6 +651,41 @@ def _plan_text(form: dict) -> str:
                      for i, n in enumerate(form["nails"]))
 
 
+def edge_check(png: bytes, key: str) -> tuple[bool, list[str]]:
+    """Owner 11/12 QA rule, by code: every nail whole (no background showing inside the template outline) and
+    no pattern outside the nails. -> (ok, issues)."""
+    import cv2
+
+    idx = _index()
+    W = idx["canvas"]
+    bg = np.array([int(idx["bg"][i:i + 2], 16) for i in (1, 3, 5)], np.int16)
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    if im.size != (W, W):
+        im = im.resize((W, W), Image.LANCZOS)
+    g = np.asarray(im).astype(np.int16)
+    near_bg = (np.abs(g - bg).sum(axis=2) <= 10).astype(np.uint8)
+    # glitter specks / gloss dots are tiny; real background holes are big patches
+    near_bg = cv2.morphologyEx(near_bg, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8)).astype(bool)
+    lab = _mask(key)
+    tpl = template(key)
+    issues: list[str] = []
+    allm = np.zeros(lab.shape, np.uint8)
+    for n in sorted(tpl["nails"], key=lambda x: (x["row"] != "top", x["x0"])):
+        m = (lab == (n["i"] + 1) * 20).astype(np.uint8)
+        allm |= m
+        inner = cv2.erode(m, np.ones((9, 9), np.uint8)).astype(bool)
+        frac = float(near_bg[inner].mean()) if inner.any() else 0.0
+        if frac > 0.08:  # broken NB fits showed 25%+, a thin edge strip of an approximate fit ~6%
+            issues.append(f"{n['row']} {FINGERS[n['i'] % 5]}: background shows inside the nail ({frac:.0%})")
+    outside = ~cv2.dilate(allm, np.ones((15, 15), np.uint8)).astype(bool)
+    tb = tpl["text_box"]
+    outside[tb[1] - 6:tb[3] + 6, tb[0] - 6:tb[2] + 6] = False
+    spill = float((np.abs(g - bg).sum(axis=2) > 60)[outside].mean())
+    if spill > 0.002:
+        issues.append(f"pattern outside the nails ({spill:.1%} of the background)")
+    return not issues, issues
+
+
 def bottom_check(png: bytes, key: str, order: list[int]) -> bool:
     """Code check: every bottom nail shows the top design ``order[j]`` (not its own column's design)."""
     im = Image.open(io.BytesIO(png)).convert("RGB")
@@ -618,6 +715,7 @@ async def qa_check(job: dict, mid: str) -> dict:
         form = job["form"]
         bottom_ok = await asyncio.to_thread(bottom_check, p.read_bytes(), job["template"],
                                             form_order(form))
+        edge_ok, edge_issues = await asyncio.to_thread(edge_check, p.read_bytes(), job["template"])
         text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA.format(
             theme=job.get("theme", ""), pal=", ".join(x["hex"] for x in form["palette"]),
             shape=template(job["template"])["shape"], length=template(job["template"])["length"],
@@ -650,9 +748,11 @@ async def qa_check(job: dict, mid: str) -> dict:
         count_ok = not extra
         if not bottom_ok:
             issues.append("bottom row order wrong")
+        issues = edge_issues + issues
         from flowboard.services import llm_queue
 
-        return {"pass": all(oks.values()) and count_ok and bottom_ok and score >= 7, "score": score, **oks,
+        return {"pass": all(oks.values()) and count_ok and bottom_ok and edge_ok and score >= 7, "score": score, **oks,
+                "edge_ok": edge_ok,
                 "source": llm_queue.SOURCE.get(),
                 "count_ok": count_ok, "bottom_ok": bottom_ok, "counts": counts, "issues": (extra + issues)[:8]}
     except Exception as exc:  # noqa: BLE001
@@ -664,7 +764,7 @@ def _qa_note(qa: dict) -> str:
     if qa.get("skipped"):
         return "chưa tự chấm được"
     bad = [lbl for k, lbl in (("count_ok", "thêm element"), ("layout_ok", "bố cục"), ("theme_ok", "chủ đề"),
-                              ("clean_ok", "độ sạch"), ("bottom_ok", "hàng dưới"))
+                              ("clean_ok", "độ sạch"), ("edge_ok", "mép móng"), ("bottom_ok", "hàng dưới"))
            if not qa.get(k, True)]
     src = f" · AI chấm: {qa['source']}" if qa.get("source") else ""
     return f"tự chấm {qa.get('score', 0):g}/10" + (f" (lỗi: {', '.join(bad)})" if bad else " đạt") + src
