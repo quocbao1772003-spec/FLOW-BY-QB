@@ -442,33 +442,6 @@ def finalize(raw: bytes, key: str, order: Any = None) -> tuple[bytes, dict]:
 
 # ── generation ────────────────────────────────────────────────────────────
 
-async def _watch_codex_quota(job_id: str) -> None:
-    """ChatGPT plan out of image credits -> say so on the card instead of 'đang vẽ' for an hour."""
-    from flowboard.db import get_session
-    from flowboard.db.models import Request
-
-    shown = ""
-    while True:
-        await asyncio.sleep(10)
-        try:
-            rid = (kd.load(job_id)["variants"].get("gpt") or {}).get("rid")
-            if not rid:
-                continue
-            with get_session() as s:
-                r = s.get(Request, int(rid))
-                cx = dict((r.result or {}).get("codex") or {}) if r else {}
-            if cx.get("error_kind") == "quota":
-                m = re.search(r"try again at ([^.]+?\d{4}[^.]*?(?:AM|PM))", str(cx.get("last_error") or ""))
-                step = ("Gói ChatGPT hết lượt tạo ảnh" + (f" (tới {m.group(1)})" if m else "")
-                        + " — tự thử lại; chọn bản Nano Banana 3 nếu cần gấp")
-                if step != shown:
-                    await kd._set_var(job_id, "gpt", step=step)
-                    shown = step
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            pass
-
 async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str, dict]:
     tpl_mid = _template_media(job["template"])
     photo = list(job["inputs"])[:1]
@@ -481,12 +454,12 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
         params = {"prompt": prompt, "source_media_id": tpl_mid, "ref_media_ids": photo,
                   "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": kd.GPT_MODEL, "quality": "high",
                   "background": "opaque"}
-        watch = asyncio.get_event_loop().create_task(_watch_codex_quota(job_id))
+        watch = asyncio.get_event_loop().create_task(kd.watch_gpt(job_id, v))
         try:
             raw_mid, used = await kd._request("edit_image", params, timeout_s=3600)
         finally:
             watch.cancel()
-        used = used if used and not used.startswith("OPENAI:") else "GPT Image (Codex · gói ChatGPT)"
+        used = kd.gpt_label(used)
     else:
         raise RuntimeError(f"bản không hợp lệ: {v}")
     await kd._set_var(job_id, v, step="Đặt lên khuôn chuẩn + hàng dưới xáo vị trí (chuẩn Handora)")
@@ -714,8 +687,8 @@ async def _resume_variant(job_id: str, v: str, rid: int) -> None:
         png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"],
                                         (job.get("form") or {}).get("bottom_order"))
         mid = ps._save_local_media(png)
-        if v == "gpt" and (not used or used.startswith("OPENAI:")):
-            used = "GPT Image (Codex · gói ChatGPT)"
+        if v == "gpt":
+            used = kd.gpt_label(used)
 
         def f(j):
             kd._push_result(j, v, mid, used, "Vẽ lên khuôn (nối lại sau khi server khởi động lại)")

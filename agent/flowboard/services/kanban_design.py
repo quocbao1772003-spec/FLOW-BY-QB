@@ -414,6 +414,49 @@ async def _request(rtype: str, params: dict, timeout_s: int = 1500) -> tuple[str
     return await _wait_rid(rid, timeout_s, str(params.get("image_model") or ""))
 
 
+API_LABEL = "API OpenAI (dự phòng)"
+CODEX_LABEL = "GPT Image (Codex · gói ChatGPT)"
+
+
+def gpt_label(used: str) -> str:
+    """Model line of a GPT result: the API fallback label survives, an 'OPENAI:' model id means the Codex queue."""
+    return used if used and not used.startswith("OPENAI:") else CODEX_LABEL
+
+
+async def watch_gpt(job_id: str, v: str = "gpt") -> None:
+    """While the GPT request runs: show on the card whether it waits for the ChatGPT plan or already runs on
+    the paid API fallback (Owner 11/12: the card said 'hàng đợi Codex' while the plan was out until 15/12)."""
+    from flowboard.services import codex_image as ci
+
+    shown = ""
+    while True:
+        await asyncio.sleep(5)
+        try:
+            rid = (load(job_id)["variants"].get(v) or {}).get("rid")
+            if not rid:
+                continue
+            with get_session() as s:
+                r = s.get(Request, int(rid))
+                cx = dict((r.result or {}).get("codex") or {}) if r else {}
+            fb = ci.fallback_state()
+            if fb.get("active"):
+                step, model = "Gói ChatGPT hết lượt → đang vẽ qua API OpenAI (dự phòng)", API_LABEL
+            elif cx.get("error_kind") == "quota" or fb.get("sub_exhausted"):
+                why = ("tạm dừng dự phòng API" if fb.get("paused") else
+                       "API lỗi: " + str(fb.get("api_error") or "")[:60] if fb.get("api_error") else
+                       "chưa có key API" if not fb.get("has_key") else "dự phòng API đang tắt")
+                step, model = f"Gói ChatGPT hết lượt tới {str(fb.get('quota_until') or '')[:16]} — {why}", CODEX_LABEL
+            else:
+                step, model = "ChatGPT đang vẽ (hàng đợi Codex · gói ChatGPT)", CODEX_LABEL
+            if step != shown:
+                await _set_var(job_id, v, step=step, model=model)
+                shown = step
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            pass
+
+
 async def _wait_rid(rid: int, timeout_s: int = 1500, model: str = "") -> tuple[str, str]:
     t0 = time.time()
     while True:
@@ -427,6 +470,8 @@ async def _wait_rid(rid: int, timeout_s: int = 1500, model: str = "") -> tuple[s
                 raise RuntimeError("no_media_returned")
             ents = [e for e in (res.get("media_entries") or []) if isinstance(e, dict)]
             used = next((e.get("model_used") for e in ents if e.get("media_id") == mids[0] and e.get("model_used")), "")
+            if res.get("via") == "api_fallback":  # ChatGPT plan out -> paid API (Owner 11/12): say so on the card
+                return mids[0], API_LABEL
             return mids[0], (ps.model_label(used) if used else str(res.get("model") or model))
         if st in ("failed", "timeout", "canceled"):
             raise RuntimeError(f"{st}: {(err or '')[:300]}")
@@ -570,8 +615,12 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
         params = {"prompt": design_prompt(form, coll, len(job["inputs"]), fix), "ref_media_ids": main,
                   "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": GPT_MODEL, "quality": "high",
                   "background": "opaque"}
-        mid, used = await _request("gen_image", params, timeout_s=3600)
-        return mid, (used if used and not used.startswith("OPENAI:") else "GPT Image (Codex)"), "Tạo từ form", {}
+        watch = asyncio.get_event_loop().create_task(watch_gpt(job_id, v))
+        try:
+            mid, used = await _request("gen_image", params, timeout_s=3600)
+        finally:
+            watch.cancel()
+        return mid, gpt_label(used), "Tạo từ form", {}
     if v == "clawzy":
         await _set_var(job_id, v, status="running", step="Claude đang chỉnh tham số Clawzy")
         spec = await clawzy_spec(job, fix)
@@ -904,8 +953,8 @@ async def _resume_variant(job_id: str, v: str, rid: int) -> None:
         mid, used = await _wait_rid(rid, 3600)
         if v in ("nb3", "real"):
             mid = await _clean_star(mid)
-        if v == "gpt" and (not used or used.startswith("OPENAI:")):
-            used = "GPT Image (Codex)"
+        if v == "gpt":
+            used = gpt_label(used)
 
         def f(j):
             _push_result(j, v, mid, used, "Tạo từ form (nối lại sau khi server khởi động lại)")
