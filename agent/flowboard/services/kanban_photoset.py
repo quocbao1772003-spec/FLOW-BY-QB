@@ -554,6 +554,11 @@ def _save_local_media(raw: bytes, mime: str = "image/png") -> str:
     with get_session() as s:
         s.add(Asset(uuid_media_id=mid, kind="image", local_path=str(path), mime=mime))
         s.commit()
+    try:  # 11/12: thumbnail tạo sẵn lúc lưu -> thẻ Kanban không phải chờ resize
+        from flowboard.routes.media import pregen_thumbs
+        pregen_thumbs(path, mid)
+    except Exception:  # noqa: BLE001
+        logger.debug("pregen thumbs failed", exc_info=True)
     return mid
 
 

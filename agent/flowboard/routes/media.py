@@ -30,6 +30,44 @@ _THUMB_WIDTHS = (160, 320, 480, 800, 1600)
 THUMB_DIR = media_service.MEDIA_CACHE_DIR / "thumbs"
 
 
+# 11/12 perf: server 2 CPU -> threadpool mặc định của asyncio chỉ 6 luồng, bị job nặng (làm sạch ✦,
+# soát móng, tải media) chiếm hết nên ?w=480 chờ 40-60s dù thumbnail đã nằm sẵn trên đĩa.
+# Thumbnail có sẵn -> trả thẳng (chỉ stat); tạo mới -> pool riêng, không xếp hàng sau job khác.
+_THUMB_POOL = None
+
+
+def _thumb_pool():
+    global _THUMB_POOL
+    if _THUMB_POOL is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _THUMB_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="thumb")
+    return _THUMB_POOL
+
+
+def thumb_ready(src: Path, media_id: str, w: int) -> Optional[Path]:
+    out = THUMB_DIR / f"{media_id}_w{w}.jpg"
+    try:
+        if out.stat().st_mtime >= src.stat().st_mtime:
+            return out
+    except OSError:
+        pass
+    return None
+
+
+async def make_thumb(src: Path, media_id: str, w: int) -> Optional[Path]:
+    ready = thumb_ready(src, media_id, w)
+    if ready is not None:
+        return ready
+    return await asyncio.get_running_loop().run_in_executor(_thumb_pool(), _thumb, src, media_id, w)
+
+
+def pregen_thumbs(src: Path, media_id: str, widths=(480, 320, 800)) -> None:
+    """Tạo sẵn thumbnail lúc lưu ảnh (pool riêng, không chặn)."""
+    for w in widths:
+        if thumb_ready(src, media_id, w) is None:
+            _thumb_pool().submit(_thumb, src, media_id, w)
+
+
 def _thumb(src: Path, media_id: str, w: int) -> Optional[Path]:
     """Downscaled JPEG copy (cached on disk). None when the file is not an image."""
     if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
@@ -86,7 +124,7 @@ async def get_media_bytes(media_id: str, w: Optional[int] = None):
         path = Path(path)
     if w:
         width = next((x for x in _THUMB_WIDTHS if x >= w), _THUMB_WIDTHS[-1])
-        th = await asyncio.to_thread(_thumb, path, media_id, width)
+        th = await make_thumb(path, media_id, width)
         if th is not None:
             r2_store.note_use(th)
             return FileResponse(path=str(th), media_type="image/jpeg", headers=_CACHE_HDR)
