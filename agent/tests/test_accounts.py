@@ -88,7 +88,8 @@ def test_worker_rotates_image_job_to_next_account(client):
 
     result, err = asyncio.run(processor._run_on_accounts(handler, "gen_image", {"prompt": "p"}))
     assert err is None
-    assert seen == ["a@x.test", "b@x.test"]
+    # NB3 quota on a -> same account on NB2.1 (Owner 11/12) -> still quota -> b.
+    assert seen == ["a@x.test", "a@x.test", "b@x.test"]
     assert result["flow_account"] == "b@x.test"
     assert result["account_switches"][0]["from"] == "a@x.test"
     assert account_pool.snapshot()["events"][0]["to"] == "b@x.test"
@@ -98,6 +99,58 @@ def test_worker_rotates_image_job_to_next_account(client):
     seen.clear()
     asyncio.run(processor._run_on_accounts(handler, "gen_image", {"prompt": "p"}))
     assert seen == ["b@x.test"]
+
+
+def test_nb3_quota_falls_back_to_nb21_on_same_account(client):
+    a, _ = _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+    _connect("b@x.test", "inst-BBBBBBBBBBBBBBBB")
+    seen = []
+
+    async def handler(params):
+        who, model = flow_client.user_info["email"], params.get("image_model")
+        seen.append((who, model, "thinking_level" in params))
+        if model == "NANO_BANANA_3":
+            return {}, "BOQ_QUOTA_DAILY — hết lượt Nano Banana 3"
+        return {"media_ids": ["m-9"]}, None
+
+    params = {"prompt": "p", "image_model": "NANO_BANANA_3", "thinking_level": "MED"}
+    result, err = asyncio.run(processor._run_on_accounts(handler, "edit_image", params))
+    assert err is None
+    assert seen == [("a@x.test", "NANO_BANANA_3", True), ("a@x.test", "NANO_BANANA_2_1", False)]
+    assert result["flow_account"] == "a@x.test"
+    assert result["image_model_used"] == "NANO_BANANA_2_1"
+    assert result["model_note"] == "NB3 hết lượt → chạy bằng 2.1"
+    assert "account_switches" not in result
+    assert account_pool.snapshot()["accounts"][0]["exhausted"] is False
+    # Next NB3 job on a goes straight to NB2.1 (no wasted NB3 call).
+    seen.clear()
+    result, _ = asyncio.run(processor._run_on_accounts(handler, "edit_image", params))
+    assert seen == [("a@x.test", "NANO_BANANA_2_1", False)]
+    assert result["model_note"]
+    # Non-NB3 jobs are untouched.
+    seen.clear()
+    result, _ = asyncio.run(processor._run_on_accounts(handler, "edit_image", {"image_model": "NANO_BANANA_2"}))
+    assert seen == [("a@x.test", "NANO_BANANA_2", False)] and "model_note" not in result
+    # A model picked by hand (strict_model) is never swapped.
+    seen.clear()
+    _, err = asyncio.run(processor._run_on_accounts(handler, "edit_image", {**params, "strict_model": True}))
+    assert seen[0] == ("a@x.test", "NANO_BANANA_3", True)
+    assert all(m == "NANO_BANANA_3" for _, m, _ in seen)
+
+
+def test_old_nb3_quota_marks_become_model_marks(tmp_path):
+    import json
+
+    from flowboard.services.account_pool import AccountPool
+
+    p = tmp_path / "accounts.json"
+    p.write_text(json.dumps({"exhausted": {
+        "a@x.test": {"at": 1, "until": time.time() + 999, "reason": "BOQ_QUOTA_DAILY"},
+        "b@x.test": {"at": 1, "until": time.time() + 999, "reason": "UNUSUAL_ACTIVITY", "kind": "blocked"},
+    }}), encoding="utf-8")
+    pool = AccountPool(state_path=p)
+    assert list(pool._state["exhausted"]) == ["b@x.test"]
+    assert "a@x.test|NANO_BANANA_3" in pool._state["model_out"]
 
 
 def test_worker_reports_when_every_account_is_spent(client):

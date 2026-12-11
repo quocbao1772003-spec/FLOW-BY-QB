@@ -472,7 +472,8 @@ async def _wait_rid(rid: int, timeout_s: int = 1500, model: str = "") -> tuple[s
             used = next((e.get("model_used") for e in ents if e.get("media_id") == mids[0] and e.get("model_used")), "")
             if res.get("via") == "api_fallback":  # ChatGPT plan out -> paid API (Owner 11/12): say so on the card
                 return mids[0], API_LABEL
-            return mids[0], (ps.model_label(used) if used else str(res.get("model") or model))
+            label = ps.model_label(used) if used else str(res.get("image_model_used") or res.get("model") or model)
+            return mids[0], label + (f" · {res['model_note']}" if res.get("model_note") else "")
         if st in ("failed", "timeout", "canceled"):
             raise RuntimeError(f"{st}: {(err or '')[:300]}")
         if time.time() - t0 > timeout_s:

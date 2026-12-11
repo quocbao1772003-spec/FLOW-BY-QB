@@ -107,8 +107,11 @@ class AccountPool:
             "primary": None,         # first account ever seen (owns legacy projects)
             "events": [],            # recent automatic switches, newest last
             "users": {},             # Flowboard user id -> {"selected", "auto_rotate"}
+            "model_out": {},         # "key|MODEL" -> {"at", "until", "reason"} (NB3-only quota)
+            "nb3_split": False,      # old whole-account NB3 quota marks moved to model_out
         }
         self._load()
+        self._split_nb3_marks()
 
     # ── persistence ───────────────────────────────────────────────────────
     def _path(self):
@@ -129,6 +132,20 @@ class AccountPool:
                             self._state[k] = data[k]
         except Exception as exc:  # noqa: BLE001
             logger.warning("accounts.json unreadable, starting fresh: %s", exc)
+
+    def _split_nb3_marks(self) -> None:
+        """Owner 11/12, once: daily-quota marks written before the NB3 / NB2.1 split
+        become NB3-only marks, so those accounts keep serving jobs on NB2.1."""
+        if self._state.get("nb3_split"):
+            return
+        ex = self._state.get("exhausted") or {}
+        mo = self._state.setdefault("model_out", {})
+        for key in [k for k, v in ex.items()
+                    if isinstance(v, dict) and v.get("kind") != "blocked"
+                    and is_quota_error(v.get("reason")) and not str(k).startswith("music:")]:
+            mo[f"{key}|NANO_BANANA_3"] = ex.pop(key)
+        self._state["nb3_split"] = True
+        self._save()
 
     def _save(self) -> None:
         try:
@@ -485,6 +502,22 @@ class AccountPool:
             self._save()
         logger.info("account %s marked out of quota until reset", key)
 
+    # Owner 11/12: NB3 has its own daily quota. An account out of NB3 only is
+    # NOT exhausted: jobs run there on Nano Banana 2.1 until the daily reset.
+    def mark_model_out(self, client: Any, model: str, reason: str = "") -> None:
+        key = self.key_of(client)
+        now = time.time()
+        with self._lock:
+            self._state.setdefault("model_out", {})[f"{key}|{model}"] = {
+                "at": now, "until": _next_reset(now), "reason": str(reason)[:200],
+            }
+            self._save()
+        logger.info("account %s out of %s quota until reset", key, model)
+
+    def model_out(self, client: Any, model: str) -> bool:
+        info = (self._state.get("model_out") or {}).get(f"{self.key_of(client)}|{model}")
+        return bool(info) and time.time() < float(info.get("until") or 0)
+
     def mark_blocked(self, client: Any, reason: str = "", hold_s: float = UNUSUAL_HOLD_S) -> None:
         """Tạm nghỉ ``hold_s`` giây (Google chặn UNUSUAL_ACTIVITY), không phải hết lượt ngày."""
         key = self.key_of(client)
@@ -680,7 +713,7 @@ class AccountPool:
             self._connected_order.clear()
             self._state.update({"auto_rotate": True, "selected": None, "order": [],
                                 "exhausted": {}, "labels": {}, "primary": None, "events": [],
-                                "users": {}})
+                                "users": {}, "model_out": {}})
             self._acct_locks.clear()
         self.balancer.reset()
 

@@ -21,7 +21,7 @@ interface SyncSnapshot {
 // previous result instead of the new one.
 const MEDIA_FIELDS = [
   "mediaId", "mediaIds", "slotErrors", "variantCount", "aspectRatio",
-  "renderedAt", "imageModel", "videoQuality", "flowAccount", "error", "prompt",
+  "renderedAt", "imageModel", "videoQuality", "flowAccount", "error", "prompt", "modelNote",
 ] as const;
 
 function isNewer(local: unknown, server: unknown): boolean {

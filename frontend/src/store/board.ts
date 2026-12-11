@@ -108,6 +108,8 @@ export interface FlowboardNodeData extends Record<string, unknown> {
   charVibe?: string;
   charGender?: string;
   error?: string;
+  /** Worker note, e.g. "NB3 hết lượt → chạy bằng 2.1". */
+  modelNote?: string | null;
   // Storyboard layout. The Storyboard node is now a thin image-node
   // wrapper that generates a single composite using a locked prompt
   // template `Create visual storyboard for "<topic>" as SINGLE IMAGE

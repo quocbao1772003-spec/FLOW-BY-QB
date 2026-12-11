@@ -1327,7 +1327,16 @@ def _is_offline_error(err) -> bool:
     # (Owner 09/12: such regenerations failed instead of moving to another account).
     # Owner 10/12: a Chrome profile with no open window ("PROJECT_CREATE_No current window") can't make a Flow
     # tab either -> same as offline: move the job to another account.
-    return "extension_disconnected" in e or "extension_not_connected" in e or "No current window" in e
+    # Owner 11/12: a profile whose extension can't make a Flow project in time
+    # ("NEW_IMAGE_PROJECT_FAILED: timeout", e.g. no window / Flow tab dead) failed
+    # every job it was picked for -> treat as offline too and rest it 10 min.
+    return ("extension_disconnected" in e or "extension_not_connected" in e or "No current window" in e
+            or _is_project_timeout(e))
+
+
+def _is_project_timeout(e) -> bool:
+    e = str(e or "")
+    return "NEW_IMAGE_PROJECT_FAILED" in e and "timeout" in e.lower()
 
 
 NB3_MIN_EXTENSION = (0, 2, 11)
@@ -1368,6 +1377,30 @@ def _all_accounts_busy_error(pool, tried: list, err) -> str:
             f"({', '.join(tried)}).{when} — {str(err)[:160]}")[:500]
 
 
+NB3_KEY = "NANO_BANANA_3"
+NB3_FALLBACK = "NANO_BANANA_2_1"
+NB3_NOTE = "NB3 hết lượt → chạy bằng 2.1"
+
+
+def _wants_nb3(req_type: str, params: dict) -> bool:
+    """NB3 job that may fall back to NB2.1. A model the user picked by hand
+    (``strict_model``) runs as is: out of quota is reported, never swapped."""
+    if req_type not in _ROTATING_TYPES or _is_openai(params) or params.get("strict_model"):
+        return False
+    m = params.get("image_model")
+    if not isinstance(m, str) or not m.strip():
+        from flowboard.services.flow_sdk import DEFAULT_IMAGE_MODEL_KEY
+        m = DEFAULT_IMAGE_MODEL_KEY
+    return m == NB3_KEY
+
+
+def _as_nb21(params: dict) -> dict:
+    p = dict(params)
+    p["image_model"] = NB3_FALLBACK
+    p.pop("thinking_level", None)
+    return p
+
+
 async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tuple[dict, Optional[str]]:
     from flowboard.services import account_projects
     from flowboard.services.account_pool import is_quota_error, is_unusual_activity_error
@@ -1385,7 +1418,10 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
     client = account_pool.pick_client("flow", exclude=unfit) or account_pool.current()
     tried: list[str] = []
     switched: list[dict] = []
+    nb3 = _wants_nb3(req_type, params)
+    downgraded: Optional[str] = None  # account the job last ran on as NB2.1
     while True:
+        downgraded = None
         key = account_pool.key_of(client) if client.connected else None
         if key:
             # One job at a time per Google account; jobs of different users
@@ -1413,8 +1449,11 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
                             moved = True
                     if not moved:
                         account_pool.mark_running("flow", client)
+                        run_params = params
+                        if nb3 and account_pool.model_out(client, NB3_KEY):
+                            run_params, downgraded = _as_nb21(params), key
                         with account_pool.pin(client):
-                            result, err = await handler(dict(params))
+                            result, err = await handler(dict(run_params))
                 finally:
                     _release_account.reset(rtok)
                     release()
@@ -1431,7 +1470,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
             and len(tried) < 3
         ):
             tried.append(key)
-            if "No current window" in str(err):
+            if "No current window" in str(err) or _is_project_timeout(err):
                 account_pool.mark_blocked(client, err, 10 * 60)
             nxt = account_pool.pick_client("flow", exclude=tried + unfit, rotating=True)
             if nxt is not None:
@@ -1488,6 +1527,20 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
         if (
             err
             and key
+            and nb3
+            and downgraded != key
+            and is_quota_error(err)
+            and not str(err).startswith("ALL_ACCOUNTS")
+        ):
+            # Owner 11/12: NB3 out of quota -> same account, Nano Banana 2.1 (own quota).
+            # Loop again on the same client: model_out() now swaps in NB2.1
+            # under the account lock; a 2nd quota error falls to rotation below.
+            account_pool.mark_model_out(client, NB3_KEY, err)
+            logger.info("account %s out of NB3 quota — re-running on NB2.1", key)
+            continue
+        if (
+            err
+            and key
             and req_type in _ROTATING_TYPES
             and is_quota_error(err)
             and not str(err).startswith("ALL_ACCOUNTS")
@@ -1511,6 +1564,9 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
             result["flow_account"] = key
         if switched:
             result["account_switches"] = switched
+        if downgraded and downgraded == key:
+            result["image_model_used"] = NB3_FALLBACK
+            result["model_note"] = NB3_NOTE
         if not err and key:
             ids = list(result.get("media_ids") or [])
             try:
@@ -1631,6 +1687,11 @@ def finalize_node_for_request(rid: int) -> bool:
                     data["flowAccount"] = result["flow_account"]
                 if req.type in ("gen_image", "edit_image") and params.get("image_model"):
                     data["imageModel"] = params["image_model"]
+                if result.get("image_model_used"):
+                    data["imageModel"] = result["image_model_used"]
+                    data["modelNote"] = result.get("model_note")
+                else:
+                    data.pop("modelNote", None)
                 if req.type == "gen_video" and params.get("video_quality"):
                     data["videoQuality"] = params["video_quality"]
                 if req.type == "gen_video_omni" and params.get("duration_s") in (4, 6, 8, 10):

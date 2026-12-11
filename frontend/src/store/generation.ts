@@ -493,8 +493,11 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
             // we trust params directly without a backend fallback round-trip.
             const stampedImageModel =
               req.type === "gen_image" || req.type === "edit_image"
-                ? (req.params["image_model"] as string | undefined)
+                ? ((req.result["image_model_used"] as string | undefined) ??
+                  (req.params["image_model"] as string | undefined))
                 : undefined;
+            // "NB3 hết lượt → chạy bằng 2.1" (worker fell back to NB2.1 on the same account).
+            const modelNote = (req.result["model_note"] as string | undefined) ?? null;
             // For Veo (`gen_video`) the dispatched `video_quality` IS the
             // model selector (lite / fast / quality / lite_relaxed). For
             // Omni Flash (`gen_video_omni`) the model is duration-scoped —
@@ -524,6 +527,7 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
               renderedAt: new Date().toISOString(),
               error: partialError ?? undefined,
               ...(stampedImageModel ? { imageModel: stampedImageModel } : {}),
+              modelNote: modelNote ?? undefined,
               ...(stampedVideoQuality ? { videoQuality: stampedVideoQuality } : {}),
             });
             // Persist to backend so the node survives page reload.
@@ -558,6 +562,7 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
                   // partial summary so it survives reload.
                   error: partialError ?? null,
                   ...(stampedImageModel ? { imageModel: stampedImageModel } : {}),
+                  modelNote,
                   ...(stampedVideoQuality ? { videoQuality: stampedVideoQuality } : {}),
                 },
               }).catch(() => {
@@ -716,13 +721,17 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
           const mediaIds = (req.result["media_ids"] as string[] | undefined) ?? [];
           const mediaId = mediaIds[0];
           // edit_image still routes through the user's image model setting.
-          const stampedImageModel = req.params["image_model"] as string | undefined;
+          const stampedImageModel =
+            (req.result["image_model_used"] as string | undefined) ??
+            (req.params["image_model"] as string | undefined);
+          const modelNote = (req.result["model_note"] as string | undefined) ?? null;
           useBoardStore.getState().updateNodeData(rfId, {
             status: "done",
             mediaId,
             mediaIds,
             aspectRatio: opts.aspectRatio,
             renderedAt: new Date().toISOString(),
+            modelNote: modelNote ?? undefined,
             ...(stampedImageModel ? { imageModel: stampedImageModel } : {}),
           });
           const dbId = parseInt(rfId, 10);
@@ -741,6 +750,7 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
                 aspectRatio: opts.aspectRatio,
                 renderedAt: new Date().toISOString(),
                 ...(stampedImageModel ? { imageModel: stampedImageModel } : {}),
+                modelNote,
               },
             }).catch(() => {});
           }

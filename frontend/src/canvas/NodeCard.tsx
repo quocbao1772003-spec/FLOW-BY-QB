@@ -1202,6 +1202,11 @@ function VideoBody({ rfId, data }: { rfId: string; data: FlowboardNodeData }) {
           {data.error}
         </p>
       )}
+      {data.status === "done" && data.modelNote && (
+        <p className="node-error node-error--partial" role="status">
+          {data.modelNote}
+        </p>
+      )}
     </div>
   );
 }

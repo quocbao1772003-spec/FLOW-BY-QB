@@ -684,7 +684,8 @@ async def _edit_once(card_id: int, photo_id: int, src: str, white: str, prompt: 
                 raise RuntimeError("no_media_returned")
             ents = [e for e in (res.get("media_entries") or []) if isinstance(e, dict)]
             used = next((e.get("model_used") for e in ents if e.get("media_id") == mids[0] and e.get("model_used")), "")
-            return mids[0], model_label(used)
+            label = model_label(used or ("BELUGA" if res.get("image_model_used") else ""))
+            return mids[0], label + (f" · {res['model_note']}" if res.get("model_note") else "")
         if st in ("failed", "timeout", "canceled"):
             raise RuntimeError(f"{st}: {(err or '')[:200]}")
         if time.time() - t0 > 1500:
