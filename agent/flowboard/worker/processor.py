@@ -9,6 +9,7 @@ round-trip is ported.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import logging
 import time
@@ -1151,6 +1152,37 @@ def _request_info(rid: int) -> tuple[Optional[int], Optional[str]]:
         return None, None
 
 
+def flow_lanes_per_user() -> int:
+    """Owner 11/12 tối: up to 3 Flow lanes per user (env FLOWBOARD_FLOW_LANES_PER_USER)."""
+    import os
+
+    try:
+        return max(1, min(6, int(os.environ.get("FLOWBOARD_FLOW_LANES_PER_USER", "3"))))
+    except ValueError:
+        return 3
+
+
+class _UserLanes:
+    """``size`` lanes of one user: a job takes the lowest free lane number, so a
+    lone job always runs on lane 0 (keeps its sticky account) and lanes 1..n-1
+    only open when jobs pile up. FIFO among waiting jobs."""
+
+    def __init__(self, size: int) -> None:
+        self.size = size
+        self._sem = asyncio.Semaphore(size)
+        self._free = list(range(size))
+
+    @contextlib.asynccontextmanager
+    async def slot(self):
+        async with self._sem:
+            n = min(self._free)
+            self._free.remove(n)
+            try:
+                yield n
+            finally:
+                self._free.append(n)
+
+
 DEPLOY_DRAIN_FLAG = "deploy_drain"
 _DRAIN_MAX_AGE_S = 15 * 60  # a forgotten flag must never stall the worker
 
@@ -1188,6 +1220,10 @@ class WorkerController:
         # Server mode: jobs of different Flowboard users run side by side
         # (each on their own Google accounts / Chrome); one at a time per user.
         self._user_locks: dict[int, asyncio.Lock] = {}
+        # Owner 11/12 tối: Flow image/Veo jobs of one user run on up to
+        # FLOW_LANES_PER_USER lanes at once, each lane on its own account
+        # (account_pool.lane_slot); music / video-tab lanes stay one at a time.
+        self._user_lanes: dict[tuple[int, str], "_UserLanes"] = {}
         self._tasks: set[asyncio.Task] = set()
 
     # ── enqueue ────────────────────────────────────────────────────────────
@@ -1226,15 +1262,20 @@ class WorkerController:
 
             if lane:
                 account_pool.balancer.begin(lane, f"u{uid}")
-            lock = self._user_locks.setdefault(uid, asyncio.Lock())
-            task = asyncio.create_task(self._run_for_user(lock, rid, uid, lane))
+            n = flow_lanes_per_user() if lane == "flow" else 1
+            lanes = self._user_lanes.get((uid, lane))
+            if lanes is None or lanes.size != n:
+                lanes = self._user_lanes[(uid, lane)] = _UserLanes(n)
+            task = asyncio.create_task(self._run_for_user(lanes, rid, uid, lane))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
 
-    async def _run_for_user(self, lock: asyncio.Lock, rid: int,
+    async def _run_for_user(self, lanes: "_UserLanes", rid: int,
                             uid: Optional[int] = None, lane: Optional[str] = None) -> None:
+        from flowboard.services.account_pool import lane_slot
+
         try:
-            async with lock:
+            async with lanes.slot() as slot:
                 # Popped but still waiting for this user's previous job: hold
                 # it during a deploy drain; if the process stops meanwhile the
                 # row stays 'queued' and the next boot re-enqueues it.
@@ -1242,7 +1283,11 @@ class WorkerController:
                     await asyncio.sleep(1.0)
                 if self._shutdown.is_set():
                     return
-                await self._process_one(rid)
+                tok = lane_slot.set(slot)
+                try:
+                    await self._process_one(rid)
+                finally:
+                    lane_slot.reset(tok)
         finally:
             if lane and uid is not None:
                 from flowboard.services.flow_client import account_pool

@@ -47,6 +47,22 @@ RECHECK_AFTER_S = 30 * 60
 # Google Flow's daily quota appears to roll over at midnight Pacific time.
 _RESET_TZ = "America/Los_Angeles"
 
+# Owner 11/12 tối: một người dùng chạy tối đa N luồng Flow song song, mỗi luồng
+# giữ 1 tài khoản riêng. Worker đặt ``lane_slot`` (0..N-1) cho job; với balancer
+# mỗi luồng là một "người dùng" riêng ("u5", "u5#1", "u5#2") nên 3 luồng tự rải
+# ra 3 tài khoản khác nhau. Giãn 30–60 s vẫn tính theo từng tài khoản (processor).
+lane_slot: contextvars.ContextVar[int] = contextvars.ContextVar("flowboard_lane_slot", default=0)
+# Tài khoản không dùng cho luồng Flow (khớp một phần email). Luồng 0 vẫn dùng
+# được khi không còn tài khoản nào khác (giữ hành vi cũ: job không tự fail).
+DEFAULT_LANE_EXCLUDE = "john.smith,ngocanh"
+
+
+def lane_exclude_patterns() -> list[str]:
+    import os
+
+    raw = os.environ.get("FLOWBOARD_FLOW_LANE_EXCLUDE", DEFAULT_LANE_EXCLUDE)
+    return [p.strip().lower() for p in raw.split(",") if p.strip()]
+
 
 def _next_reset(now: Optional[float] = None) -> float:
     now = time.time() if now is None else now
@@ -109,6 +125,7 @@ class AccountPool:
             "users": {},             # Flowboard user id -> {"selected", "auto_rotate"}
             "model_out": {},         # "key|MODEL" -> {"at", "until", "reason"} (NB3-only quota)
             "nb3_split": False,      # old whole-account NB3 quota marks moved to model_out
+            "disabled": {},          # key -> {"at", "reason"}: admin turned the account off
         }
         self._load()
         self._split_nb3_marks()
@@ -301,11 +318,13 @@ class AccountPool:
         return owner.resolve_callback(payload)
 
     # ── selection ─────────────────────────────────────────────────────────
-    def connected_clients(self) -> list[Any]:
+    def connected_clients(self, include_disabled: bool = False) -> list[Any]:
         with self._lock:
             out = [self._clients[i] for i in self._connected_order
                    if i in self._clients and self._clients[i].connected
                    and self._visible(self._clients[i])]
+        if not include_disabled:
+            out = [c for c in out if not self.is_disabled(self.key_of(c))]
         order = self._state.get("order") or []
 
         shared = self.shared()
@@ -389,7 +408,7 @@ class AccountPool:
     def client_for_key(self, key: Optional[str]) -> Optional[Any]:
         if not key:
             return None
-        for c in self.connected_clients():
+        for c in self.connected_clients(include_disabled=True):
             if self.key_of(c) == key.lower():
                 return c
         return None
@@ -416,7 +435,9 @@ class AccountPool:
     @classmethod
     def lane_user(cls) -> str:
         uid = cls._uid()
-        return f"u{uid}" if uid is not None else "local"
+        base = f"u{uid}" if uid is not None else "local"
+        slot = lane_slot.get()
+        return f"{base}#{slot}" if slot else base
 
     def account_lock(self, lane: str, key: str):
         """One job at a time per account and lane (parallel calls on one
@@ -442,6 +463,13 @@ class AccountPool:
         ex = {k.lower() for k in exclude}
         if clients is None:
             conn = [c for c in self.connected_clients() if self.key_of(c) not in ex]
+            if lane == "flow":
+                pats = lane_exclude_patterns()
+                kept = [c for c in conn if not any(p in self.key_of(c) for p in pats)]
+                # Extra lanes never use the excluded accounts; lane 0 falls back to
+                # them only when nothing else is connected.
+                if kept or lane_slot.get():
+                    conn = kept
             known = [c for c in conn if self.identified(c)]
             if rotating:
                 conn = known
@@ -600,6 +628,29 @@ class AccountPool:
             self._prefs()["selected"] = key.lower() if key else None
             self._save()
 
+    # ── admin on/off switch per account (11/12) ───────────────────────────
+    def is_disabled(self, key: Optional[str]) -> bool:
+        return bool(key) and key.lower() in (self._state.get("disabled") or {})
+
+    def set_disabled(self, key: str, disabled: bool, reason: str = "") -> None:
+        key = (key or "").strip().lower()
+        if not key:
+            return
+        with self._lock:
+            d = self._state.setdefault("disabled", {})
+            if disabled:
+                d[key] = {"at": time.time(), "reason": str(reason)[:200]}
+                for p in [self._state, *(self._state.get("users") or {}).values()]:
+                    if isinstance(p, dict) and p.get("selected") == key:
+                        p["selected"] = None  # a forced choice must not pin a disabled account
+            else:
+                d.pop(key, None)
+            self._save()
+        logger.info("account %s %s (%s)", key, "disabled" if disabled else "enabled", reason[:80])
+
+    def disabled_keys(self) -> dict:
+        return dict(self._state.get("disabled") or {})
+
     def set_auto_rotate(self, on: bool) -> None:
         with self._lock:
             self._prefs()["auto_rotate"] = bool(on)
@@ -655,6 +706,8 @@ class AccountPool:
                 "failed": stats.get("failed_count", 0),
                 "last_error": stats.get("last_error"),
                 "extension_version": stats.get("extension_version"),
+                "disabled": self.is_disabled(key),
+                "disabled_reason": ((self._state.get("disabled") or {}).get(key) or {}).get("reason"),
             }
         order = self._state.get("order") or []
         listed = sorted(rows.values(), key=lambda r: (not r["connected"],
@@ -675,24 +728,25 @@ class AccountPool:
 
         def who(u: str) -> str:
             if u not in names:
-                label = "Local" if u == "local" else u
-                if u.startswith("u") and u[1:].isdigit():
+                base, _, slot = u.partition("#")
+                label = "Local" if base == "local" else base
+                if base.startswith("u") and base[1:].isdigit():
                     try:
                         from flowboard.services.users import get_user
 
-                        usr = get_user(int(u[1:]))
+                        usr = get_user(int(base[1:]))
                         if usr:
                             label = usr.display_name or usr.username
                     except Exception:  # noqa: BLE001
                         pass
-                names[u] = label
+                names[u] = f"{label} (luồng {int(slot) + 1})" if slot.isdigit() else label
             return names[u]
 
         for r in listed:
             view = self.balancer.account_view(r["key"])
             for x in view["users"]:
                 x["name"] = who(x["user"])
-                x["me"] = x["user"] == self.lane_user()
+                x["me"] = x["user"].partition("#")[0] == self.lane_user().partition("#")[0]
             r["serving"] = view
         n_ok = len([c for c in self.connected_clients() if self.identified(c) and self.is_available(c, now)])
         return {

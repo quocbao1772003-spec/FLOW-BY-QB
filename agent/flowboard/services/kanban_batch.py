@@ -4,7 +4,9 @@
 Mỗi SKU là 1 job Redesign theo chủ đề (services/kanban_theme.py); ảnh của phương án i là biến thể
 ``gpt_i`` / ``nb3_i`` của job đó. Hàng đợi:
   * phân tích: tối đa ANALYZE_CONC SKU cùng lúc (giới hạn LLM),
-  * ảnh: 2 làn độc lập (Flow / Codex), mỗi làn 1 lệnh một lúc, giãn ngẫu nhiên 30–60 s giữa 2 lệnh,
+  * ảnh: 2 làn độc lập chạy song song (Owner 11/12 tối): GPT = API key OpenAI, tối đa
+    API_CONCURRENCY lệnh cùng lúc, không giãn cách; Flow = tối đa 3 luồng (mỗi luồng 1 tài khoản,
+    giãn 30–60 s trong TỪNG tài khoản do processor._pace_image_send lo),
   * mỗi SKU dừng / chạy lại riêng, không ảnh hưởng SKU khác.
 """
 from __future__ import annotations
@@ -29,6 +31,7 @@ DIR = STORAGE_DIR / "kanban_batch"
 ANALYZE_CONC = 2
 N_OPTIONS = 3
 GAP = (30.0, 60.0)
+LANE_STAGGER = (2.0, 4.0)
 TERMINAL = {"done", "stopped", "failed", "approved"}
 LANES = {"flow": "nb3", "gpt": "gpt"}
 
@@ -303,13 +306,27 @@ async def _run() -> None:
         await asyncio.sleep(3)
 
 
-def _lane_busy(base: str, batches: list[dict]) -> bool:
+def _lane_cap(lane: str) -> int:
+    """Lệnh ảnh chạy cùng lúc của một làn (Owner 11/12 tối)."""
+    if lane == "gpt":
+        from flowboard.services import openai_image
+
+        return openai_image.API_CONCURRENCY
+    from flowboard.worker.processor import flow_lanes_per_user
+
+    return flow_lanes_per_user()
+
+
+def _lane_busy(base: str, batches: list[dict], cap: int = 1) -> bool:
+    n = 0
     for b in batches:
         for it in b["items"]:
             job = _job(it) if it["state"] == "generating" else None
             for v, cur in ((job or {}).get("variants") or {}).items():
                 if v.startswith(base + "_") and (cur or {}).get("status") == "running":
-                    return True
+                    n += 1
+                    if n >= cap:
+                        return True
     return False
 
 
@@ -368,10 +385,11 @@ async def _tick() -> bool:
                 finally:
                     users.current_user_id.reset(token)
                 _save(b)
-        # 2. image lanes: one command at a time each, 30–60 s apart
+        # 2. image lanes side by side; each up to its cap (GPT API 4, Flow 3 accounts),
+        #    no lane-wide gap: Flow spacing is per account in the worker.
         now = time.monotonic()
         for lane, base in LANES.items():
-            if now < _NEXT_AT[lane] or _lane_busy(base, batches):
+            if now < _NEXT_AT[lane] or _lane_busy(base, batches, _lane_cap(lane)):
                 continue
             pick = _next_variant(batches, base)
             if not pick:
@@ -387,7 +405,8 @@ async def _tick() -> bool:
             finally:
                 users.current_user_id.reset(token)
             _save(b)
-            _NEXT_AT[lane] = time.monotonic() + random.uniform(*GAP)
+            # short stagger only (the variant's status flips to running a moment later)
+            _NEXT_AT[lane] = time.monotonic() + random.uniform(*LANE_STAGGER)
         # 3. finished SKUs
         for b in batches:
             changed = False

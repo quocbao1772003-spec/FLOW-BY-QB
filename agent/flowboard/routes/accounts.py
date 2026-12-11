@@ -128,6 +128,22 @@ def select_account(body: SelectBody) -> dict:
     return account_pool.snapshot()
 
 
+class DisableBody(BaseModel):
+    key: str
+    disabled: bool = True
+    reason: str = ""
+
+
+@router.post("/disable")
+def disable_account(body: DisableBody) -> dict:
+    """Admin: turn one Flow account off / on for every job (11/12)."""
+    from flowboard.services import access
+
+    access.require_admin()
+    account_pool.set_disabled(body.key, body.disabled, body.reason)
+    return {**account_pool.snapshot(), "disabled": account_pool.disabled_keys()}
+
+
 class SettingsBody(BaseModel):
     auto_rotate: bool
 

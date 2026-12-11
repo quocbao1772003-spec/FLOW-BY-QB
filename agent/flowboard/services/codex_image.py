@@ -67,8 +67,10 @@ _api_sem: Optional[asyncio.Semaphore] = None
 def backend() -> str:
     """'codex' (default, Owner 08/12) or 'api' (paid OpenAI API, kept as a
     switch only)."""
-    v = (os.environ.get("FLOWBOARD_OPENAI_IMAGE_BACKEND") or "codex").strip().lower()
-    return "api" if v == "api" else "codex"
+    # Owner 11/12 tối: API key OpenAI là đường chính (song song, không giãn cách);
+    # FLOWBOARD_OPENAI_IMAGE_BACKEND=codex trả lại hàng đợi Codex cũ.
+    v = (os.environ.get("FLOWBOARD_OPENAI_IMAGE_BACKEND") or "api").strip().lower()
+    return "codex" if v == "codex" else "api"
 
 
 def _now() -> datetime:

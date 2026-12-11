@@ -21,9 +21,12 @@ legacy fixed aliases in MODELS.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import os
 import logging
+import random
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -171,7 +174,54 @@ def status(viewer: Optional[int]) -> dict:
 # ── errors → Vietnamese ───────────────────────────────────────────────
 
 class OpenAIImageError(Exception):
-    pass
+    def __init__(self, msg: str, retry_after: Optional[float] = None) -> None:
+        super().__init__(msg)
+        self.retry_after = retry_after
+
+
+# ── Owner 11/12 tối: GPT Image bằng API key OpenAI chạy liên tục, song song ──
+# Không giãn cách, không hàng đợi tuần tự Codex: tối đa API_CONCURRENCY request
+# cùng lúc (env FLOWBOARD_OPENAI_API_CONCURRENCY, mặc định 4); chỉ lùi khi API
+# trả 429 (lùi chung cho mọi request: Retry-After hoặc 5→10→20→40 s). Hết thử
+# 429 / key hỏng / mạng → Codex (gói ChatGPT) làm dự phòng.
+API_CONCURRENCY = max(1, int(os.environ.get("FLOWBOARD_OPENAI_API_CONCURRENCY", "4") or 4))
+RATE_RETRIES = max(0, int(os.environ.get("FLOWBOARD_OPENAI_RATE_RETRIES", "4") or 4))
+RATE_BASE_S = float(os.environ.get("FLOWBOARD_OPENAI_RATE_BASE_S", "5") or 5)
+_api_sem: Optional["asyncio.Semaphore"] = None
+_backoff_until = 0.0  # time.monotonic(): no request leaves before this (after a 429)
+_api_inflight = 0
+_api_peak = 0
+
+
+def _sem() -> "asyncio.Semaphore":
+    global _api_sem
+    if _api_sem is None:
+        _api_sem = asyncio.Semaphore(API_CONCURRENCY)
+    return _api_sem
+
+
+def api_stats() -> dict:
+    return {"concurrency": API_CONCURRENCY, "inflight": _api_inflight, "peak": _api_peak,
+            "backoff_s": max(0.0, round(_backoff_until - time.monotonic(), 1))}
+
+
+async def _post_paced(key: str, path: str, **kw) -> dict:
+    """``_post`` with the shared 429 back-off (no spacing otherwise)."""
+    global _backoff_until
+    for attempt in range(RATE_RETRIES + 1):
+        wait = _backoff_until - time.monotonic()
+        if wait > 0:
+            await asyncio.sleep(wait)
+        try:
+            return await _post(key, path, **kw)
+        except OpenAIImageError as exc:
+            if not str(exc).startswith("OPENAI_RATE_LIMIT") or attempt >= RATE_RETRIES:
+                raise
+            delay = exc.retry_after or RATE_BASE_S * (2 ** attempt)
+            delay = min(120.0, delay) + random.uniform(0, 1.5)
+            _backoff_until = max(_backoff_until, time.monotonic() + delay)
+            logger.info("openai-image: 429 → lùi %.1fs (lần %d/%d)", delay, attempt + 1, RATE_RETRIES)
+    raise OpenAIImageError("OPENAI_RATE_LIMIT: hết lượt thử lại 429")  # pragma: no cover
 
 def friendly_error(status_code: Optional[int], body: Any) -> str:
     """Map an OpenAI error response to a short Vietnamese message. Never
@@ -313,7 +363,12 @@ async def _post(key: str, path: str, *, json: Optional[dict] = None,
         raise OpenAIImageError(f"OPENAI_NETWORK: Không kết nối được api.openai.com ({type(exc).__name__}).")
     body = _json(r)
     if r.status_code != 200:
-        raise OpenAIImageError(friendly_error(r.status_code, body))
+        ra = None
+        try:
+            ra = float(r.headers.get("retry-after") or 0) or None
+        except (TypeError, ValueError):
+            ra = None
+        raise OpenAIImageError(friendly_error(r.status_code, body), retry_after=ra)
     return body if isinstance(body, dict) else {}
 
 async def run(params: dict, *, edit_source: Optional[str] = None) -> tuple[dict, Optional[str]]:
@@ -327,19 +382,44 @@ async def run(params: dict, *, edit_source: Optional[str] = None) -> tuple[dict,
     runs when FLOWBOARD_OPENAI_IMAGE_BACKEND=api."""
     from flowboard.services import codex_image
 
-    if codex_image.backend() == "codex":
-        body_common = _common(params)
-        if not body_common["prompt"]:
-            return {}, "missing_prompt"
-        refs = [m for m in (params.get("ref_media_ids") or []) if isinstance(m, str) and m]
-        inputs = ([edit_source] if edit_source else []) + [m for m in refs if m != edit_source]
-        return await codex_image.run(params, inputs[:MAX_EDIT_IMAGES], body_common)
     body_common = _common(params)
     if not body_common["prompt"]:
         return {}, "missing_prompt"
     refs = [m for m in (params.get("ref_media_ids") or []) if isinstance(m, str) and m]
     inputs = ([edit_source] if edit_source else []) + [m for m in refs if m != edit_source]
-    return await run_api(params, inputs[:MAX_EDIT_IMAGES], body_common)
+    inputs = inputs[:MAX_EDIT_IMAGES]
+    if codex_image.backend() == "codex":
+        return await codex_image.run(params, inputs, body_common)
+    # Owner 11/12 tối: API key first, straight away; Codex only as a backup.
+    res, err = await run_api(params, inputs, body_common)
+    if err and codex_backup_ok(err):
+        logger.info("openai-image: API lỗi (%s) → chuyển Codex dự phòng", err[:120])
+        res2, err2 = await codex_image.run(params, inputs, body_common)
+        return {**(res2 or {}), "via": "codex_backup", "api_error": err[:200]}, err2
+    if not err:
+        res = {**res, "via": "api"}
+    return res, err
+
+
+_BACKUP_ERRORS = ("OPENAI_NO_KEY", "OPENAI_ALL_KEYS_DOWN", "OPENAI_KEY_INVALID", "OPENAI_NO_CREDIT",
+                  "OPENAI_FORBIDDEN", "OPENAI_RATE_LIMIT", "OPENAI_TIMEOUT", "OPENAI_NETWORK",
+                  "OPENAI_SERVER_ERROR", "OPENAI_EMPTY")
+
+
+def codex_backup_ok(err: str) -> bool:
+    """API failed for a reason Codex doesn't share (keys / rate / network), the
+    backup is on (FLOWBOARD_OPENAI_CODEX_BACKUP, default 1) and the ChatGPT
+    plan is not out of its own limit."""
+    from flowboard.services import codex_image
+
+    if (os.environ.get("FLOWBOARD_OPENAI_CODEX_BACKUP") or "1").strip().lower() in ("0", "false", "off", "no"):
+        return False
+    if not str(err).startswith(_BACKUP_ERRORS):
+        return False
+    try:
+        return codex_image.quota_until() is None and codex_image.worker_online()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def api_keys() -> list[tuple[int, str]]:
@@ -379,13 +459,20 @@ async def run_api(params: dict, inputs: list[str], body_common: dict, *,
     last_err = ""
     body: Optional[dict] = None
     used_id: Optional[int] = None
+    global _api_inflight, _api_peak
     for key_id, key in keys:
         try:
-            if inputs:
-                form = {k: str(v) for k, v in body_common.items()}
-                body = await _post(key, "/images/edits", data=form, files=files, force=force)
-            else:
-                body = await _post(key, "/images/generations", json=body_common, force=force)
+            async with _sem():
+                _api_inflight += 1
+                _api_peak = max(_api_peak, _api_inflight)
+                try:
+                    if inputs:
+                        form = {k: str(v) for k, v in body_common.items()}
+                        body = await _post_paced(key, "/images/edits", data=form, files=files, force=force)
+                    else:
+                        body = await _post_paced(key, "/images/generations", json=body_common, force=force)
+                finally:
+                    _api_inflight -= 1
         except OpenAIImageError as exc:
             last_err = str(exc)
             st = openai_keys.status_for_error(last_err)

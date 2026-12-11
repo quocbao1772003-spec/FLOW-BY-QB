@@ -16,7 +16,8 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
 @pytest.fixture(autouse=True)
 def _codex_backend(monkeypatch, tmp_path):
-    monkeypatch.delenv("FLOWBOARD_OPENAI_IMAGE_BACKEND", raising=False)
+    # Owner 11/12 tối: default backend is the API; these tests cover the Codex queue mode.
+    monkeypatch.setenv("FLOWBOARD_OPENAI_IMAGE_BACKEND", "codex")
     monkeypatch.delenv("FLOWBOARD_CODEX_API_FALLBACK", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr(cx, "_worker_seen", {})
@@ -38,7 +39,10 @@ def _params(rid, **kw):
             "variant_count": 1, "__request_id": rid, **kw}
 
 
-def test_default_backend_is_codex_and_api_post_is_locked():
+def test_default_backend_is_api_codex_mode_locks_api_post(monkeypatch):
+    monkeypatch.delenv("FLOWBOARD_OPENAI_IMAGE_BACKEND", raising=False)
+    assert cx.backend() == "api"
+    monkeypatch.setenv("FLOWBOARD_OPENAI_IMAGE_BACKEND", "codex")
     assert cx.backend() == "codex"
     with pytest.raises(svc.OpenAIImageError, match="OPENAI_API_DISABLED"):
         asyncio.run(svc._post("sk-x", "/images/generations", json={}))

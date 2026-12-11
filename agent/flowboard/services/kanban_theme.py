@@ -1266,7 +1266,9 @@ async def _run_variant(job_id: str, v: str) -> None:
             fix = "; ".join(qa.get("issues") or []) or "keep the original layout of every nail, add nothing"
             await kd._set_var(job_id, v, step=f"Tự chấm trượt ({_qa_note(qa)}) — tạo lại lần {k + 1}/{MAX_RETRY}",
                               qa_first=tries[0])
-            await asyncio.sleep(random.uniform(30, 60))  # space image requests 30-60 s (Flow anti-abuse)
+            if not v.startswith("gpt"):
+                # Flow anti-abuse; GPT via API key runs straight away (Owner 11/12 tối)
+                await asyncio.sleep(random.uniform(30, 60))
             try:
                 mid2, used2, note2, extra2 = await _make(job_id, job_for(kd.load(job_id), v), v, fix)
                 await kd._set_var(job_id, v, step=f"AI tự chấm lần {k + 2}")
