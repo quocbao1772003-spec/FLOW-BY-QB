@@ -216,7 +216,7 @@
 .kbb-pa__imgs{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .kbb-img{position:relative;aspect-ratio:1;border-radius:8px;border:1px solid var(--border-alpha-1);background:var(--surface-1);padding:0;overflow:hidden;cursor:pointer}
 .kbb-img:disabled{cursor:default}
-.kbb-img img{width:100%;height:100%;object-fit:cover;display:block}
+.kbb-img img{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.6);transform-origin:50% 46%}
 .kbb-img--ok{outline:2px solid #4cc38a;outline-offset:1px}
 .kbb-img__tag{position:absolute;left:4px;top:4px;font-size:10px;padding:1px 5px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff}
 .kbb-img__run{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:6px;text-align:center;font-size:10.5px;color:var(--fg-2);background:rgba(0,0,0,.25)}

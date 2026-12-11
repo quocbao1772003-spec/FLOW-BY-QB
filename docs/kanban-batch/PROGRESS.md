@@ -14,5 +14,11 @@ Yêu cầu: msg_a4f0f2993213 phần B (Owner 11/12). Ảnh mẫu → 1 SKU/ảnh
 - Dừng / chạy lại từng SKU độc lập. Chọn model: GPT → chỉ ảnh GPT; model Flow → chỉ ảnh Nano Banana; Tự động → cả 2.
 - Test: `agent/tests/test_kanban_batch.py` (3 pass).
 
-## Phase 3 · UI bước 1-2-3 — ĐANG LÀM
-## Phase 4 · QA PC + mobile + chạy thật 3 SKU — CHƯA
+## Phase 3 · UI bước 1-2-3 — XONG (11/12)
+- `frontend/src/components/kanban/BatchDialog.tsx`, nút "Hàng loạt" cạnh "Thẻ mới" ở Kanban. Ô chọn model dùng chung.
+- Duyệt = tạo thẻ bộ ảnh (luồng cũ, kb.createPhotoset với design_job + design_variant gpt_i/nb3_i).
+
+## Phase 4 · QA — XONG (11/12)
+- Lô thật fd3b87d625f9: QB_VLT_03/04/05 → 18/18 ảnh, 07:42→08:29 UTC. Hàng dưới do model vẽ theo prompt, 18/18 đúng thứ tự.
+- Ảnh: docs/qa/kanban-batch/ (pc-buoc1, pc-buoc3, mobile-buoc2-3, lo-that-3sku-18-anh.jpg).
+- Lỗi gặp khi QA: route tạo lô sync → runner không chạy (đã sửa async); kiểm hàng dưới báo nhầm khi nhiều móng trơn (đã sửa).
