@@ -109,7 +109,7 @@ def create(media_id: str, theme: str, template_key: str, collection_key: str, co
     jid = secrets.token_hex(6)
     job = {"id": jid, "mode": "theme", "created_at": kb.iso(kb.now()), "user_id": users.current_user_id.get(),
            "collection": {"key": collection_key.strip().upper(), "name": collection_name.strip()},
-           "inputs": [media_id], "theme": theme.strip()[:200], "template": tpl["key"],
+           "inputs": [media_id], "theme": theme.strip()[:600], "template": tpl["key"],
            "form": None, "analysis": {"status": "running", "step": "AI đang đọc 5 móng"}, "variants": {}}
     kd._save(job)
     kd._spawn(jid, "analyze", _analyze(jid))

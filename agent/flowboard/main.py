@@ -29,6 +29,7 @@ from flowboard.routes import video_ui as video_ui_route
 from flowboard.routes import design_library as design_library_route
 from flowboard.routes import kanban as kanban_route
 from flowboard.routes import kanban_design as kanban_design_route
+from flowboard.routes import kanban_batch as kanban_batch_route
 from flowboard.routes import ads_library as ads_library_route
 from flowboard.routes import kw_trend as kw_trend_route
 from flowboard.routes import ads_scale as ads_scale_route
@@ -153,6 +154,8 @@ async def lifespan(app: FastAPI):
         try:  # Thẻ mới mode 2 "Tạo ảnh mẫu" jobs cut off by the restart
             from flowboard.services import kanban_design as _kd
             resumed += _kd.resume_all()
+            from flowboard.services import kanban_batch as _kbt
+            resumed += _kbt.resume_all()
         except Exception:  # noqa: BLE001
             logger.exception("kanban design resume failed")
         if resumed:
@@ -340,6 +343,7 @@ app.include_router(flow_import_route.router)
 app.include_router(design_library_route.router)
 app.include_router(kanban_route.router)
 app.include_router(kanban_design_route.router)
+app.include_router(kanban_batch_route.router)
 app.include_router(ads_library_route.router)
 app.include_router(kw_trend_route.router)
 app.include_router(ads_scale_route.router)

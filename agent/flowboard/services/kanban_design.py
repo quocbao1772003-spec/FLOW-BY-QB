@@ -108,7 +108,7 @@ def _set_var(job_id: str, v: str, **kw):
 def view(job: dict) -> dict:
     """Job as the UI sees it; a 'running' step whose task died with a restart shows as failed."""
     out = json.loads(json.dumps(job))
-    keys = ["analyze"] + list(VARIANTS)
+    keys = ["analyze"] + list(dict.fromkeys(list(VARIANTS) + list((out.get("variants") or {}).keys())))
     for k in keys:
         cur = out["variants"].get(k) if k != "analyze" else out.get("analysis")
         if cur and cur.get("status") == "running" and f"{job['id']}:{k}" not in _TASKS:
