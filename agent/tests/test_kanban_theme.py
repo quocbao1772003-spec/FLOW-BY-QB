@@ -233,16 +233,16 @@ def _opt(objs, recolor=False):
 
 
 def test_options_issues_catches_shared_objects_recolours_and_old_objects():
-    good = [_opt(["heart"]), _opt(["bow"]), _opt(["envelope"])]
+    good = [_opt(["heart"]), _opt(["bow"]), _opt(["drop"])]
     assert kt.options_issues(good) == []
-    iss = kt.options_issues([_opt(["heart"]), _opt(["heart"]), _opt(["envelope"])])
+    iss = kt.options_issues([_opt(["heart"]), _opt(["heart"]), _opt(["drop"])])
     assert any("share heart" in x for x in iss)
-    assert any("only recoloured" in x for x in kt.options_issues([_opt(["heart"]), _opt(["bow"], True), _opt(["key"])]))
+    assert any("only recoloured" in x for x in kt.options_issues([_opt(["heart"]), _opt(["bow"], True), _opt(["drop"])]))
     assert any("still names the old" in x for x in kt.options_issues([_opt(["star"]), _opt(["bow"]), _opt(["key"])]))
     assert any("only 2" in x for x in kt.options_issues(good[:2]))
     # neutral accents may stay recoloured
     neutral = {"nails": [{"elements": [{"old": "8 gold foil flakes", "action": "recolor", "new": "8 silver foil flakes"}]}]}
-    assert kt.options_issues([neutral, _opt(["bow"]), _opt(["key"])]) == []
+    assert kt.options_issues([neutral, _opt(["bow"]), _opt(["drop"])]) == []
 
 
 def test_tray_prompt_keeps_every_nail_in_place_and_asks_handmade_look():

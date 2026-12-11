@@ -1,0 +1,1312 @@
+{
+ "version": "2026-12-11",
+ "note": "Thư viện bảng màu 'đeo được' cho Handora Nails (khách nữ US/CA/AU/EU, mọi độ tuổi, đeo đi làm / đi chơi). Màu lấy từ màu gel BÁN CHẠY của các hãng gel US (DND, Kiara Sky, Madam Glam, OPI GelColor, The GelBottle Inc), HEX đo bằng code ở tâm ô swatch trên ảnh sản phẩm của hãng / nhà bán Beyond Polish (gần đúng, ±ánh sáng ảnh). accent = nhũ / chrome kim loại. wear 1-5 = độ dễ đeo (5 = mọi tuổi, đi làm được). Dùng chung: Flowboard Redesign (services/kanban_palette.py) + kế hoạch Valentine 2027.",
+ "colors": [
+  {
+   "id": "dnd-ferrari-red",
+   "brand": "DND",
+   "name": "Ferrari Red #430",
+   "hex": "#F02E37",
+   "url": "https://dndgel.com/products/ferrari-red-430",
+   "source": "dndgel.com best-selling #2"
+  },
+  {
+   "id": "dnd-bu-red",
+   "brand": "DND",
+   "name": "Boston University Red #429",
+   "hex": "#AB132C",
+   "url": "https://dndgel.com/products/boston-university-red-429",
+   "source": "dndgel.com best-selling #3"
+  },
+  {
+   "id": "dnd-cherry-mocha",
+   "brand": "DND",
+   "name": "Cherry Mocha #751",
+   "hex": "#430D22",
+   "url": "https://dndgel.com/products/cherry-mocha-751",
+   "source": "dndgel.com best-selling #1"
+  },
+  {
+   "id": "dnd-perfect-nude",
+   "brand": "DND",
+   "name": "Perfect Nude #867",
+   "hex": "#E9D1C6",
+   "url": "https://dndgel.com/products/perfect-nude-867",
+   "source": "dndgel.com best-selling #4"
+  },
+  {
+   "id": "dnd-ballet-pink",
+   "brand": "DND",
+   "name": "Ballet Pink #601",
+   "hex": "#FFE8F0",
+   "url": "https://dndgel.com/products/ballet-pink-601",
+   "source": "dndgel.com best-selling #6"
+  },
+  {
+   "id": "dnd-neutral",
+   "brand": "DND",
+   "name": "How Do U Neutral? #871",
+   "hex": "#F3DED2",
+   "url": "https://dndgel.com/products/how-do-u-neutral-871",
+   "source": "dndgel.com best-selling #8"
+  },
+  {
+   "id": "dnd-scarlett-dreams",
+   "brand": "DND",
+   "name": "Scarlett Dreams #753",
+   "hex": "#860A1F",
+   "url": "https://dndgel.com/products/scarlett-dreams-753",
+   "source": "dndgel.com best-selling #9"
+  },
+  {
+   "id": "dnd-fudgsicle",
+   "brand": "DND",
+   "name": "Fudgsicle #750",
+   "hex": "#2A0E1B",
+   "url": "https://dndgel.com/products/fudgsicle-750",
+   "source": "dndgel.com best-selling #10"
+  },
+  {
+   "id": "dnd-walnut-brown",
+   "brand": "DND",
+   "name": "Walnut Brown #052",
+   "hex": "#492316",
+   "url": "https://dndgel.com/products/walnut-brown-052",
+   "source": "dndgel.com best-selling #14"
+  },
+  {
+   "id": "dnd-perfect-white",
+   "brand": "DND",
+   "name": "Perfect White DIVA #156",
+   "hex": "#F5F1EE",
+   "url": "https://dndgel.com/products/perfect-white-diva-156",
+   "source": "dndgel.com best-selling #18"
+  },
+  {
+   "id": "dnd-gimmie-butter",
+   "brand": "DND",
+   "name": "Gimmie' Butter #2509",
+   "hex": "#F6DBAC",
+   "url": "https://dndgel.com/products/gimmie-butter-2509",
+   "source": "dndgel.com best-selling #23"
+  },
+  {
+   "id": "dnd-aurora-green",
+   "brand": "DND",
+   "name": "Aurora Green #747",
+   "hex": "#043F36",
+   "url": "https://dndgel.com/products/aurora-green-747",
+   "source": "dndgel.com best-selling #27"
+  },
+  {
+   "id": "dnd-tea-time",
+   "brand": "DND",
+   "name": "Tea-Time #870",
+   "hex": "#F4DAD3",
+   "url": "https://dndgel.com/products/tea-time-870",
+   "source": "dndgel.com best-selling #28"
+  },
+  {
+   "id": "dnd-pearly-pink",
+   "brand": "DND",
+   "name": "Pearly Pink #865",
+   "hex": "#F4DEDC",
+   "url": "https://dndgel.com/products/pearly-pink-865",
+   "source": "dndgel.com best-selling #30"
+  },
+  {
+   "id": "dnd-spiced-brown",
+   "brand": "DND",
+   "name": "Spiced Brown #053",
+   "hex": "#523026",
+   "url": "https://dndgel.com/products/spiced-brown-053",
+   "source": "dndgel.com best-selling #32"
+  },
+  {
+   "id": "dnd-matrix-black",
+   "brand": "DND",
+   "name": "Matrix DIVA #158",
+   "hex": "#0E0E0E",
+   "url": "https://dndgel.com/products/matrix-diva-158",
+   "source": "dndgel.com best-selling #35"
+  },
+  {
+   "id": "dnd-pink-bubble",
+   "brand": "DND",
+   "name": "Pink Bubble #3456",
+   "hex": "#FBDEE0",
+   "url": "https://dndgel.com/products/pink-bubble-8686",
+   "source": "dndgel.com best-selling #37"
+  },
+  {
+   "id": "dnd-clique-bait",
+   "brand": "DND",
+   "name": "Clique-Bait DIVA #194",
+   "hex": "#DCB6F8",
+   "url": "https://dndgel.com/products/clique-bait-diva-194",
+   "source": "dndgel.com best-selling #42"
+  },
+  {
+   "id": "dnd-left-him-on-red",
+   "brand": "DND",
+   "name": "Left Him On Red DIVA #163",
+   "hex": "#B1181C",
+   "url": "https://dndgel.com/products/left-him-on-red-diva-163",
+   "source": "dndgel.com best-selling #44"
+  },
+  {
+   "id": "ks-cheeky",
+   "brand": "Kiara Sky",
+   "name": "Cheeky G607",
+   "hex": "#EA988C",
+   "url": "https://kiarasky.com/products/gel-polish-g607-cheeky",
+   "source": "kiarasky.com gel best-selling #11"
+  },
+  {
+   "id": "ks-exposed",
+   "brand": "Kiara Sky",
+   "name": "Exposed G603",
+   "hex": "#E3C3C6",
+   "url": "https://kiarasky.com/products/gel-polish-g603-exposed",
+   "source": "kiarasky.com gel best-selling #18"
+  },
+  {
+   "id": "ks-only-natural",
+   "brand": "Kiara Sky",
+   "name": "Only Natural G492",
+   "hex": "#FCD2BA",
+   "url": "https://kiarasky.com/products/gel-polish-g492-only-natural",
+   "source": "kiarasky.com gel best-selling #24"
+  },
+  {
+   "id": "ks-snow-bunny",
+   "brand": "Kiara Sky",
+   "name": "Snow Bunny",
+   "hex": "#F4F4F4",
+   "url": "https://kiarasky.com/products/snow-bunny-gel-polish",
+   "source": "kiarasky.com gel best-selling #32"
+  },
+  {
+   "id": "ks-frosted-sugar",
+   "brand": "Kiara Sky",
+   "name": "Frosted Sugar G555",
+   "hex": "#E2E2E4",
+   "url": "https://kiarasky.com/products/gel-polish-g555-frosted-sugar",
+   "source": "kiarasky.com gel best-selling #36"
+  },
+  {
+   "id": "mg-deep-burgundy",
+   "brand": "Madam Glam",
+   "name": "Deep Burgundy",
+   "hex": "#640410",
+   "url": "https://madamglam.com/products/deep-burgundy-227-burgundy-gel-polish",
+   "source": "madamglam.com gel best-selling #11"
+  },
+  {
+   "id": "mg-baby-pink",
+   "brand": "Madam Glam",
+   "name": "Baby Pink",
+   "hex": "#FEE5FA",
+   "url": "https://madamglam.com/products/soak-off-gel-baby-pink",
+   "source": "madamglam.com gel best-selling #12"
+  },
+  {
+   "id": "mg-back-to-cali",
+   "brand": "Madam Glam",
+   "name": "Back to Cali",
+   "hex": "#AB8B9A",
+   "url": "https://madamglam.com/products/soak-off-gel-back-to-cali",
+   "source": "madamglam.com gel best-selling #13"
+  },
+  {
+   "id": "mg-stylishly",
+   "brand": "Madam Glam",
+   "name": "Stylishly Fashionable",
+   "hex": "#844E5E",
+   "url": "https://madamglam.com/products/stylishly-fashionable",
+   "source": "madamglam.com gel best-selling #15"
+  },
+  {
+   "id": "mg-xoxo",
+   "brand": "Madam Glam",
+   "name": "XOXO",
+   "hex": "#CB9382",
+   "url": "https://madamglam.com/products/xoxo",
+   "source": "madamglam.com gel best-selling #16"
+  },
+  {
+   "id": "mg-vintage-pink",
+   "brand": "Madam Glam",
+   "name": "Vintage Pink",
+   "hex": "#AB4867",
+   "url": "https://madamglam.com/products/vintage-pink-419-pink-gel-polish",
+   "source": "madamglam.com gel best-selling #19"
+  },
+  {
+   "id": "mg-all-natural",
+   "brand": "Madam Glam",
+   "name": "All Natural",
+   "hex": "#FCD4CF",
+   "url": "https://madamglam.com/products/soak-off-gel-all-natural",
+   "source": "madamglam.com gel best-selling #20"
+  },
+  {
+   "id": "mg-dark-side",
+   "brand": "Madam Glam",
+   "name": "Dark Side",
+   "hex": "#351210",
+   "url": "https://madamglam.com/products/dark-side",
+   "source": "madamglam.com gel best-selling #21"
+  },
+  {
+   "id": "mg-brick-red",
+   "brand": "Madam Glam",
+   "name": "True Fire Brick Red",
+   "hex": "#D51D18",
+   "url": "https://madamglam.com/products/true-fire-brick-red-gel-polish",
+   "source": "madamglam.com gel best-selling #22"
+  },
+  {
+   "id": "mg-omg-pink",
+   "brand": "Madam Glam",
+   "name": "OMG Pink",
+   "hex": "#FE4388",
+   "url": "https://madamglam.com/products/omg-pink-142-pink-gel-polish",
+   "source": "madamglam.com gel best-selling #23"
+  },
+  {
+   "id": "mg-amor-azul",
+   "brand": "Madam Glam",
+   "name": "Amor Azul",
+   "hex": "#C4DAE8",
+   "url": "https://madamglam.com/products/soak-off-gel-amor-azul",
+   "source": "madamglam.com gel best-selling #24"
+  },
+  {
+   "id": "mg-la-style",
+   "brand": "Madam Glam",
+   "name": "LA Style",
+   "hex": "#60081A",
+   "url": "https://madamglam.com/products/l-a-style",
+   "source": "madamglam.com gel best-selling #28"
+  },
+  {
+   "id": "mg-ballerina",
+   "brand": "Madam Glam",
+   "name": "Ballerina",
+   "hex": "#ECD5CF",
+   "url": "https://madamglam.com/products/soak-off-gel-ballerina",
+   "source": "madamglam.com gel best-selling #29"
+  },
+  {
+   "id": "mg-cashmere-grey",
+   "brand": "Madam Glam",
+   "name": "Cashmere Grey",
+   "hex": "#A3A2A2",
+   "url": "https://madamglam.com/products/cashmere-grey-106-gel-polish",
+   "source": "madamglam.com gel best-selling #30"
+  },
+  {
+   "id": "mg-pillow-talk",
+   "brand": "Madam Glam",
+   "name": "Pillow Talk",
+   "hex": "#A2676D",
+   "url": "https://madamglam.com/products/pillow-talk",
+   "source": "madamglam.com gel best-selling #31"
+  },
+  {
+   "id": "mg-raspberry",
+   "brand": "Madam Glam",
+   "name": "Raspberry Explosion",
+   "hex": "#A3143C",
+   "url": "https://madamglam.com/products/raspberry-explosion-208-berry-gel-polish",
+   "source": "madamglam.com gel best-selling #32"
+  },
+  {
+   "id": "mg-soft-pink",
+   "brand": "Madam Glam",
+   "name": "Soft Pink",
+   "hex": "#F7ABB0",
+   "url": "https://madamglam.com/products/soft-pink",
+   "source": "madamglam.com gel best-selling #33"
+  },
+  {
+   "id": "mg-daydream",
+   "brand": "Madam Glam",
+   "name": "Daydream",
+   "hex": "#E0ACBA",
+   "url": "https://madamglam.com/products/daydream",
+   "source": "madamglam.com gel best-selling #36"
+  },
+  {
+   "id": "mg-behind-scenes",
+   "brand": "Madam Glam",
+   "name": "Behind the Scenes",
+   "hex": "#08024C",
+   "url": "https://madamglam.com/products/soak-off-gel-behind-the-scenes",
+   "source": "madamglam.com gel best-selling #38"
+  },
+  {
+   "id": "mg-deep-emerald",
+   "brand": "Madam Glam",
+   "name": "Deep Emerald",
+   "hex": "#122720",
+   "url": "https://madamglam.com/products/deep-emerald-green-gel-polish",
+   "source": "madamglam.com gel best-selling #40"
+  },
+  {
+   "id": "mg-bright-honey",
+   "brand": "Madam Glam",
+   "name": "Bright Honey",
+   "hex": "#FAE75C",
+   "url": "https://madamglam.com/products/soak-off-gel-bright-honey",
+   "source": "madamglam.com gel best-selling #41"
+  },
+  {
+   "id": "mg-the-red",
+   "brand": "Madam Glam",
+   "name": "The Red",
+   "hex": "#C40723",
+   "url": "https://madamglam.com/products/the-red",
+   "source": "madamglam.com gel best-selling #42"
+  },
+  {
+   "id": "opi-bubble-bunny",
+   "brand": "OPI GelColor",
+   "name": "OPI'm a Bubble Bunny",
+   "hex": "#F9E6E7",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-opi-m-a-bubble-bunny-0-5-oz",
+   "source": "beyondpolish OPI Valentine GelColor best-selling #2"
+  },
+  {
+   "id": "opi-bubble-bath",
+   "brand": "OPI GelColor",
+   "name": "Bubble Bath",
+   "hex": "#FEDDD4",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-bubble-bath-0-5-oz",
+   "source": "beyondpolish OPI Valentine GelColor best-selling #4"
+  },
+  {
+   "id": "opi-lincoln-park",
+   "brand": "OPI GelColor",
+   "name": "Lincoln Park After Brunch",
+   "hex": "#5C0C2A",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-lincoln-park-after-brunch-0-5-oz",
+   "source": "beyondpolish OPI Valentine #6"
+  },
+  {
+   "id": "opi-put-it-in-neutral",
+   "brand": "OPI GelColor",
+   "name": "Put It In Neutral",
+   "hex": "#DFACA8",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-put-it-in-neutral-0-5-oz",
+   "source": "beyondpolish OPI Valentine #7"
+  },
+  {
+   "id": "opi-throw-me-a-wink",
+   "brand": "OPI GelColor",
+   "name": "Throw Me A Wink",
+   "hex": "#FADFD4",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-throw-me-a-wink-0-5-oz",
+   "source": "beyondpolish OPI Valentine #8"
+  },
+  {
+   "id": "opi-bare-my-soul",
+   "brand": "OPI GelColor",
+   "name": "Bare My Soul",
+   "hex": "#CEABA7",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-bare-my-soul-0-5-oz-rs-gcsh4",
+   "source": "beyondpolish OPI Valentine #9"
+  },
+  {
+   "id": "opi-cajun-shrimp",
+   "brand": "OPI GelColor",
+   "name": "Cajun Shrimp",
+   "hex": "#E3072A",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-cajun-shrimp-0-5-oz-rs-gcl64",
+   "source": "beyondpolish OPI Valentine #10"
+  },
+  {
+   "id": "opi-dopa-mani",
+   "brand": "OPI GelColor",
+   "name": "Dopa-mani",
+   "hex": "#FB6998",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-dopa-mani-0-5-oz",
+   "source": "beyondpolish OPI Valentine #11"
+  },
+  {
+   "id": "opi-lisbon",
+   "brand": "OPI GelColor",
+   "name": "Lisbon Wants Moor OPI",
+   "hex": "#FDD4DA",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-lisbon-wants-moor-opi-0-5-oz",
+   "source": "beyondpolish OPI Valentine #12"
+  },
+  {
+   "id": "opi-thrill-of-brazil",
+   "brand": "OPI GelColor",
+   "name": "The Thrill of Brazil",
+   "hex": "#9F0016",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-the-thrill-of-brazil-0-5-oz-gca16",
+   "source": "beyondpolish OPI Valentine #13"
+  },
+  {
+   "id": "opi-strawberry-margarita",
+   "brand": "OPI GelColor",
+   "name": "Strawberry Margarita",
+   "hex": "#EE045D",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-strawberry-margarita-0-5-oz",
+   "source": "beyondpolish OPI Valentine #14"
+  },
+  {
+   "id": "opi-throw-me-a-kiss",
+   "brand": "OPI GelColor",
+   "name": "Throw Me A Kiss",
+   "hex": "#E1C4C9",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-throw-me-a-kiss-0-5-oz",
+   "source": "beyondpolish OPI Valentine #15"
+  },
+  {
+   "id": "opi-aurora-berry",
+   "brand": "OPI GelColor",
+   "name": "Aurora Berry-Alis",
+   "hex": "#B34369",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-aurora-berry-alis-0-5-oz",
+   "source": "beyondpolish OPI Valentine #16"
+  },
+  {
+   "id": "opi-big-apple-energy",
+   "brand": "OPI GelColor",
+   "name": "Big Apple Energy (OPIcons 2026)",
+   "hex": "#D21622",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-big-apple-energy-0-5-oz",
+   "source": "beyondpolish OPI Valentine #18"
+  },
+  {
+   "id": "opi-bathtime-bubbly",
+   "brand": "OPI GelColor",
+   "name": "Bathtime Bubbly (OPIcons 2026)",
+   "hex": "#FE8598",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-bathtime-bubbly-0-5-oz",
+   "source": "beyondpolish OPI Valentine #19"
+  },
+  {
+   "id": "opi-so-hot-it-berns",
+   "brand": "OPI GelColor",
+   "name": "Color So Hot It Berns",
+   "hex": "#CC061D",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-color-so-hot-it-berns-0-5-oz",
+   "source": "beyondpolish OPI Valentine #20"
+  },
+  {
+   "id": "opi-princesses-rule",
+   "brand": "OPI GelColor",
+   "name": "Princesses Rule!",
+   "hex": "#FBAFB7",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-princesses-rule-0-5-oz-gcr44",
+   "source": "beyondpolish OPI Valentine #22"
+  },
+  {
+   "id": "opi-pink-in-bio",
+   "brand": "OPI GelColor",
+   "name": "Pink In Bio",
+   "hex": "#EADBD8",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-pink-in-bio-0-5-oz",
+   "source": "beyondpolish OPI Valentine #24"
+  },
+  {
+   "id": "opi-mimosas",
+   "brand": "OPI GelColor",
+   "name": "Mimosas For The Mr. & Mrs.",
+   "hex": "#F3DCD6",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-mimosas-for-the-mr-mrs-0-5-oz",
+   "source": "beyondpolish OPI Valentine #25"
+  },
+  {
+   "id": "opi-chiffon-d",
+   "brand": "OPI GelColor",
+   "name": "Chiffon-d Of You",
+   "hex": "#E8C2B5",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-chiffon-d-of-you-0-5-oz",
+   "source": "beyondpolish OPI Valentine #26"
+  },
+  {
+   "id": "opi-oktoberfest",
+   "brand": "OPI GelColor",
+   "name": "Every Month Is Oktoberfest (Fall '26)",
+   "hex": "#47031A",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-every-month-is-oktoberfest-0-5-oz",
+   "source": "beyondpolish winter/holiday #18"
+  },
+  {
+   "id": "opi-white-choco-hot",
+   "brand": "OPI GelColor",
+   "name": "White Choco-Hot (winter)",
+   "hex": "#E8DFD3",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-white-choco-hot-0-5-oz",
+   "source": "beyondpolish winter/holiday #27"
+  },
+  {
+   "id": "opi-merry-crunch-mas",
+   "brand": "OPI GelColor",
+   "name": "Merry Crunch-Mas (holiday)",
+   "hex": "#194C21",
+   "url": "https://www.beyondpolish.com/products/opi-gelcolor-intelli-gel-merry-crunch-mas-0-5-oz",
+   "source": "beyondpolish winter/holiday #13"
+  },
+  {
+   "id": "tgb-bliss-cat-eye",
+   "brand": "The GelBottle Inc",
+   "name": "Bliss Cat Eye (Valentine's)",
+   "hex": "#947172",
+   "url": "https://www.beyondpolish.com/products/the-gelbottle-inc-gel-polish-bliss-cat-eye-67oz",
+   "source": "beyondpolish GelBottle Valentine's collection #4"
+  },
+  {
+   "id": "acc-gold",
+   "brand": "accent",
+   "name": "Gold chrome / foil",
+   "hex": "#C9A45C",
+   "url": "",
+   "source": "accent"
+  },
+  {
+   "id": "acc-rose-gold",
+   "brand": "accent",
+   "name": "Rose gold chrome",
+   "hex": "#B76E79",
+   "url": "",
+   "source": "accent"
+  },
+  {
+   "id": "acc-silver",
+   "brand": "accent",
+   "name": "Silver chrome / foil",
+   "hex": "#C7C9CE",
+   "url": "",
+   "source": "accent"
+  }
+ ],
+ "palettes": [
+  {
+   "id": "classic-red",
+   "name_vi": "Đỏ cổ điển",
+   "name": "Classic red romance",
+   "family": "red",
+   "colors": [
+    "opi-big-apple-energy",
+    "opi-bubble-bath",
+    "dnd-perfect-white",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#D21622",
+    "#FEDDD4",
+    "#F5F1EE",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "valentine",
+    "holiday"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "đi làm + hẹn hò"
+  },
+  {
+   "id": "wine-blush",
+   "name_vi": "Rượu vang & hồng phấn",
+   "name": "Wine & blush",
+   "family": "burgundy",
+   "colors": [
+    "opi-thrill-of-brazil",
+    "opi-throw-me-a-kiss",
+    "mg-la-style",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#9F0016",
+    "#E1C4C9",
+    "#60081A",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "valentine",
+    "winter"
+   ],
+   "ages": [
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "đi làm + tiệc tối"
+  },
+  {
+   "id": "milky-pink-french",
+   "name_vi": "French hồng sữa",
+   "name": "Milky pink french",
+   "family": "milky pink",
+   "colors": [
+    "opi-bubble-bath",
+    "dnd-perfect-white",
+    "opi-lisbon",
+    "acc-silver"
+   ],
+   "hexes": [
+    "#FEDDD4",
+    "#F5F1EE",
+    "#FDD4DA",
+    "#C7C9CE"
+   ],
+   "occasions": [
+    "valentine",
+    "everyday",
+    "bridal"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "đi làm hằng ngày"
+  },
+  {
+   "id": "mocha-latte",
+   "name_vi": "Mocha latte",
+   "name": "Mocha latte",
+   "family": "brown",
+   "colors": [
+    "dnd-walnut-brown",
+    "dnd-perfect-nude",
+    "mg-xoxo",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#492316",
+    "#E9D1C6",
+    "#CB9382",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "winter",
+    "everyday",
+    "valentine"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "đi làm + cà phê cuối tuần"
+  },
+  {
+   "id": "dusty-rose",
+   "name_vi": "Hồng đất mauve",
+   "name": "Dusty rose mauve",
+   "family": "mauve",
+   "colors": [
+    "mg-pillow-talk",
+    "opi-bare-my-soul",
+    "mg-ballerina",
+    "acc-rose-gold"
+   ],
+   "hexes": [
+    "#A2676D",
+    "#CEABA7",
+    "#ECD5CF",
+    "#B76E79"
+   ],
+   "occasions": [
+    "valentine",
+    "everyday",
+    "winter"
+   ],
+   "ages": [
+    "30-40s",
+    "50+",
+    "20s"
+   ],
+   "wear": 5,
+   "uses_vi": "công sở thanh lịch"
+  },
+  {
+   "id": "berry-kiss",
+   "name_vi": "Berry ngọt",
+   "name": "Berry kiss",
+   "family": "berry",
+   "colors": [
+    "opi-aurora-berry",
+    "opi-princesses-rule",
+    "opi-pink-in-bio",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#B34369",
+    "#FBAFB7",
+    "#EADBD8",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "valentine"
+   ],
+   "ages": [
+    "20s",
+    "30-40s"
+   ],
+   "wear": 4,
+   "uses_vi": "hẹn hò + đi chơi"
+  },
+  {
+   "id": "cherry-mocha",
+   "name_vi": "Cherry mocha",
+   "name": "Cherry mocha",
+   "family": "oxblood",
+   "colors": [
+    "dnd-cherry-mocha",
+    "dnd-tea-time",
+    "dnd-perfect-white",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#430D22",
+    "#F4DAD3",
+    "#F5F1EE",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "winter",
+    "valentine"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "tiệc tối + công sở mùa đông"
+  },
+  {
+   "id": "soft-pink-sorbet",
+   "name_vi": "Hồng sorbet",
+   "name": "Soft pink sorbet",
+   "family": "soft pink",
+   "colors": [
+    "mg-soft-pink",
+    "dnd-pink-bubble",
+    "dnd-perfect-white",
+    "acc-silver"
+   ],
+   "hexes": [
+    "#F7ABB0",
+    "#FBDEE0",
+    "#F5F1EE",
+    "#C7C9CE"
+   ],
+   "occasions": [
+    "valentine",
+    "spring"
+   ],
+   "ages": [
+    "20s",
+    "30-40s"
+   ],
+   "wear": 4,
+   "uses_vi": "đi chơi + hẹn hò"
+  },
+  {
+   "id": "peach-blush",
+   "name_vi": "Cam đào nhẹ",
+   "name": "Peach blush",
+   "family": "peach",
+   "colors": [
+    "ks-cheeky",
+    "ks-only-natural",
+    "opi-chiffon-d",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#EA988C",
+    "#FCD2BA",
+    "#E8C2B5",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "valentine",
+    "spring",
+    "everyday"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "hằng ngày, da ấm"
+  },
+  {
+   "id": "lilac-dream",
+   "name_vi": "Tím lilac nhạt",
+   "name": "Lilac dream",
+   "family": "lilac",
+   "colors": [
+    "dnd-clique-bait",
+    "mg-baby-pink",
+    "ks-snow-bunny",
+    "acc-silver"
+   ],
+   "hexes": [
+    "#DCB6F8",
+    "#FEE5FA",
+    "#F4F4F4",
+    "#C7C9CE"
+   ],
+   "occasions": [
+    "valentine",
+    "spring"
+   ],
+   "ages": [
+    "20s",
+    "30-40s"
+   ],
+   "wear": 4,
+   "uses_vi": "đi chơi"
+  },
+  {
+   "id": "sheer-nude-glow",
+   "name_vi": "Nude trong veo",
+   "name": "Sheer nude glow",
+   "family": "nude",
+   "colors": [
+    "opi-mimosas",
+    "ks-exposed",
+    "dnd-perfect-nude",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#F3DCD6",
+    "#E3C3C6",
+    "#E9D1C6",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "everyday",
+    "valentine",
+    "bridal"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "công sở, mọi dịp"
+  },
+  {
+   "id": "black-tie",
+   "name_vi": "Đen trắng dạ tiệc",
+   "name": "Black tie",
+   "family": "black & white",
+   "colors": [
+    "dnd-matrix-black",
+    "dnd-perfect-white",
+    "dnd-left-him-on-red",
+    "acc-silver"
+   ],
+   "hexes": [
+    "#0E0E0E",
+    "#F5F1EE",
+    "#B1181C",
+    "#C7C9CE"
+   ],
+   "occasions": [
+    "valentine",
+    "holiday",
+    "party"
+   ],
+   "ages": [
+    "20s",
+    "30-40s"
+   ],
+   "wear": 4,
+   "uses_vi": "tiệc tối"
+  },
+  {
+   "id": "emerald-holiday",
+   "name_vi": "Xanh ngọc lục bảo",
+   "name": "Emerald velvet",
+   "family": "emerald",
+   "colors": [
+    "mg-deep-emerald",
+    "mg-ballerina",
+    "dnd-perfect-white",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#122720",
+    "#ECD5CF",
+    "#F5F1EE",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "winter",
+    "holiday"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 4,
+   "uses_vi": "tiệc lễ cuối năm"
+  },
+  {
+   "id": "navy-velvet",
+   "name_vi": "Navy nhung",
+   "name": "Navy velvet",
+   "family": "navy",
+   "colors": [
+    "mg-behind-scenes",
+    "mg-amor-azul",
+    "ks-snow-bunny",
+    "acc-silver"
+   ],
+   "hexes": [
+    "#08024C",
+    "#C4DAE8",
+    "#F4F4F4",
+    "#C7C9CE"
+   ],
+   "occasions": [
+    "winter",
+    "everyday"
+   ],
+   "ages": [
+    "30-40s",
+    "50+",
+    "20s"
+   ],
+   "wear": 4,
+   "uses_vi": "công sở mùa đông"
+  },
+  {
+   "id": "cashmere-grey",
+   "name_vi": "Xám cashmere",
+   "name": "Cashmere grey",
+   "family": "grey",
+   "colors": [
+    "mg-cashmere-grey",
+    "ks-snow-bunny",
+    "mg-ballerina",
+    "acc-silver"
+   ],
+   "hexes": [
+    "#A3A2A2",
+    "#F4F4F4",
+    "#ECD5CF",
+    "#C7C9CE"
+   ],
+   "occasions": [
+    "winter",
+    "everyday"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 4,
+   "uses_vi": "công sở tối giản"
+  },
+  {
+   "id": "butter-cream",
+   "name_vi": "Bơ sữa kem",
+   "name": "Butter cream",
+   "family": "butter yellow",
+   "colors": [
+    "dnd-gimmie-butter",
+    "opi-white-choco-hot",
+    "ks-only-natural",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#F6DBAC",
+    "#E8DFD3",
+    "#FCD2BA",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "spring",
+    "everyday"
+   ],
+   "ages": [
+    "20s",
+    "30-40s"
+   ],
+   "wear": 4,
+   "uses_vi": "đi chơi ban ngày"
+  },
+  {
+   "id": "burgundy-velvet",
+   "name_vi": "Đỏ đô nhung",
+   "name": "Burgundy velvet",
+   "family": "deep burgundy",
+   "colors": [
+    "mg-deep-burgundy",
+    "opi-put-it-in-neutral",
+    "opi-pink-in-bio",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#640410",
+    "#DFACA8",
+    "#EADBD8",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "winter",
+    "valentine"
+   ],
+   "ages": [
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "công sở + tiệc"
+  },
+  {
+   "id": "cocoa-rose",
+   "name_vi": "Hồng cacao",
+   "name": "Cocoa rose",
+   "family": "rosewood",
+   "colors": [
+    "mg-stylishly",
+    "mg-back-to-cali",
+    "opi-bare-my-soul",
+    "acc-rose-gold"
+   ],
+   "hexes": [
+    "#844E5E",
+    "#AB8B9A",
+    "#CEABA7",
+    "#B76E79"
+   ],
+   "occasions": [
+    "winter",
+    "everyday",
+    "valentine"
+   ],
+   "ages": [
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "công sở"
+  },
+  {
+   "id": "coral-kiss",
+   "name_vi": "Hồng san hô",
+   "name": "Coral kiss",
+   "family": "coral pink",
+   "colors": [
+    "opi-bathtime-bubbly",
+    "opi-throw-me-a-wink",
+    "dnd-perfect-white",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#FE8598",
+    "#FADFD4",
+    "#F5F1EE",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "valentine",
+    "spring"
+   ],
+   "ages": [
+    "20s",
+    "30-40s"
+   ],
+   "wear": 4,
+   "uses_vi": "đi chơi + hẹn hò"
+  },
+  {
+   "id": "cinnamon-chai",
+   "name_vi": "Quế chai",
+   "name": "Cinnamon chai",
+   "family": "warm brown",
+   "colors": [
+    "dnd-spiced-brown",
+    "opi-chiffon-d",
+    "opi-white-choco-hot",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#523026",
+    "#E8C2B5",
+    "#E8DFD3",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "winter",
+    "everyday"
+   ],
+   "ages": [
+    "30-40s",
+    "50+",
+    "20s"
+   ],
+   "wear": 5,
+   "uses_vi": "công sở mùa đông"
+  },
+  {
+   "id": "pearl-opal",
+   "name_vi": "Ngọc trai opal",
+   "name": "Pearl opal",
+   "family": "pearl white",
+   "colors": [
+    "ks-frosted-sugar",
+    "dnd-pearly-pink",
+    "opi-bubble-bunny",
+    "acc-silver"
+   ],
+   "hexes": [
+    "#E2E2E4",
+    "#F4DEDC",
+    "#F9E6E7",
+    "#C7C9CE"
+   ],
+   "occasions": [
+    "winter",
+    "bridal",
+    "valentine"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "cưới + công sở"
+  },
+  {
+   "id": "vintage-rose",
+   "name_vi": "Hồng vintage",
+   "name": "Vintage rose",
+   "family": "rose",
+   "colors": [
+    "mg-vintage-pink",
+    "opi-lisbon",
+    "mg-ballerina",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#AB4867",
+    "#FDD4DA",
+    "#ECD5CF",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "valentine",
+    "everyday"
+   ],
+   "ages": [
+    "30-40s",
+    "50+",
+    "20s"
+   ],
+   "wear": 5,
+   "uses_vi": "công sở + hẹn hò"
+  },
+  {
+   "id": "raspberry-noir",
+   "name_vi": "Mâm xôi đậm",
+   "name": "Raspberry noir",
+   "family": "raspberry",
+   "colors": [
+    "mg-raspberry",
+    "opi-lincoln-park",
+    "opi-pink-in-bio",
+    "acc-gold"
+   ],
+   "hexes": [
+    "#A3143C",
+    "#5C0C2A",
+    "#EADBD8",
+    "#C9A45C"
+   ],
+   "occasions": [
+    "valentine",
+    "winter"
+   ],
+   "ages": [
+    "20s",
+    "30-40s"
+   ],
+   "wear": 4,
+   "uses_vi": "tiệc tối"
+  },
+  {
+   "id": "hot-pink-pop",
+   "name_vi": "Hồng cánh sen",
+   "name": "Hot pink pop",
+   "family": "hot pink",
+   "colors": [
+    "opi-strawberry-margarita",
+    "opi-dopa-mani",
+    "opi-pink-in-bio",
+    "dnd-perfect-white"
+   ],
+   "hexes": [
+    "#EE045D",
+    "#FB6998",
+    "#EADBD8",
+    "#F5F1EE"
+   ],
+   "occasions": [
+    "valentine",
+    "party"
+   ],
+   "ages": [
+    "20s"
+   ],
+   "wear": 3,
+   "uses_vi": "tiệc, cá tính"
+  },
+  {
+   "id": "mink-cat-eye",
+   "name_vi": "Mắt mèo hồng khói",
+   "name": "Smoky rose cat-eye",
+   "family": "smoky mauve",
+   "colors": [
+    "tgb-bliss-cat-eye",
+    "opi-throw-me-a-kiss",
+    "mg-ballerina",
+    "acc-silver"
+   ],
+   "hexes": [
+    "#947172",
+    "#E1C4C9",
+    "#ECD5CF",
+    "#C7C9CE"
+   ],
+   "occasions": [
+    "valentine",
+    "winter"
+   ],
+   "ages": [
+    "20s",
+    "30-40s",
+    "50+"
+   ],
+   "wear": 5,
+   "uses_vi": "công sở + tiệc"
+  }
+ ]
+}

@@ -16,14 +16,18 @@ from __future__ import annotations
 import json
 import logging
 import re
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Optional
 
 import numpy as np
 
 logger = logging.getLogger(__name__)
 
-SAME_PAL = 14.0   # mean nearest key-colour ΔE00 below this = the same palette (v2 red/brown/purple repeats: 1-9)
-SAME_MAIN = 12.0  # main colours closer than this = the same colour family
+SAME_PAL = 7.0    # mean nearest key-colour ΔE00 below this = the same palette (v2 red/brown/purple repeats: 1-7)
+SAME_MAIN = 12.0  # main colours closer than this = the same colour family (v2 repeats: 0-4)
+LIB_PATH = Path(__file__).resolve().parents[1] / "assets" / "palettes" / "wearable_gel_palettes.json"
+MIN_WEAR = 4  # Owner 11/12: wearability first - palettes below this only when nothing else is left
 
 
 # ── colour math ───────────────────────────────────────────────────────────
@@ -96,7 +100,8 @@ def key_colours(p: list[str]) -> list[str]:
     if not p:
         return []
     lab = hex_lab(p)
-    keep = [h for h, (L, a, b) in zip(p, lab) if not (L > 88 and (a * a + b * b) ** 0.5 < 14)]
+    acc = accent_hexes()
+    keep = [h for h, (L, a, b) in zip(p, lab) if not (L > 88 and (a * a + b * b) ** 0.5 < 14) and h not in acc]
     return (keep or p)[:3]
 
 
@@ -160,43 +165,81 @@ def palette_issues(options: list[dict], plan: Optional[list] = None, avoid: Opti
 
 # ── lot plan ──────────────────────────────────────────────────────────────
 
-# Code fallback when the AI keeps repeating itself: diverse families, first colour = main.
-FALLBACK = [
-    ("Pastel kẹo ngọt", ["#F7B9C8", "#BFE3D8", "#FFF1B8", "#CDB8F0", "#FFFFFF"]),
-    ("Neon tiệc đêm", ["#FF2E88", "#39FF88", "#1A1A1A", "#FFF34F", "#F2F2F2"]),
-    ("Đen trắng cổ điển", ["#111111", "#FFFFFF", "#9A9A9A", "#D8D8D8"]),
-    ("Xanh biển", ["#2B6CB0", "#A7D3F2", "#F4F8FB", "#C9D6DF", "#0F2D4D"]),
-    ("Cam đào", ["#F7A07A", "#FFD7BE", "#FFF4EC", "#E36B4A", "#C9A27E"]),
-    ("Nude sữa", ["#D9B8A3", "#F3E6DC", "#B48A74", "#FFFFFF"]),
-    ("Bạc chrome", ["#C0C4CC", "#8E949E", "#EEF0F3", "#5A606A"]),
-    ("Xanh lá mint", ["#8ED1B1", "#E8F6EF", "#3F8F6B", "#F7F3E3"]),
-    ("Vàng bơ", ["#F6D66B", "#FFF6D5", "#C9A23A", "#FFFFFF"]),
-    ("Xanh cổ vịt", ["#1F7A7A", "#9FD4CF", "#F1EDE4", "#0F3B3B"]),
-    ("Hồng fuchsia", ["#D0257A", "#F7C6DE", "#FFFFFF", "#5C1036"]),
-    ("Xanh navy & vàng", ["#1C2A4A", "#D9B46A", "#F4EFE6", "#4A5C80"]),
-    ("Đỏ cherry", ["#B3122E", "#F4C7C9", "#FFFFFF", "#C98B7A"]),
-    ("Tím lavender", ["#B9A3E3", "#EEE7FA", "#C0C4CC", "#6E57A8"]),
-    ("Sô-cô-la", ["#5A3426", "#E6CDB8", "#A8823F", "#F5EADB"]),
-    ("Xanh pastel baby", ["#A9C8F0", "#EAF2FC", "#FFFFFF", "#F7C6D9"]),
-    ("Cam neon", ["#FF7A1A", "#FFE0C2", "#1A1A1A", "#FFFFFF"]),
-    ("Xanh rêu & kem", ["#6B7B3A", "#EFE8D2", "#B9A76A", "#2F3A1C"]),
-]
+@lru_cache(maxsize=1)
+def library() -> dict:
+    """Shared wearable gel palette library (Owner 11/12): real best-selling US gel shades, curated palettes with
+    occasion / age / wearability tags. Also read by the Valentine 2027 plan (docs/palettes/)."""
+    try:
+        return json.loads(LIB_PATH.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("palette library unreadable: %s", exc)
+        return {"colors": [], "palettes": []}
+
+
+@lru_cache(maxsize=1)
+def accent_hexes() -> frozenset:
+    return frozenset(c["hex"] for c in library().get("colors", []) if c.get("brand") == "accent")
+
+
+OCCASION_WORDS = {
+    "valentine": ("valentine", "love", "galentine", "tình nhân", "tình yêu"),
+    "holiday": ("christmas", "xmas", "holiday", "noel", "giáng sinh", "new year", "năm mới", "tết", "lunar"),
+    "winter": ("winter", "mùa đông", "christmas", "holiday", "noel", "giáng sinh", "snow"),
+    "spring": ("spring", "mùa xuân", "easter", "summer", "mùa hè"),
+    "bridal": ("bridal", "wedding", "cưới", "bride"),
+}
+
+
+def occasions_of(theme: str) -> set[str]:
+    t = (theme or "").lower()
+    return {k for k, ws in OCCASION_WORDS.items() if any(w in t for w in ws)}
+
+
+def ranked(theme: str = "") -> list[dict]:
+    """Library palettes, most useful first: wearability, then fit with the theme's occasion."""
+    occ = occasions_of(theme)
+    pals = list(library().get("palettes", []))
+    return sorted(pals, key=lambda p: (-(p.get("wear") or 0) - (1.5 if occ & set(p.get("occasions") or []) else 0)
+                                       - (0.5 if "everyday" in (p.get("occasions") or []) else 0), p["id"]))
+
+
+def lib_entry(p: dict) -> dict:
+    return {"id": p["id"], "sub_theme_vi": p.get("name_vi", ""), "sub_theme": p.get("name", ""),
+            "family_vi": p.get("family", ""), "hexes": list(p["hexes"]), "wear": p.get("wear"),
+            "occasions": p.get("occasions"), "ages": p.get("ages"), "uses_vi": p.get("uses_vi", ""),
+            "colors": p.get("colors")}
+
+
+def by_id(pid: str) -> Optional[dict]:
+    return next((p for p in library().get("palettes", []) if p["id"] == pid), None)
+
+
+def wear_of(hexes: list[str]) -> Optional[int]:
+    """Wearability (1-5) of a palette = the library palette it is (None when not from the library)."""
+    for p in library().get("palettes", []):
+        if palette_dist(hexes, p["hexes"]) < 1 and main_dist(hexes, p["hexes"]) < 1:
+            return p.get("wear")
+    return None
+
+
+# kept for tests / old callers: the library as (name, hexes), most wearable first
+FALLBACK = [(p.get("name_vi", p["id"]), list(p["hexes"])) for p in ranked()]
 
 _PLAN = (
-    "You are the colour director of Handora Nails (press-on nails). A batch redesigns {n} different nail designs "
-    "for the collection theme \"{theme}\"; every design gets 3 options = 3 sub-themes (mini stories) of the theme. "
-    "Plan the {total} palettes of the WHOLE batch now, in order: design 1 options 1-3, design 2 options 1-3, ...\n"
-    "Owner rule (11/12): NO palette may repeat another one in the batch - not inside one design and not between "
-    "designs. Every palette has its own MAIN colour family. Be creative and varied across the batch: pastel, neon, "
-    "black & white, blues, teal, peach / orange, butter yellow, mint / green, nude, silver / chrome, fuchsia, "
-    "navy, earth tones... The obvious theme colours (Valentine: red / pink) may be the main family of at most "
-    "{classic} palette(s) in the whole batch. Each palette must MEAN something for its sub-theme (e.g. Valentine: "
-    "'love letters on blue airmail paper' = airmail blue + cream + stamp red; 'candy hearts' = pastel mint + "
-    "butter + baby pink; 'noir date night' = black + white + silver).\n"
+    "You are the colour director of Handora Nails (press-on nails). Customers: women in the US, Canada, Australia "
+    "and Europe, every age (20s to 50+), who wear their nails to WORK and going out. A batch redesigns {n} different "
+    "nail designs for the collection theme \"{theme}\"; every design gets 3 options = 3 sub-themes (mini stories) of "
+    "the theme. Choose the {total} palettes of the WHOLE batch now, in order: design 1 options 1-3, design 2 options "
+    "1-3, ...\n"
+    "Owner rules (11/12): (1) pick ONLY palettes from the wearable library below (real best-selling gel shades) - "
+    "high wearability first (wear 5 > 4; wear 3 at most once in the batch), fitting the occasion; never strange "
+    "hard-to-wear colours (neon, garish brights, colours with no link to the theme); (2) NO palette may repeat in "
+    "the batch and no two may share a main colour family; (3) inside one design the 3 options should feel different "
+    "(e.g. one classic, one soft / nude, one deep or modern); (4) every palette gets a sub-theme that MEANS it.\n"
+    "LIBRARY (id | name | family | occasions | ages | wear | hex, first = main):\n{lib}\n"
     "{fix}"
-    "Reply JSON only: {{\"palettes\": [{total} x {{\"design\": <1..{n}>, \"option\": <1..3>, \"sub_theme_vi\": "
-    "\"<chủ đề con, tiếng Việt ngắn>\", \"sub_theme\": \"<English, short>\", \"family_vi\": \"<họ màu, tiếng Việt>\", "
-    "\"hexes\": [\"#RRGGBB\" x 4-5, the FIRST is the main colour]}}]}}"
+    "Reply JSON only: {{\"palettes\": [{total} x {{\"design\": <1..{n}>, \"option\": <1..3>, \"id\": \"<library id>\", "
+    "\"sub_theme_vi\": \"<chủ đề con, tiếng Việt ngắn>\", \"sub_theme\": \"<English, short>\"}}]}}"
 )
 
 
@@ -207,30 +250,34 @@ def lot_issues(pals: list[dict]) -> list[str]:
         for y in range(x + 1, len(hs)):
             why = too_close(hs[x], hs[y])
             if why:
-                out.append(f"palette {x + 1} ({pals[x].get('sub_theme') or ''}) and palette {y + 1} "
-                           f"({pals[y].get('sub_theme') or ''}): {why}")
+                out.append(f"palette {x + 1} ({pals[x].get('id') or pals[x].get('sub_theme') or ''}) and palette "
+                           f"{y + 1} ({pals[y].get('id') or pals[y].get('sub_theme') or ''}): {why}")
     return out
 
 
-def repair(pals: list[dict], total: int) -> list[dict]:
-    """Drop repeats (later one loses), then fill with code fallback palettes that clash with nothing."""
-    keep: list[dict] = []
-    for p in pals:
+def repair(pals: list[dict], total: int, theme: str = "") -> list[dict]:
+    """Drop repeats (later one loses) and fill the gaps from the library (most wearable first). A lot bigger than
+    the library's distinct families may repeat a palette between designs, never inside one design (3 options)."""
+    keep: list[Optional[dict]] = []
+    for p in pals[:total]:
         h = hexes_of(p)
-        if len(h) >= 3 and not any(too_close(h, hexes_of(k)) for k in keep):
-            keep.append(p)
-    out: list[Optional[dict]] = list(keep[:total]) + [None] * max(0, total - len(keep))
+        ok = len(h) >= 3 and not any(k is not None and too_close(h, hexes_of(k)) for k in keep)
+        keep.append(p if ok else None)
+    keep += [None] * max(0, total - len(keep))
+    lib = [lib_entry(p) for p in ranked(theme)]
     for i in range(total):
-        if out[i] is not None:
+        if keep[i] is not None:
             continue
-        for name, h in FALLBACK:
-            if not any(x is not None and too_close(h, hexes_of(x)) for x in out):
-                out[i] = {"sub_theme_vi": name, "sub_theme": "", "family_vi": name, "hexes": h, "fallback": True}
-                break
-        if out[i] is None:
-            out[i] = {"sub_theme_vi": FALLBACK[i % len(FALLBACK)][0], "hexes": FALLBACK[i % len(FALLBACK)][1],
-                      "fallback": True}
-    return [x for x in out if x is not None]
+        same_design = [k for j, k in enumerate(keep) if k is not None and j // 3 == i // 3]
+        pick = next((c for c in lib if not any(k is not None and too_close(c["hexes"], hexes_of(k)) for k in keep)),
+                    None)
+        if pick is None:  # the library is exhausted: allow a repeat across designs only
+            pick = next((c for c in lib if not any(too_close(c["hexes"], hexes_of(k)) for k in same_design)), lib[0]
+                        if lib else None)
+            if pick is not None:
+                pick = {**pick, "repeat_across_designs": True}
+        keep[i] = {**pick, "fallback": True} if pick is not None else None
+    return [k for k in keep if k is not None]
 
 
 def _norm(d: Any) -> list[dict]:
@@ -239,38 +286,50 @@ def _norm(d: Any) -> list[dict]:
     for p in raw if isinstance(raw, list) else []:
         if not isinstance(p, dict):
             continue
-        h = hexes_of(p.get("hexes") or p.get("palette"))[:5]
-        out.append({"sub_theme_vi": str(p.get("sub_theme_vi") or "")[:80], "sub_theme": str(p.get("sub_theme") or "")[:80],
-                    "family_vi": str(p.get("family_vi") or "")[:40], "hexes": h})
+        lp = by_id(str(p.get("id") or "").strip())
+        if lp is None:  # not from the library -> dropped (Owner 11/12: library only)
+            out.append({"id": "", "hexes": [], "sub_theme": str(p.get("sub_theme") or "")[:80]})
+            continue
+        e = lib_entry(lp)
+        e["sub_theme_vi"] = str(p.get("sub_theme_vi") or e["sub_theme_vi"])[:80]
+        e["sub_theme"] = str(p.get("sub_theme") or e["sub_theme"])[:80]
+        out.append(e)
     return out
 
 
+def _lib_text(theme: str) -> str:
+    return "\n".join(f"{p['id']} | {p.get('name')} | {p.get('family')} | {','.join(p.get('occasions') or [])} | "
+                     f"{','.join(p.get('ages') or [])} | {p.get('wear')} | {', '.join(p['hexes'])}"
+                     for p in ranked(theme))
+
+
 async def plan_palettes(theme: str, n_designs: int) -> dict:
-    """AI plans 3 palettes per design for the whole lot, checked by ΔE00 -> {"palettes": [...], "issues", "source"}."""
+    """AI picks 3 library palettes per design for the whole lot, checked by ΔE00 -> {"palettes", "issues", ...}."""
     from flowboard.services import llm_queue
     from flowboard.services.llm.registry import run_llm
 
     total = max(1, n_designs) * 3
-    classic = max(1, n_designs // 2)
     best: Optional[tuple[list[dict], list[str]]] = None
     fix = ""
     for _ in range(3):
         try:
-            text = await run_llm("planner", "Plan the batch palettes.", system_prompt=_PLAN.format(
-                n=n_designs, total=total, theme=theme, classic=classic, fix=fix), timeout=240.0)
+            text = await run_llm("planner", "Pick the batch palettes from the library.", system_prompt=_PLAN.format(
+                n=n_designs, total=total, theme=theme, lib=_lib_text(theme), fix=fix), timeout=240.0)
             m = re.search(r"\{.*\}", text or "", re.S)
             pals = _norm(json.loads(m.group(0))) if m else []
         except Exception as exc:  # noqa: BLE001
             logger.warning("palette plan failed: %s", exc)
             continue
-        iss = lot_issues(pals) + ([f"need {total} palettes, got {len(pals)}"] if len(pals) < total else [])
+        iss = [f"palette {k + 1}: id not in the library" for k, p in enumerate(pals) if not p.get("id")]
+        iss += lot_issues([p for p in pals if p.get("id")])
+        iss += [f"need {total} palettes, got {len(pals)}"] if len(pals) < total else []
         if best is None or len(iss) < len(best[1]):
             best = (pals, iss)
         if not iss:
             break
-        fix = "FIX the previous plan (palettes repeat): " + "; ".join(iss[:10]) + ".\n"
-    pals, iss = best or ([], ["AI không lập được bảng màu"])
-    final = repair(pals[:total], total)
+        fix = "FIX the previous choice: " + "; ".join(iss[:10]) + ".\n"
+    pals, iss = best or ([], ["AI không chọn được bảng màu"])
+    final = repair(pals[:total], total, theme)
     return {"palettes": final, "ai_issues": iss[:10], "issues": lot_issues(final),
             "source": llm_queue.SOURCE.get()}
 

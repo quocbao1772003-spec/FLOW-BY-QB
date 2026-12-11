@@ -152,14 +152,19 @@ _ANALYZE = (
     "season / occasion. Text after 'Yêu cầu thêm:' is the user's own wish (colours, motifs to use or avoid) and "
     "wins.\n"
     "RULE (Owner 11/12 v2): every option is ONE DISTINCT SUB-THEME (a mini story) inside the collection's big theme "
-    "- e.g. Valentine: vintage love letters / roses & ribbons / pastel candy hearts / cupid & arrows / champagne "
-    "date night - with its OWN element set and its OWN palette. The LAYOUT of the original is kept exactly: same "
+    "- e.g. Valentine: blushing watercolour / first-date aura / candlelit marble / velvet cat-eye night - with its "
+    "OWN motif set and its OWN palette. The LAYOUT of the original is kept exactly: same "
     "5 nails, same base technique per nail (french, cuff, ridges, marble, cat-eye, chrome, ombre, blots... only "
     "recoloured), same element places, sizes and counts, same ROLE of every nail (hero / main nail, filler / "
-    "scattered nail, pattern nail, plain nail) and the same variety across the set. Only the OBJECTS change: "
-    "every motif / charm / painted object of the original is REPLACED by a new object that means something in "
-    "the option's sub-theme (an autumn leaf -> a love-letter envelope; a 3D star charm -> a 3D bow charm). Never "
-    "keep an old object and only recolour it. Tiny neutral accents (gold foil flakes, studs, pearls, plain dots, "
+    "scattered nail, pattern nail, plain nail) and the same variety across the set. Only the MOTIFS change: "
+    "every motif / charm / painted object of the original is REPLACED by a new motif of the option's sub-theme. "
+    "MOTIF RULE (Owner 11/12): new motifs are ABSTRACT and ARTISTIC, never figurative objects - use butterfly-wing "
+    "veins, watercolour / marble / aura blooms, brush strokes, free-hand line art (swirls, waves, ribbons of line), "
+    "organic hand-sculpted 3D gel blobs / drips / ripples, foil leaf, chrome, ombre, cat-eye glow; a heart, bow or "
+    "cherry only sparingly (at most one small stylised / abstracted one per option). NEVER objects such as "
+    "baskets, bags, cups, glasses, envelopes, letters, padlocks, keys, rings, teddy bears, animals, food, shells, "
+    "anchors, flowers drawn as pictures. (an autumn leaf -> a free-hand rose-gold line swirl; a 3D star charm -> an "
+    "organic 3D gel drop). Never keep an old object and only recolour it. Tiny neutral accents (gold foil flakes, studs, pearls, plain dots, "
     "rhinestones) may stay as accents (recoloured) but are never the option's main element. Nothing is added: a "
     "nail with no element in the original gets no element (only its base technique in the new colours); every "
     "count stays exactly the same.\n"
@@ -174,15 +179,15 @@ _ANALYZE = (
     "STEP 2 - per element: \"swap\" (every motif / charm / painted object - the default) or \"recolor\" (only the "
     "tiny neutral accents above). A swap is a FULL 1:1 REPLACEMENT: same place, same size, same count, same "
     "technique (thin line art -> thin line art; 3D charm -> 3D charm; sculpted relief -> sculpted relief), no part "
-    "of the old object left (no seed, vein, leaf, stem, star point). Only well-known readable symbols, "
-    "hand-painted or hand-sculpted with real gel (never printed / sticker / vector look).\n"
+    "of the old object left (no seed, vein, leaf, stem, star point). Abstract artistic motifs only (see MOTIF "
+    "RULE), hand-painted or hand-sculpted with real gel (never printed / sticker / vector look).\n"
     "STEP 3 - WRITE EXACTLY 3 OPTIONS = 3 different sub-themes, each a complete redesign of the same 5 nails. Per "
     "option first make the conversion table old -> new for the whole set (element_map: every swapped object with "
-    "its role). Hard rules: (a) the 3 options share NO new object (if option 1 uses hearts, options 2 and 3 do "
-    "not); (b) PALETTES (Owner 11/12 v3): {palrule} (c) the palette follows the MEANING of the sub-theme and "
+    "its role). Hard rules: (a) the 3 options do not repeat the same main motif (if option 1 is built on "
+    "watercolour blooms, options 2 and 3 use other techniques); (b) PALETTES (Owner 11/12 v3): {palrule} (c) the palette follows the MEANING of the sub-theme and "
     "the sub-theme is chosen to fit it; (d) every option replaces every motif "
-    "object - an option that only recolours is wrong. Name the new object plainly in 'new' and never mention the "
-    "old object there. If the request has 'Yêu cầu thêm:' with colours, one option follows those colours.\n"
+    "object - an option that only recolours is wrong. Name the new motif plainly in 'new' (new_object = 1 "
+    "English noun of the motif, e.g. swirl, bloom, drip, aura, vein, stroke) and never mention the old object there. If the request has 'Yêu cầu thêm:' with colours, one option follows those colours.\n"
     "{fix}"
     "Reply with JSON only:\n"
     '{{"story_old_vi": "<bộ cũ kể chuyện gì, 1 câu>", "options": [3 x {{"name_vi": "<tên chủ đề con ngắn, tiếng '
@@ -234,6 +239,18 @@ def _obj(e: dict, side: str) -> set[str]:
     return {w} if w else obj_words(e.get(side))
 
 
+# Owner 11/12 motif rule: abstract / artistic motifs only - these figurative objects are refused by code
+FIGURATIVE = {"basket", "bag", "purse", "cup", "mug", "coffee", "glass", "coupe", "flute", "bottle", "envelope",
+              "letter", "padlock", "lock", "key", "ring", "teddy", "bear", "bunny", "dove", "bird", "cat", "dog",
+              "animal", "strawberry", "chocolate", "truffle", "macaron", "cake", "cookie", "candy", "food", "shell",
+              "anchor", "jellyfish", "seal", "stamp", "lipstick", "lip", "lips", "arrow", "cupid", "moon",
+              "crown", "gift", "present", "box", "balloon", "car", "house", "tree", "snowman", "reindeer",
+              "bell", "candle", "lollipop", "fruit", "apple", "lemon", "rose", "tulip", "daisy", "flower"}
+# abstract technique words several options may share without "repeating an object"
+_ABSTRACT = {"swirl", "bloom", "drip", "aura", "vein", "stroke", "wave", "line", "ripple", "blob", "marble",
+             "ombre", "glow", "smudge", "wash", "splash", "foil", "chrome", "gradient", "cloud", "mist", "haze"}
+
+
 def options_issues(options: list[dict]) -> list[str]:
     """Owner 11/12 v2, checked by code on the AI's options: 3 sub-themes, no shared new object, every motif
     object replaced (no recolour-only option), no old object named again in the new one."""
@@ -248,7 +265,11 @@ def options_issues(options: list[dict]) -> list[str]:
                 old_w = _obj(e, "old") - _NEUTRAL
                 if e.get("action") == "swap":
                     nw = _obj(e, "new")
-                    new |= nw - _NEUTRAL
+                    new |= nw - _NEUTRAL - _ABSTRACT
+                    fig = nw & FIGURATIVE
+                    if fig:
+                        issues.append(f"option {k + 1}: '{e.get('new')}' is a figurative object "
+                                      f"({'/'.join(sorted(fig))}) - use an abstract artistic motif (MOTIF RULE)")
                     if old_w and old_w <= nw:
                         issues.append(f"option {k + 1}: '{e.get('new')}' still names the old object "
                                       f"({'/'.join(sorted(old_w))}) - replace it by a new sub-theme object")
@@ -561,6 +582,14 @@ async def _analyze(job_id: str) -> None:
             photo = _PHOTO_ROW5
 
         plan, avoid = job.get("palette_plan") or [], job.get("palette_avoid") or []
+        if not plan:  # Owner 11/12: palettes only from the wearable library, also for a single redesign
+            try:
+                plan = (await kp.plan_palettes(job["theme"], 1)).get("palettes") or []
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("single-job palette plan failed: %s", exc)
+                plan = [kp.lib_entry(p) for p in kp.ranked(job["theme"])[:3]]
+            if plan:
+                await kd._update(job_id, lambda j: j.__setitem__("palette_plan", plan))
         palrule = _palette_rule(plan, avoid)
 
         def sysp(fix: str) -> str:
@@ -983,7 +1012,13 @@ _QA = (
     "clusters, dot groups; a texture covering the nail is not an element) in photo 1 and in photo 2.\n"
     "layout_ok: every nail keeps the original base technique, layout and role (same french / cuff / ridges / "
     "marble / blots and element places).\n"
-    "theme_ok: colours are the palette and the new objects read clearly as the sub-theme \"{sub}\" of \"{theme}\".\n"
+    "theme_ok: colours are the palette and the new motifs read as the sub-theme \"{sub}\" of \"{theme}\".\n"
+    "abstract_ok (Owner 11/12 motif rule): motifs are abstract / artistic (butterfly-wing veins, watercolour / "
+    "marble / aura, brush strokes, free line art, organic 3D gel, foil, ombre, cat-eye); false when any nail shows a "
+    "figurative object (basket, bag, cup, glass, envelope, padlock, key, ring, teddy bear, animal, food, shell, "
+    "anchor, a flower drawn as a picture...) or more than one small stylised heart / bow / cherry per set.\n"
+    "wearable_ok: a woman in the US / Europe of any age would wear this set to work and going out - harmonious, "
+    "elegant colours; false when colours are garish / neon / costume-like or the set looks childish.\n"
     "old_gone_ok: none of the old objects ({old}) is still visible anywhere - not recoloured, not half-replaced "
     "(no star point, leaf vein, seed or old outline left).\n"
     "handmade_ok: painted and 3D gel motifs look made by hand with real gel and brushes like photo 1 (strokes of "
@@ -995,7 +1030,8 @@ _QA = (
     "Reply JSON only: {{\"nails\": [5 x {{\"finger\": \"thumb|index|middle|ring|pinky\", \"orig_count\": <int>, "
     "\"new_count\": <int>, \"added\": \"<what was added that is not in the original, or empty>\"}}], "
     "\"score\": 0-10, \"layout_ok\": bool, \"theme_ok\": bool, \"old_gone_ok\": bool, \"handmade_ok\": bool, "
-    "\"clean_ok\": bool, \"issues\": [\"<short English fix instruction naming the finger>\", ...]}}"
+    "\"clean_ok\": bool, \"abstract_ok\": bool, \"wearable_ok\": bool, \"wear\": 1-5 (5 = easy to wear for every "
+    "age, every day), \"issues\": [\"<short English fix instruction naming the finger>\", ...]}}"
 )
 
 
@@ -1116,7 +1152,8 @@ async def qa_check(job: dict, mid: str) -> dict:
             attachments=main + [str(p.resolve())], timeout=180.0)
         m = re.search(r"\{.*\}", text or "", re.S)
         d = json.loads(m.group(0)) if m else {}
-        oks = {k: bool(d.get(k, True)) for k in ("layout_ok", "theme_ok", "old_gone_ok", "handmade_ok", "clean_ok")}
+        oks = {k: bool(d.get(k, True)) for k in ("layout_ok", "theme_ok", "old_gone_ok", "handmade_ok", "clean_ok",
+                                                  "abstract_ok", "wearable_ok")}
         try:
             score = float(d.get("score") or 0)
         except (TypeError, ValueError):
@@ -1145,8 +1182,19 @@ async def qa_check(job: dict, mid: str) -> dict:
         issues = edge_issues + issues
         from flowboard.services import llm_queue
 
-        return {"pass": all(oks.values()) and count_ok and bottom_ok and edge_ok and pal_ok and score >= 7,
+        # Owner 11/12 "điểm ứng dụng": library wearability of the palette (code) + the vision judgement
+        lib_wear = kp.wear_of(kp.hexes_of(form.get("palette")))
+        try:
+            ai_wear = int(d.get("wear") or 0)
+        except (TypeError, ValueError):
+            ai_wear = 0
+        wear = round(((lib_wear or ai_wear or 3) + (ai_wear or lib_wear or 3)) / 2, 1)
+        wear_ok = wear >= 3.5
+        if not wear_ok:
+            issues.append(f"colours not wearable enough (ứng dụng {wear}/5) - use softer, everyday colours")
+        return {"pass": all(oks.values()) and count_ok and bottom_ok and edge_ok and pal_ok and wear_ok and score >= 7,
                 "score": score, **oks, "edge_ok": edge_ok, "palette_ok": pal_ok, "palette_qa": pal_info,
+                "wear": wear, "wear_lib": lib_wear, "wear_ok": wear_ok,
                 "source": llm_queue.SOURCE.get(),
                 "count_ok": count_ok, "bottom_ok": bottom_ok, "counts": counts, "issues": (extra + issues)[:8]}
     except Exception as exc:  # noqa: BLE001
@@ -1183,7 +1231,8 @@ def _qa_note(qa: dict) -> str:
         return "chưa tự chấm được"
     bad = [lbl for k, lbl in (("count_ok", "thêm element"), ("layout_ok", "bố cục"), ("theme_ok", "chủ đề"),
                               ("old_gone_ok", "còn vật cũ"), ("handmade_ok", "trông AI"),
-                              ("clean_ok", "độ sạch"), ("edge_ok", "mép móng"), ("palette_ok", "bảng màu"), ("bottom_ok", "hàng dưới"))
+                              ("clean_ok", "độ sạch"), ("edge_ok", "mép móng"), ("palette_ok", "bảng màu"),
+                              ("abstract_ok", "hoạ tiết tượng hình"), ("wearable_ok", "khó đeo"), ("wear_ok", "ứng dụng thấp"), ("bottom_ok", "hàng dưới"))
            if not qa.get(k, True)]
     src = f" · AI chấm: {qa['source']}" if qa.get("source") else ""
     return f"tự chấm {qa.get('score', 0):g}/10" + (f" (lỗi: {', '.join(bad)})" if bad else " đạt") + src
