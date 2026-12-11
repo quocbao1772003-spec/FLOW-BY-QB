@@ -7,7 +7,7 @@ import { McpLinkCard } from "./music/McpLinkCard";
 import { ChromePairing } from "./ChromePairing";
 import { ConnectGuide } from "./ConnectGuide";
 import { useSessionStore } from "../store/session";
-import { extensionZipUrl, useExtensionVersion } from "../lib/extensionVersion";
+import { extensionZipUrl, extOutdated, useExtensionVersion } from "../lib/extensionVersion";
 
 // "Tài khoản Flow" tab — every Google Flow account connected through a
 // Chrome profile (agent: services/account_pool.py, routes/accounts.py).
@@ -366,6 +366,12 @@ export function AccountsPage() {
                   {data?.shared_pool && a.owner_name && <span>· {a.owner_name} kết nối</span>}
                   {a.extension_version && <span>· extension {a.extension_version}</span>}
                 </div>
+                {a.connected && extOutdated(a.extension_version, extVersion) && (
+                  <div className="account-card__line account-ext-old" role="alert">
+                    Extension cũ {a.extension_version} (mới {extVersion}): mở trang Extensions của trình duyệt
+                    đang chạy profile này, bấm Reload Flowboard Bridge.
+                  </div>
+                )}
                 {a.serving && a.serving.users.length > 0 && <ServingLine s={a.serving} />}
                 {a.connected && a.identified !== false && <MusicLine m={musicOf(a)} />}
                 {a.connected && a.identified !== false && (

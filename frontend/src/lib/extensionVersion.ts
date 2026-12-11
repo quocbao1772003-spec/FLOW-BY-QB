@@ -28,3 +28,14 @@ export function useExtensionVersion(): string | null {
 export function extensionZipUrl(version: string | null): string {
   return "/api/accounts/extension.zip" + (version ? `?v=${encodeURIComponent(version)}` : `?t=${Date.now()}`);
 }
+
+/** True when a connected profile runs an older Bridge than the server ships. */
+export function extOutdated(have: string | null | undefined, latest: string | null): boolean {
+  if (!have || !latest) return false;
+  const a = have.split(".").map(Number), b = latest.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0, y = b[i] || 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}

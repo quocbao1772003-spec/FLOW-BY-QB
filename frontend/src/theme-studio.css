@@ -1400,6 +1400,15 @@ a.account-panel__version-link:hover code {
   background: var(--surface-3);
 }
 
+.account-ext-old {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #8a4b00;
+  background: #fff3df;
+}
+
 .account-tag--accent {
   color: var(--accent-soft);
   background: var(--accent-tint);
