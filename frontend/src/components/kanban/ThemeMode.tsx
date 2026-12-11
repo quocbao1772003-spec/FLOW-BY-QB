@@ -24,7 +24,13 @@ export function ThemeMode({ collection, disabled, onChoice }: {
 }) {
   const [photo, setPhoto] = useState<{ preview: string; mediaId: string; busy: boolean; err: string } | null>(null);
   const [over, setOver] = useState(false);
-  const [text, setText] = useState("");
+  // Owner 11/12: chủ đề không bắt gõ — suy ra từ collection; người dùng chỉ
+  // sửa khi muốn, và ghi yêu cầu riêng ở ô "Mô tả thêm" (tuỳ chọn).
+  const autoTheme = themeFromCollection(collection.name || collection.key);
+  const [themeEdit, setThemeEdit] = useState<string | null>(null);
+  const [extra, setExtra] = useState("");
+  const themeTxt = (themeEdit ?? autoTheme).trim();
+  const text = (themeTxt + (extra.trim() ? `. Yêu cầu thêm: ${extra.trim()}` : "")).slice(0, 600);
   const [tpls, setTpls] = useState<NailTemplate[]>([]);
   const [tpl, setTpl] = useState("");
   const [job, setJob] = useState<TJob | null>(null);
@@ -136,9 +142,21 @@ export function ThemeMode({ collection, disabled, onChoice }: {
             </>}
           </div>
           <div className="kt-req">
-            <label className="kb-field"><span className="kb-field__l">Chủ đề + màu sắc</span>
-              <input className="kb-input" value={text} maxLength={200} placeholder="Vd: valentine, đỏ hồng"
-                onChange={(e) => setText(e.target.value)} disabled={lock} /></label>
+            <div className="kt-theme">
+              Chủ đề:{" "}
+              {themeEdit === null ? <>
+                <b>{autoTheme}</b> <small>(AI suy ra từ collection, bảng màu theo mùa)</small>{" "}
+                <button type="button" className="kt-theme__edit" disabled={lock} onClick={() => setThemeEdit(autoTheme)}>Sửa</button>
+              </> : <>
+                <input className="kb-input kt-theme__in" value={themeEdit} maxLength={80} autoFocus disabled={lock}
+                  aria-label="Chủ đề" onChange={(e) => setThemeEdit(e.target.value)} />
+                <button type="button" className="kt-theme__edit" disabled={lock} onClick={() => setThemeEdit(null)}>Theo collection</button>
+              </>}
+            </div>
+            <label className="kb-field"><span className="kb-field__l">Mô tả thêm <small>(tuỳ chọn)</small></span>
+              <textarea className="kb-input" rows={2} value={extra} maxLength={400}
+                placeholder="Để trống vẫn chạy. Vd: muốn tông đỏ rượu, không dùng hoạ tiết tim"
+                onChange={(e) => setExtra(e.target.value)} disabled={lock} /></label>
             <div className="kb-field">
               <span className="kb-field__l">Form móng <small>(khuôn móng trơn nền trắng Handora)</small></span>
               <div className="kt-tpls">
@@ -169,7 +187,7 @@ export function ThemeMode({ collection, disabled, onChoice }: {
               : job?.form ? "Đọc lại & viết lại thiết kế" : "AI đọc móng & viết thiết kế mới"}
           </button>
           {job?.analysis?.status === "failed" && <span className="kb-new__err">{job.analysis.step}</span>}
-          {!job && <span className="kb-new__hint">{!photo ? "Thả ảnh" : !text.trim() ? "Nhập chủ đề + màu" : !tpl ? "Chọn form móng" : "Sẵn sàng"} · AI đọc bố cục + kỹ thuật từng móng (chấm bi, cat-eye, french, hoạ tiết…).</span>}
+          {!job && <span className="kb-new__hint">{!photo ? "Thả ảnh" : !themeTxt ? "Nhập chủ đề" : !tpl ? "Chọn form móng" : "Sẵn sàng"} · AI đọc bố cục + kỹ thuật từng móng (chấm bi, cat-eye, french, hoạ tiết…).</span>}
         </div>
       </section>
 
@@ -319,4 +337,12 @@ export function ThemeMode({ collection, disabled, onChoice }: {
       )}
     </div>
   );
+}
+
+
+/** "Valentine Nails" -> "Valentine"; "Fall Collection 2026" -> "Fall 2026". */
+export function themeFromCollection(name: string): string {
+  const drop = new Set(["nail", "nails", "collection", "bst", "bộ", "sưu", "tập"]);
+  const t = name.split(/\s+/).filter((w) => w && !drop.has(w.toLowerCase())).join(" ");
+  return t || name.trim();
 }

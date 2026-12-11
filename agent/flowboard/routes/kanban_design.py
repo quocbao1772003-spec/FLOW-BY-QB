@@ -111,7 +111,7 @@ async def list_templates():
 
 class ThemeJobIn(BaseModel):
     media_id: str = Field(min_length=4, max_length=80)
-    theme: str = Field(min_length=2, max_length=200)
+    theme: str = Field(min_length=2, max_length=600)
     template: str = Field(min_length=3, max_length=40)
     collection_key: str = Field(min_length=2, max_length=10)
     collection_name: str = Field(default="", max_length=40)
@@ -131,7 +131,7 @@ async def create_theme_job(body: ThemeJobIn):
 
 
 class ThemeAnalyzeIn(BaseModel):
-    theme: str | None = Field(default=None, max_length=200)
+    theme: str | None = Field(default=None, max_length=600)
     template: str | None = Field(default=None, max_length=40)
 
 

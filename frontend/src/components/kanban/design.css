@@ -132,6 +132,12 @@
 .kt-photo>b{font-size:12.5px;color:var(--fg-1)}
 .kt-photo>small{font-size:11px;color:var(--fg-4)}
 .kt-req{display:flex;flex-direction:column;gap:12px;min-width:0}
+.kt-theme{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--fg-2)}
+.kt-theme b{color:var(--fg-1)}
+.kt-theme small{color:var(--fg-3)}
+.kt-theme__in{flex:1 1 160px;min-width:120px;padding:4px 8px}
+.kt-theme__edit{background:none;border:0;padding:2px 4px;color:var(--accent-soft,#f08ab0);cursor:pointer;font-size:12px;text-decoration:underline}
+.kt-theme__edit:disabled{opacity:.5;cursor:default}
 .kt-tpls{display:flex;flex-wrap:wrap;gap:10px}
 .kt-tplg{display:flex;flex-direction:column;gap:5px}
 .kt-tplg>span{font-size:11.5px;color:var(--fg-3);font-weight:600}
