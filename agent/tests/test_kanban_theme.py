@@ -67,6 +67,9 @@ def test_finalize_bottom_row_is_shuffled_handora_order():
         bx = np.where(m)[1].mean()
         assert bx < (b["x1"] - b["x0"]) / 2  # not mirrored: the dot stays on the left
     assert kt.bottom_check(png, key, list(kt.BOTTOM_ORDER))
+    # the same row checked against another shuffle fails
+    other = [1, 2, 3, 4, 0] if list(kt.BOTTOM_ORDER) != [1, 2, 3, 4, 0] else [4, 0, 1, 2, 3]
+    assert not kt.bottom_check(png, key, other)
     # background outside the nails is the flat Handora #F9F4F6
     assert tuple(a[5, 5]) == (249, 244, 246) and tuple(a[1070, 1070]) == (249, 244, 246)
 

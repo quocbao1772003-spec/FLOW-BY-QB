@@ -756,25 +756,44 @@ def edge_check(png: bytes, key: str) -> tuple[bool, list[str]]:
     return not issues, issues
 
 
+BOTTOM_RATIO = 1.25  # good images (real NB/GPT batches) score <= 1.13, swapped/copied rows >= 3.7
+
+
+def _nail_feats(a: np.ndarray, bg: np.ndarray, n: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Pattern (nail cropped tight, 16x32) + colour histogram of the nail pixels: survives a few px of drift."""
+    pad = 12
+    c = a[max(0, n["y0"] - pad):n["y1"] + pad, max(0, n["x0"] - pad):n["x1"] + pad]
+    m = np.abs(c - bg).sum(2) > 30
+    ys, xs = np.where(m)
+    if len(xs) > 50:
+        c, m = c[ys.min():ys.max() + 1, xs.min():xs.max() + 1], m[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    g = np.asarray(Image.fromarray(c.astype(np.uint8)).resize((16, 32), Image.BILINEAR), np.float32).ravel() / 255
+    px = c[m] if m.sum() > 50 else c.reshape(-1, 3)
+    h = np.histogramdd(px, bins=(4, 4, 4), range=((0, 256),) * 3)[0].ravel()
+    return g, h / max(h.sum(), 1.0)
+
+
 def bottom_check(png: bytes, key: str, order: list[int]) -> bool:
-    """Code check: every bottom nail shows the top design ``order[j]`` (not its own column's design)."""
-    im = Image.open(io.BytesIO(png)).convert("RGB")
+    """Code check: the bottom row shows the top designs in ``order`` (bottom j = top order[j]).
+
+    Compares the whole row at once: the asked permutation must cost about as little as the best of all 120
+    permutations. Look-alike nails (3 plain ones) swap freely; a copied or shuffled row costs several times more.
+    """
+    import itertools
+
+    if any(order[j] == j for j in range(5)):
+        return False
+    a = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"), np.float32)
+    bg = np.median(a[:30, :30].reshape(-1, 3), 0)
     tpl = template(key)
     tops = sorted([x for x in tpl["nails"] if x["row"] == "top"], key=lambda x: x["x0"])
     bots = sorted([x for x in tpl["nails"] if x["row"] == "bottom"], key=lambda x: x["x0"])
-
-    def vec(n):
-        c = im.crop((n["x0"], n["y0"], n["x1"], n["y1"])).resize((24, 48), Image.BILINEAR)
-        return np.asarray(c, np.float32).ravel()
-    tv = [vec(n) for n in tops]
-    for j, n in enumerate(bots):
-        b = vec(n)
-        d = [float(np.abs(b - t).mean()) for t in tv]
-        # look-alike designs (e.g. 3 plain nails) are interchangeable: the asked design only has to be about as
-        # close as the closest one (real misplacements of a motif nail are 10+ apart)
-        if d[order[j]] > min(d) + max(4.0, 0.4 * min(d)):
-            return False
-    return all(order[j] != j for j in range(5))
+    tf = [_nail_feats(a, bg, n) for n in tops]
+    bf = [_nail_feats(a, bg, n) for n in bots]
+    d = np.array([[float(np.abs(b[0] - t[0]).mean() + 0.5 * np.abs(b[1] - t[1]).sum()) for t in tf] for b in bf])
+    best = min(sum(d[j, p[j]] for j in range(5)) for p in itertools.permutations(range(5)))
+    asked = sum(d[j, order[j]] for j in range(5))
+    return asked <= best * BOTTOM_RATIO + 1e-6
 
 
 async def qa_check(job: dict, mid: str) -> dict:
