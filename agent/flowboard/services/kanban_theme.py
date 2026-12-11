@@ -32,6 +32,7 @@ import asyncio
 import io
 import json
 import logging
+import random
 import re
 import secrets
 from functools import lru_cache
@@ -637,6 +638,7 @@ async def _run_variant(job_id: str, v: str) -> None:
             fix = "; ".join(qa.get("issues") or []) or "keep the original layout of every nail, add nothing"
             await kd._set_var(job_id, v, step=f"Tự chấm trượt ({_qa_note(qa)}) — tạo lại lần {k + 1}/{MAX_RETRY}",
                               qa_first=tries[0])
+            await asyncio.sleep(random.uniform(30, 60))  # space image requests 30-60 s (Flow anti-abuse)
             try:
                 mid2, used2, note2, extra2 = await _make(job_id, kd.load(job_id), v, fix)
                 await kd._set_var(job_id, v, step=f"AI tự chấm lần {k + 2}")
