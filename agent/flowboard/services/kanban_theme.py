@@ -110,7 +110,7 @@ def create(media_id: str, theme: str, template_key: str, collection_key: str, co
     job = {"id": jid, "mode": "theme", "created_at": kb.iso(kb.now()), "user_id": users.current_user_id.get(),
            "collection": {"key": collection_key.strip().upper(), "name": collection_name.strip()},
            "inputs": [media_id], "theme": theme.strip()[:600], "template": tpl["key"],
-           "form": None, "analysis": {"status": "running", "step": "AI đang đọc 5 móng"}, "variants": {}}
+           "form": None, "analysis": {"status": "running", "step": "AI đang đọc ảnh mẫu"}, "variants": {}}
     kd._save(job)
     kd._spawn(jid, "analyze", _analyze(jid))
     return job
@@ -122,72 +122,230 @@ def reanalyze(job_id: str, theme: Optional[str] = None, template_key: Optional[s
         job["theme"] = theme.strip()[:200]
     if template_key:
         job["template"] = template(template_key)["key"]
-    job["analysis"] = {"status": "running", "step": "AI đang đọc 5 móng"}
+    job["analysis"] = {"status": "running", "step": "AI đang đọc ảnh mẫu"}
     kd._save(job)
     kd._spawn(job_id, "analyze", _analyze(job_id))
     return job
 
 
+_PHOTO_ROW5 = ("Photo 1 shows an existing nail design: 5 nails of one hand (it can be a hand, a tray, a box or 10 "
+               "nails - then read ONE row / hand of 5; the background does not matter).")
+_PHOTO_TRAY = ("Photo 1 is a white-background TRAY of 10 nails in 2 rows x 5 (thumb on the left -> pinky on the right "
+               "in both rows). The bottom row repeats the 5 top-row designs (here: {bmap}). Read the TOP ROW as the 5 "
+               "designs, thumb -> pinky; the 10-nail layout itself is kept exactly as in photo 1.")
+
 _ANALYZE = (
-    "You are a senior press-on nail designer for Handora Nails. Photo 1 shows an existing nail design: 5 nails of "
-    "one hand (it can be a hand, a tray, a box or 10 nails - then read ONE row / hand of 5; the background does "
-    "not matter).\nRequest: redesign it for the collection {coll} - theme + colours \"{theme}\" - on a {shape} "
-    "{length} press-on form.\n"
-    "The theme usually comes from the collection name only: when it names no colours, choose the palette the "
-    "season / occasion of that collection calls for (e.g. Valentine -> reds, pinks, nude; Fall -> rust, olive, "
-    "mustard). Text after 'Yêu cầu thêm:' is the user's own wish (colours, motifs to use or avoid) and wins.\n"
-    "GOLDEN RULE (Owner 11/12): the new set keeps 80-90% of the ORIGINAL layout. It is a RECOLOUR of the same "
-    "design with a few motifs swapped - never a new design. Elements are never added: a nail with no motif in "
-    "the original gets NO motif in the redesign (a shell-ridge / marble / chrome / ombre / plain nail only "
-    "changes colour). The number of elements on each nail stays exactly the same.\n"
+    "You are a senior press-on nail designer for Handora Nails. {photo}\n"
+    "Request: redesign it for the collection {coll} - theme \"{theme}\" - on a {shape} {length} press-on form.\n"
+    "The theme usually comes from the collection name only: when it names no colours, choose palettes that fit the "
+    "season / occasion. Text after 'Yêu cầu thêm:' is the user's own wish (colours, motifs to use or avoid) and "
+    "wins.\n"
+    "RULE (Owner 11/12 v2): every option is ONE DISTINCT SUB-THEME (a mini story) inside the collection's big theme "
+    "- e.g. Valentine: vintage love letters / roses & ribbons / pastel candy hearts / cupid & arrows / champagne "
+    "date night - with its OWN element set and its OWN palette. The LAYOUT of the original is kept exactly: same "
+    "5 nails, same base technique per nail (french, cuff, ridges, marble, cat-eye, chrome, ombre, blots... only "
+    "recoloured), same element places, sizes and counts, same ROLE of every nail (hero / main nail, filler / "
+    "scattered nail, pattern nail, plain nail) and the same variety across the set. Only the OBJECTS change: "
+    "every motif / charm / painted object of the original is REPLACED by a new object that means something in "
+    "the option's sub-theme (an autumn leaf -> a love-letter envelope; a 3D star charm -> a 3D bow charm). Never "
+    "keep an old object and only recolour it. Tiny neutral accents (gold foil flakes, studs, pearls, plain dots, "
+    "rhinestones) may stay as accents (recoloured) but are never the option's main element. Nothing is added: a "
+    "nail with no element in the original gets no element (only its base technique in the new colours); every "
+    "count stays exactly the same.\n"
     "STEP 1 - READ every nail, thumb -> pinky: base colour and finish (cream / jelly / shimmer / cat-eye / chrome / "
     "glitter / matte), technique (french, ombre, marble, sculpted ridges / shell, dots, lines...) and list EVERY "
     "separate element (a painted motif, a charm, a stone, a pearl, a foil cluster, a dot group) with its count, "
-    "size, exact place and how it is made (thin hand-painted line art / filled hand-painted / 3D charm / foil / "
-    "stone). A texture that covers the nail or a part of it (shell ridges, sculpted chrome cuff, marble veins, "
-    "ombre, cat-eye, blooming blots) is NOT an element - it belongs to the base and is only recoloured. Describe "
-    "places only with nail words: cuticle / mid-nail / free edge (tip) and left / right as seen with the cuticle "
-    "at the TOP (in a hand photo with fingers up the free edge is at the top of the photo - convert it).\n"
-    "STEP 2 - DECIDE per element, one of: \"recolor\" (keep the element exactly, only recolour it to the palette - "
-    "the default for neutral elements: gold foil flakes, stones, pearls, studs, dots, abstract lines) or "
-    "\"swap\" (ONLY for a motif that clearly belongs to the OLD theme, e.g. an autumn leaf, a pumpkin, a "
-    "snowflake, a leaf vine, a star / sparkle drawing that is the nail's hero): it becomes ONE equivalent motif "
-    "of the new collection with the SAME place, SAME size, SAME count, SAME stroke weight and SAME technique (a "
-    "thin line-art star -> ONE thin line-art heart of the same size; a sculpted gold leaf vine -> a sculpted gold "
-    "rose vine of the same size; never an extra arrow, never extra scattered hearts). Swapped motifs across the "
-    "set should tell one story of the new collection (element_map); only well-known readable symbols, all "
-    "hand-painted (never printed / sticker look). A neutral element keeps its object and only changes colour.\n"
-    "STEP 3 - WRITE AT LEAST 3 OPTIONS (Owner 11/12), each a complete redesign of the same 5 nails: same base "
-    "technique and layout, recoloured to its own 4-5 colour palette (plus white / nude if the original has a "
-    "white / nude base), elements exactly as decided in step 2 and nothing else. A swap is a FULL REPLACEMENT (no "
-    "seeds, veins, stems or old outline left). Name the new object plainly in 'new' and never mention the old "
-    "object there. The options must be CLEARLY different directions: no two options share the same colour family "
-    "as their main colour. Option 1 = the classic reading of the theme (e.g. Valentine: wine red + rose pink). "
-    "Options 2 and 3 must NOT use the obvious theme colours as their main colours (e.g. Valentine without red / "
-    "pink: nude + chocolate + gold, lavender + silver, milk white + black + champagne). Option 3 = a fashion-forward "
-    "/ trending direction. If the request has 'Yêu cầu thêm:' with colours, one option follows those colours "
-    "exactly. Each option may swap motifs differently, but always 1:1 as in step 2.\n"
+    "size, exact place and how it is made (thin hand-painted line art / filled hand-painted / 3D charm / sculpted "
+    "relief / foil / stone). A texture that covers the nail or a part of it (shell ridges, sculpted chrome cuff, "
+    "marble veins, ombre, cat-eye, blooming blots) is NOT an element - it belongs to the base and is only "
+    "recoloured. Describe places only with nail words: cuticle / mid-nail / free edge (tip) and left / right as "
+    "seen with the cuticle at the TOP.\n"
+    "STEP 2 - per element: \"swap\" (every motif / charm / painted object - the default) or \"recolor\" (only the "
+    "tiny neutral accents above). A swap is a FULL 1:1 REPLACEMENT: same place, same size, same count, same "
+    "technique (thin line art -> thin line art; 3D charm -> 3D charm; sculpted relief -> sculpted relief), no part "
+    "of the old object left (no seed, vein, leaf, stem, star point). Only well-known readable symbols, "
+    "hand-painted or hand-sculpted with real gel (never printed / sticker / vector look).\n"
+    "STEP 3 - WRITE EXACTLY 3 OPTIONS = 3 different sub-themes, each a complete redesign of the same 5 nails. Per "
+    "option first make the conversion table old -> new for the whole set (element_map: every swapped object with "
+    "its role). Hard rules: (a) the 3 options share NO new object (if option 1 uses hearts, options 2 and 3 do "
+    "not); (b) each option's main colour family differs; (c) option 1 = the classic reading of the theme, options "
+    "2 and 3 more fashion-forward and NOT using the obvious theme colours as main colours (Valentine: e.g. nude + "
+    "chocolate + gold, lavender + silver, milk white + black + champagne); (d) every option replaces every motif "
+    "object - an option that only recolours is wrong. Name the new object plainly in 'new' and never mention the "
+    "old object there. If the request has 'Yêu cầu thêm:' with colours, one option follows those colours.\n"
+    "{fix}"
     "Reply with JSON only:\n"
-    '{{"story_old_vi": "<bộ cũ kể chuyện gì, 1 câu>", "options": [3 x {{"name_vi": "<tên phương án ngắn, tiếng '
-    'Việt>", "mood_vi": "<1 câu cảm giác của phương án>", "story_new_vi": "<bộ mới kể chuyện gì trong collection, '
-    '1 câu>", "element_map": [{{"old": "<English>", "old_vi": "<element cũ>", "role": "hero|filler|pattern|accent|'
-    'stone|plain", "new": "<English>", "new_vi": "<element mới>", "why_vi": "<vì sao hợp collection>"}}] (only the '
-    'swapped motifs), "palette": [{{"hex": "#RRGGBB", "name": "<English colour name>"}}] (4-5), '
-    '"theme_vi": "<chủ đề, tiếng Việt>", "summary_vi": "<tóm tắt thiết kế mới, 1-2 câu tiếng Việt>", '
-    '"nails": [5 x {{"finger": "thumb|index|middle|ring|pinky", "hero": true|false (true = this nail carries the '
-    'set main / accent motif that the other nails do not have, e.g. the 3D hearts; plain or pattern-only nails = '
-    'false), "technique": "{tech}", "base_vi": "<nền + kỹ thuật gốc → màu mới, tiếng Việt ngắn>", "orig_vi": '
-    '"<móng gốc, tiếng Việt ngắn>", "orig": "<English, original nail>", "elements": [{{"old": "<English: count + '
-    'size + technique + object>", "old_vi": "<tiếng Việt>", "count": <int>, "place": "<cuticle|mid-nail|free '
-    'edge|left|right ...>", "action": "recolor|swap", "new": "<English: same count + size + technique + new '
-    'object; for recolor = same object in its new colour>", "new_vi": "<tiếng Việt>"}}] ([] when the nail has no '
-    'element), "new": "<English 15-40 words: the redesigned nail, base + exactly its elements and their place>", '
-    '"new_vi": "<móng mới, tiếng Việt ngắn>", "colors": ["#RRGGBB", ...] (this option palette hex only)}}]}}]}}'
+    '{{"story_old_vi": "<bộ cũ kể chuyện gì, 1 câu>", "options": [3 x {{"name_vi": "<tên chủ đề con ngắn, tiếng '
+    'Việt>", "main_element_vi": "<element chính của chủ đề con, tiếng Việt ngắn>", "mood_vi": "<1 câu cảm giác>", '
+    '"story_new_vi": "<chủ đề con kể chuyện gì, 1 câu>", "element_map": [{{"old": "<English>", "old_vi": "<element '
+    'cũ>", "role": "hero|filler|pattern|accent|stone|plain", "new": "<English>", "new_vi": "<element mới>", '
+    '"why_vi": "<vì sao hợp chủ đề con>"}}] (every swapped object), "palette": [{{"hex": "#RRGGBB", "name": '
+    '"<English colour name>"}}] (4-5), "theme_vi": "<chủ đề con, tiếng Việt>", "summary_vi": "<tóm tắt thiết kế '
+    'mới, 1-2 câu tiếng Việt>", "nails": [5 x {{"finger": "thumb|index|middle|ring|pinky", "hero": true|false '
+    '(true = this nail carries the set main / accent motif that the other nails do not have; plain or '
+    'pattern-only nails = false), "technique": "{tech}", "base_vi": "<nền + kỹ thuật gốc → màu mới, tiếng Việt '
+    'ngắn>", "orig_vi": "<móng gốc, tiếng Việt ngắn>", "orig": "<English, original nail>", "elements": [{{"old": '
+    '"<English: count + size + technique + object>", "old_vi": "<tiếng Việt>", "count": <int>, "place": '
+    '"<cuticle|mid-nail|free edge|left|right ...>", "action": "swap|recolor", "new": "<English: same count + size '
+    '+ technique + new object; for recolor = same accent in its new colour>", "new_vi": "<tiếng Việt>"}}] ([] when '
+    'the nail has no element), "new": "<English 15-40 words: the redesigned nail, base + exactly its elements and '
+    'their place>", "new_vi": "<móng mới, tiếng Việt ngắn>", "colors": ["#RRGGBB", ...] (this option palette hex '
+    'only)}}]}}]}}'
 )
+
+# words that do not name the object ("gold rose petal outline" -> rose petal)
+_GENERIC = {"outline", "charm", "motif", "drawing", "art", "accent", "cluster", "group", "detail", "design",
+            "relief", "piece", "shape", "line", "decal", "sticker", "embellishment", "element"}
+_NEUTRAL = {"flake", "foil", "stud", "pearl", "dot", "rhinestone", "stone", "gem", "crystal", "bead", "glitter",
+            "fleck", "speck", "caviar", "sparkle", "shimmer", "chrome", "dust"}
+
+
+def obj_words(txt: Any) -> set[str]:
+    """The object a description names = its last non-generic word, singular ("2 tiny gold rose petal outlines"
+    -> {"petal"}, "1 love-letter envelope charm" -> {"envelope"})."""
+    ws = [w[:-1] if w.endswith("s") and not w.endswith("ss") else w for w in re.findall(r"[a-z]+", str(txt or "").lower())]
+    ws = [w for w in ws if w not in _GENERIC]
+    return {ws[-1]} if ws else set()
+
+
+def options_issues(options: list[dict]) -> list[str]:
+    """Owner 11/12 v2, checked by code on the AI's options: 3 sub-themes, no shared new object, every motif
+    object replaced (no recolour-only option), no old object named again in the new one."""
+    issues: list[str] = []
+    if len(options) < 3:
+        issues.append(f"only {len(options)} option(s); write exactly 3 sub-themes")
+    news: list[set[str]] = []
+    for k, o in enumerate(options[:3]):
+        new: set[str] = set()
+        for n in o.get("nails") or []:
+            for e in n.get("elements") or []:
+                old_w = obj_words(e.get("old")) - _NEUTRAL
+                if e.get("action") == "swap":
+                    nw = obj_words(e.get("new"))
+                    new |= nw - _NEUTRAL
+                    if old_w and old_w <= nw:
+                        issues.append(f"option {k + 1}: '{e.get('new')}' still names the old object "
+                                      f"({'/'.join(sorted(old_w))}) - replace it by a new sub-theme object")
+                elif old_w:
+                    issues.append(f"option {k + 1}: '{e.get('old')}' is only recoloured - swap it for a "
+                                  "sub-theme object")
+        news.append(new)
+    for x in range(len(news)):
+        for y in range(x + 1, len(news)):
+            same = news[x] & news[y]
+            if same:
+                issues.append(f"options {x + 1} and {y + 1} share {', '.join(sorted(same))} - every sub-theme "
+                              "needs its own objects")
+    return issues[:8]
+
 
 # Handora white-photo standard (Ersa rule 30/11 = mode A rule 6 "bottom row: the same 5 designs shuffled, never
 # the same design in the same column"): bottom column j wears top design BOTTOM_ORDER[j] (C, E, A, B, D).
 BOTTOM_ORDER = (2, 4, 0, 1, 3)
+
+
+def _bands(v, minlen: int) -> list[tuple[int, int]]:
+    out, on = [], None
+    for i, x in enumerate(list(v) + [False]):
+        if x and on is None:
+            on = i
+        if not x and on is not None:
+            if i - on >= minlen:
+                out.append((on, i))
+            on = None
+    return out
+
+
+def tray_boxes(raw: bytes) -> Optional[tuple[np.ndarray, np.ndarray, list[list[tuple[int, int, int, int]]]]]:
+    """A white tray photo of 10 nails (2 rows x 5) -> (rgb, ink, [top 5 boxes, bottom 5 boxes]) on a 1000 px
+    copy; None when the photo is not such a tray. Nails often touch: each row is cut at its 4 narrowest necks."""
+    import cv2
+
+    im = Image.open(io.BytesIO(raw)).convert("RGB")
+    sc = 1000 / max(im.size)
+    im = im.resize((max(1, round(im.width * sc)), max(1, round(im.height * sc))))
+    a = np.asarray(im).astype(np.int16)
+    H, W = a.shape[:2]
+    c = np.concatenate([a[:15, :15].reshape(-1, 3), a[:15, -15:].reshape(-1, 3), a[-15:, :15].reshape(-1, 3),
+                        a[-15:, -15:].reshape(-1, 3)])
+    bgc = np.median(c, 0)
+    if float(np.abs(c - bgc).sum(1).mean()) > 25:  # not a flat background (hand / box photo)
+        return None
+    ink = np.abs(a - bgc).sum(2) > 30
+    ink = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(bool)
+    rows = sorted(_bands(ink.sum(1) > max(3, 0.01 * W), H // 12), key=lambda r: r[0] - r[1])[:2]
+    if len(rows) < 2 or min(r[1] - r[0] for r in rows) < 0.6 * max(r[1] - r[0] for r in rows):
+        return None
+    out = []
+    for y0, y1 in sorted(rows):
+        prof = ink[y0:y1].sum(0).astype(float)
+        xs = np.where(prof > 2)[0]
+        if not len(xs):
+            return None
+        x0, x1 = int(xs[0]), int(xs[-1]) + 1
+        pr = np.convolve(prof, np.ones(7) / 7, "same")
+        mind = 0.09 * (x1 - x0)
+        cand = sorted((x for x in range(x0 + int(mind), x1 - int(mind)) if pr[x] <= pr[x - 1] and pr[x] <= pr[x + 1]),
+                      key=lambda x: pr[x])
+        cuts: list[int] = []
+        for x in cand:
+            if all(abs(x - q) >= mind for q in cuts):
+                cuts.append(x)
+            if len(cuts) == 4:
+                break
+        if len(cuts) < 4:
+            return None
+        e = [x0] + sorted(cuts) + [x1]
+        out.append([(e[k], y0, e[k + 1], y1) for k in range(5)])
+    return a, ink, out
+
+
+def _feats(a: np.ndarray, ink: np.ndarray, box: tuple[int, int, int, int]) -> tuple[np.ndarray, np.ndarray]:
+    """Pattern (nail cropped tight, 16x32) + colour histogram: compares designs across nails of other sizes."""
+    x0, y0, x1, y1 = box
+    c, m = a[y0:y1, x0:x1], ink[y0:y1, x0:x1]
+    ys, xs = np.where(m)
+    if len(xs) > 50:
+        c, m = c[ys.min():ys.max() + 1, xs.min():xs.max() + 1], m[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    g = np.asarray(Image.fromarray(c.astype(np.uint8)).resize((16, 32), Image.BILINEAR), np.float32).ravel() / 255
+    px = c[m] if m.sum() > 50 else c.reshape(-1, 3)
+    h = np.histogramdd(px, bins=(4, 4, 4), range=((0, 256),) * 3)[0].ravel()
+    return g, h / max(h.sum(), 1.0)
+
+
+def _cost(tf: list, bf: list) -> np.ndarray:
+    return np.array([[float(np.abs(b[0] - t[0]).mean() + 0.5 * np.abs(b[1] - t[1]).sum()) for t in tf] for b in bf])
+
+
+def _best_perm(d: np.ndarray) -> tuple[list[int], float]:
+    from itertools import permutations
+
+    best = min(permutations(range(5)), key=lambda q: sum(d[j, q[j]] for j in range(5)))
+    return list(best), float(sum(d[j, best[j]] for j in range(5)))
+
+
+def read_tray(raw: bytes) -> Optional[list[int]]:
+    """Owner 11/12 v2: the original is a 10-nail tray -> which top design each bottom nail repeats
+    (``order[j]`` = top column shown in bottom column j, may be its own column). None = not a tray."""
+    t = tray_boxes(raw)
+    if t is None:
+        return None
+    a, ink, (top, bot) = t
+    return _best_perm(_cost([_feats(a, ink, x) for x in top], [_feats(a, ink, x) for x in bot]))[0]
+
+
+def is_tray(job: dict) -> bool:
+    return job.get("layout") == "tray10" and isinstance(job.get("src_order"), list)
+
+
+def job_order(job: dict) -> list[int]:
+    """Bottom row of the new set: a tray original keeps its own order (every nail stays at its place);
+    a 5-nail original gets the Handora shuffle."""
+    if is_tray(job):
+        o = [int(x) for x in job["src_order"]]
+        if sorted(o) == [0, 1, 2, 3, 4]:
+            return o
+    return form_order(job.get("form") or {})
 
 
 def _heroes_apart(order, heroes) -> bool:
@@ -299,7 +457,8 @@ def _norm_form(d: dict) -> dict:
             "summary_vi": str(d.get("summary_vi") or "")[:400], "nails": nails, "element_map": emap,
             "bottom_order": norm_order(d.get("bottom_order"), hero_flags(nails)),
             "story_old_vi": str(d.get("story_old_vi") or "")[:200], "story_new_vi": str(d.get("story_new_vi") or "")[:200],
-            "option_name_vi": str(d.get("option_name_vi") or "")[:60], "mood_vi": str(d.get("mood_vi") or "")[:160]}
+            "option_name_vi": str(d.get("option_name_vi") or "")[:60], "mood_vi": str(d.get("mood_vi") or "")[:160],
+            "main_element_vi": str(d.get("main_element_vi") or "")[:80]}
 
 
 def parse_options(d: dict) -> list[dict]:
@@ -312,6 +471,7 @@ def parse_options(d: dict) -> list[dict]:
         f = _norm_form({**o, "story_old_vi": d.get("story_old_vi") or o.get("story_old_vi")})
         f["option_name_vi"] = str(o.get("name_vi") or "")[:60]
         f["mood_vi"] = str(o.get("mood_vi") or "")[:160]
+        f["main_element_vi"] = str(o.get("main_element_vi") or "")[:80]
         out.append(f)
     return out
 
@@ -326,25 +486,45 @@ async def _analyze(job_id: str) -> None:
             raise RuntimeError("không đọc được ảnh đã tải lên")
         tpl = template(job["template"])
         coll = job.get("collection") or {}
-        sysp = _ANALYZE.format(theme=job["theme"], shape=tpl["shape"], length=tpl["length"],
-                               coll=f"{coll.get('name') or coll.get('key') or ''} ({coll.get('key', '')})",
-                               tech="|".join(kd.TECHNIQUES))
-        form, last = None, ""
-        for _ in range(2):
+        try:
+            src_order = await asyncio.to_thread(read_tray, Path(paths[0]).read_bytes())
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("tray read failed: %s", exc)
+            src_order = None
+        if src_order:
+            bmap = ", ".join(f"bottom {FINGERS[j]} = top {FINGERS[t]}" for j, t in enumerate(src_order))
+            photo = _PHOTO_TRAY.format(bmap=bmap)
+        else:
+            photo = _PHOTO_ROW5
+
+        def sysp(fix: str) -> str:
+            return _ANALYZE.format(photo=photo, theme=job["theme"], shape=tpl["shape"], length=tpl["length"],
+                                   coll=f"{coll.get('name') or coll.get('key') or ''} ({coll.get('key', '')})",
+                                   tech="|".join(kd.TECHNIQUES), fix=fix)
+        best, last, fix = None, "", ""
+        for _ in range(3):
             try:
-                text = await run_llm("vision", "Read the 5 nails and write the redesign JSON.", system_prompt=sysp,
+                text = await run_llm("vision", "Read the nails and write the redesign JSON.", system_prompt=sysp(fix),
                                      attachments=paths[:1], timeout=420.0)
                 m = re.search(r"\{.*\}", text or "", re.S)
-                if m:
-                    options = parse_options(json.loads(m.group(0)))
-                    form = options[0]
+                if not m:
+                    last = "AI không trả JSON"
+                    continue
+                opts = parse_options(json.loads(m.group(0)))
+                iss = options_issues(opts)
+                if best is None or len(iss) < len(best[1]):
+                    best = (opts, iss)
+                if not iss:
                     break
-                last = "AI không trả JSON"
+                # Owner 11/12 v2: 3 sub-themes with their own objects - ask again with what is wrong
+                fix = "FIX the previous answer (it broke the rules): " + "; ".join(iss) + ".\n"
             except Exception as exc:  # noqa: BLE001
                 last = str(exc)[:200]
                 logger.warning("theme analyze failed: %s", exc)
-        if form is None:
+        if best is None:
             raise RuntimeError(last or "AI không đọc được ảnh")
+        options, opt_issues = best
+        form = options[0]
 
         from flowboard.services import llm_queue
 
@@ -354,8 +534,14 @@ async def _analyze(job_id: str) -> None:
             j["form"] = form
             j["options"] = options
             j["option"] = 0
-            j["analysis"] = {"status": "done", "step": f"AI đã viết {len(options)} phương án" + (f" · {src}" if src else ""),
-                             "source": src, "at": kb.iso(kb.now())}
+            j["layout"] = "tray10" if src_order else "row5"
+            j["src_order"] = src_order
+            lay = "khay 10 móng" if src_order else "5 móng"
+            j["analysis"] = {"status": "done", "source": src, "at": kb.iso(kb.now()),
+                             "step": f"AI đã viết {len(options)} chủ đề con · ảnh {lay}"
+                             + (" · cần xem: " + "; ".join(opt_issues)[:160] if opt_issues else "")
+                             + (f" · {src}" if src else ""),
+                             "options_check": {"ok": not opt_issues, "issues": opt_issues}}
         await kd._update(job_id, f)
     except Exception as exc:  # noqa: BLE001
         logger.exception("theme analyze")
@@ -402,12 +588,18 @@ def _nail_spec(i: int, n: dict) -> str:
     return head + f" - elements on this nail, {orig_count(n)} in total and nothing else: " + "; ".join(parts) + "."
 
 
-def _bottom_text(form: dict) -> str:
+def _bottom_text(form: dict, order: Optional[list[int]] = None, tray: bool = False) -> str:
     """Owner 11/12: the image model paints the bottom row itself = the same 5 designs SHUFFLED (Handora rule:
-    every design changes column, no two main nails side by side); code never copies the top row down."""
-    order = form_order(form)
+    every design changes column, no two main nails side by side); code never copies the top row down.
+    A 10-nail tray original (v2) keeps its own bottom row: every nail stays where it is in Image 2."""
+    order = order or form_order(form)
     parts = [f"bottom {FINGERS[j]} (column {j + 1}) = the design of the top {FINGERS[t]} (top column {t + 1})"
              for j, t in enumerate(order)]
+    if tray:
+        return ("BOTTOM ROW: keep Image 2's bottom row exactly - every bottom nail is the redesign of the bottom "
+                "nail at the SAME place in Image 2, which repeats a top design: " + "; ".join(parts) + ". Each "
+                "design is redrawn to fit its nail's size and outline (same base, same elements, same counts and "
+                "relative places, cuticle up, pointed free edge down, never mirrored, never stretched). ")
     return ("BOTTOM ROW: paint the SAME 5 top-row designs again but SHUFFLED to other columns, exactly: "
             + "; ".join(parts) + ". Each design is redrawn to fit its new nail's size and outline (same base, same "
             "elements, same counts and relative places, cuticle end up, pointed free edge down, never mirrored, "
@@ -416,6 +608,8 @@ def _bottom_text(form: dict) -> str:
 
 def design_prompt(job: dict, fix: str = "") -> str:
     form, tpl = job["form"], template(job["template"])
+    tray = is_tray(job)
+    sub = form.get("option_name_vi") or form.get("theme_vi")
     pal = ", ".join(f"{p['hex']}{(' ' + p['name']) if p['name'] else ''}" for p in form["palette"]) or "theme colours"
     top = " | ".join(_nail_spec(i, n) for i, n in enumerate(form["nails"]))
     cat = any(n["technique"] == "cateye" for n in form["nails"])
@@ -424,24 +618,33 @@ def design_prompt(job: dict, fix: str = "") -> str:
         "2 rows x 5 (thumb largest on the left -> pinky smallest on the right), cuticle at the top, free edge at "
         "the bottom, '@Handoranails.com' at the bottom. Keep every nail exactly as it is: same outline, "
         f"{tpl['shape']} shape, size, length, position and spacing; keep the background and the text unchanged. "
-        "Image 2 shows the ORIGINAL 5-nail design (thumb -> pinky). Paint the TOP ROW of Image 1 as a faithful "
-        "RECOLOUR of Image 2, nail by nail: keep 80-90% of each nail's layout exactly (same base technique, same "
-        "french / cuff / ridges / marble / blots in the same place and size, same element positions, sizes and "
-        "counts); never copy Image 2's colours, background, hand or skin. "
+        + ("Image 2 shows the ORIGINAL tray of 10 nails (2 rows x 5, thumb -> pinky in both rows); every nail of "
+           "Image 1 is the redesign of the nail at the SAME place in Image 2. " if tray else
+           "Image 2 shows the ORIGINAL 5-nail design (thumb -> pinky). ")
+        + "Paint the TOP ROW of Image 1 as a REDESIGN of Image 2's top row, nail by nail, in the sub-theme below: "
+        "keep each nail's LAYOUT exactly (same base technique, same french / cuff / ridges / marble / blots in the "
+        "same place and size, same element positions, sizes and counts, same role of every nail) but replace the "
+        "objects as listed - none of Image 2's old objects may remain, not even recoloured; never copy Image 2's "
+        "colours, background, hand or skin. "
         "NEVER ADD ANYTHING: no element that is not listed below - no extra hearts, arrows, dots, sparkles, "
-        "petals or stickers; a nail listed with no motif stays without motif. Swapped motifs are complete, plain "
-        "theme objects (no seed, leaf, vein, stem or outline of the old object left). "
+        "petals or stickers; a nail listed with no motif stays without motif. New objects are complete, plain "
+        "sub-theme objects (no seed, leaf, vein, stem, star point or outline of the old object left). "
         "Paint ONLY inside the existing nail outlines. "
-        + _bottom_text(form)
-        + f"Theme: {job.get('theme') or form.get('theme_vi')}. "
-        + (f"Swapped motifs (old -> new, use exactly these): {_map_text(form)}. " if form.get("element_map") else "")
+        + _bottom_text(form, job_order(job), tray)
+        + f"Theme: {job.get('theme') or form.get('theme_vi')}"
+        + (f" - sub-theme of this option: {sub}. " if sub else ". ")
+        + (f"Object conversion (old -> new, use exactly these): {_map_text(form)}. " if form.get("element_map") else "")
         + f"Palette (only these colours): {pal}. "
         f"Top row, left to right: {top} "
         + ("Cat-eye nails: smooth magnetic shimmer with one soft vertical light band down the centre, never a "
            "diagonal stripe. " if cat else "")
         + "Real gel polish with a glossy top coat; every painted motif is hand-painted by a nail artist with a "
         "fine brush, flat on the nail (not printed, not a sticker, no embossed relief unless Image 2's element is "
-        "3D / sculpted, then keep it 3D / sculpted the same way); no colour outside the palette; no drop shadow, "
+        "3D / sculpted, then keep it 3D / sculpted the same way). HANDMADE LOOK: brush strokes vary in thickness, "
+        "edges are slightly soft / a touch uneven, 3D gel is hand-sculpted and never perfectly symmetric, the gel "
+        "surface has natural gloss and tiny ripples, and the surface finish follows Image 2 - never crisp vector "
+        "lines, never perfectly smooth digital gradients, never perfectly symmetric flowers / hearts. No colour "
+        "outside the palette; no drop shadow, "
         "no glow, no gradient haze, no new text, no sparkle mark, no props. Do not resize, stretch or reshape any "
         "nail."
         + (f" FIX from the previous attempt: {fix}" if fix else ""))
@@ -681,39 +884,60 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
     p = await ps._media_path(raw_mid)
     if p is None:
         raise RuntimeError("không tải được ảnh vừa tạo")
-    png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"],
-                                        form_order(job.get("form") or {}))
+    png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"], job_order(job))
     mid = ps._save_local_media(png)
     note = "Vẽ lên khuôn " + job["template"] + (" · form lệch, xem kỹ" if info["iou_min"] < 0.8 else "")
     return mid, used, note, {"raw_media_id": raw_mid, "fit": info}
 
 
+_QA_ROWS5 = ("The bottom row repeats the top-row designs in a shuffled order on purpose - check only the TOP row of "
+             "photo 2 against photo 1, nail by nail (thumb -> pinky).")
+_QA_TRAY = ("Photo 1 is also a tray of 10 nails (2 rows x 5): every nail of photo 2 must be the redesign of the nail "
+            "at the SAME place in photo 1 (top row and bottom row). Count the elements on the TOP row, thumb -> "
+            "pinky; for the bottom row check that every nail keeps the design / role of the photo 1 nail at the "
+            "same place (put any mismatch in issues).")
+
 _QA = (
-    "You are the strict QA of a press-on nail shop. Photo 1 is the ORIGINAL design (5 nails). Photo 2 is the new "
-    "set (10 nails, 2 rows x 5) redesigned for the theme \"{theme}\" with the palette {pal}, painted on the "
-    "Handora {shape} {length} form the user chose (the nail SHAPE and LENGTH are meant to differ from photo 1 - "
-    "never report that) with the shop line '@Handoranails.com' under the nails (intended - never report it). "
-    "The bottom row repeats the top-row designs in a shuffled order on purpose - check only the TOP row of "
-    "photo 2 against photo 1, nail by nail (thumb -> pinky).\n"
-    "Owner rule: the redesign is a RECOLOUR of the original keeping 80-90% of its layout; a motif may only be "
-    "swapped 1:1 for a theme motif at the same place, same size, same count, same hand-painted technique. NOTHING "
-    "may be added: an original nail without motif (only a base texture like shell ridges, marble, chrome cuff, "
-    "ombre, blots) must stay without motif.\n"
-    "Planned swaps old -> new: {emap}. Planned elements per nail (count): {plan}.\n"
+    "You are the strict QA of a press-on nail shop. Photo 1 is the ORIGINAL design. Photo 2 is the new set (10 "
+    "nails, 2 rows x 5), the option \"{sub}\" = a sub-theme of the collection theme \"{theme}\", with the palette "
+    "{pal}, painted on the Handora {shape} {length} form the user chose (the nail SHAPE and LENGTH are meant to "
+    "differ from photo 1 - never report that) with the shop line '@Handoranails.com' under the nails (intended - "
+    "never report it).\n{rows}\n"
+    "Owner rule (v2): the LAYOUT of the original stays (same base technique per nail, same element places, "
+    "sizes and counts, same role of every nail: hero / filler / pattern / plain), but every motif / charm OBJECT "
+    "is replaced by the planned new object of the sub-theme. NOTHING may be added: an original nail without motif "
+    "(only a base texture like shell ridges, marble, chrome cuff, ombre, blots) must stay without motif.\n"
+    "Planned conversion old -> new: {emap}. Planned elements per nail (count): {plan}. Old objects that must be "
+    "GONE: {old}.\n"
     "For each of the 5 top nails count the separate ELEMENTS (painted motifs, charms, stones, pearls, foil "
     "clusters, dot groups; a texture covering the nail is not an element) in photo 1 and in photo 2.\n"
-    "layout_ok: each top nail keeps the original base technique and layout (same french / cuff / ridges / "
+    "layout_ok: every nail keeps the original base technique, layout and role (same french / cuff / ridges / "
     "marble / blots and element places).\n"
-    "theme_ok: colours are the theme palette and swapped motifs read as the theme; nothing left from the old "
-    "theme (no autumn leaves / browns left in a valentine set, no recoloured old object like a heart with apple "
-    "seeds).\n"
+    "theme_ok: colours are the palette and the new objects read clearly as the sub-theme \"{sub}\" of \"{theme}\".\n"
+    "old_gone_ok: none of the old objects ({old}) is still visible anywhere - not recoloured, not half-replaced "
+    "(no star point, leaf vein, seed or old outline left).\n"
+    "handmade_ok: painted and 3D gel motifs look made by hand with real gel and brushes like photo 1 (strokes of "
+    "uneven thickness, slightly soft edges, natural gel gloss / ripples, hand-sculpted 3D that is not perfectly "
+    "symmetric); false when it looks AI / digital: crisp vector lines, perfectly smooth gradients, perfectly "
+    "symmetric flowers / hearts, plastic CG render. An AI look also lowers the score.\n"
     "clean_ok: designs stay inside the nails, no smudge, no drop shadow, no text or star mark on the nails, "
-    "motifs look hand-painted (not printed / sticker), real glossy gel.\n"
+    "motifs not printed / sticker, real glossy gel.\n"
     "Reply JSON only: {{\"nails\": [5 x {{\"finger\": \"thumb|index|middle|ring|pinky\", \"orig_count\": <int>, "
     "\"new_count\": <int>, \"added\": \"<what was added that is not in the original, or empty>\"}}], "
-    "\"score\": 0-10, \"layout_ok\": bool, \"theme_ok\": bool, \"clean_ok\": bool, "
-    "\"issues\": [\"<short English fix instruction naming the finger>\", ...]}}"
+    "\"score\": 0-10, \"layout_ok\": bool, \"theme_ok\": bool, \"old_gone_ok\": bool, \"handmade_ok\": bool, "
+    "\"clean_ok\": bool, \"issues\": [\"<short English fix instruction naming the finger>\", ...]}}"
 )
+
+
+def _old_objects(form: dict) -> str:
+    seen: list[str] = []
+    for n in form.get("nails") or []:
+        for e in n.get("elements") or []:
+            if e.get("action") == "swap":
+                w = " ".join(sorted(obj_words(e.get("old"))))
+                if w and w not in seen:
+                    seen.append(w)
+    return ", ".join(seen) or "none"
 
 
 def _plan_text(form: dict) -> str:
@@ -773,7 +997,7 @@ def _nail_feats(a: np.ndarray, bg: np.ndarray, n: dict) -> tuple[np.ndarray, np.
     return g, h / max(h.sum(), 1.0)
 
 
-def bottom_check(png: bytes, key: str, order: list[int]) -> bool:
+def bottom_check(png: bytes, key: str, order: list[int], tray: bool = False) -> bool:
     """Code check: the bottom row shows the top designs in ``order`` (bottom j = top order[j]).
 
     Compares the whole row at once: the asked permutation must cost about as little as the best of all 120
@@ -781,7 +1005,7 @@ def bottom_check(png: bytes, key: str, order: list[int]) -> bool:
     """
     import itertools
 
-    if any(order[j] == j for j in range(5)):
+    if not tray and any(order[j] == j for j in range(5)):  # a tray original may keep a design in its column
         return False
     a = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"), np.float32)
     bg = np.median(a[:30, :30].reshape(-1, 3), 0)
@@ -805,17 +1029,19 @@ async def qa_check(job: dict, mid: str) -> dict:
         if not main or p is None:
             return {"pass": True, "skipped": "no image"}
         form = job["form"]
-        bottom_ok = await asyncio.to_thread(bottom_check, p.read_bytes(), job["template"],
-                                            form_order(form))
+        tray, order = is_tray(job), job_order(job)
+        bottom_ok = await asyncio.to_thread(bottom_check, p.read_bytes(), job["template"], order, tray)
         edge_ok, edge_issues = await asyncio.to_thread(edge_check, p.read_bytes(), job["template"])
         text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA.format(
             theme=job.get("theme", ""), pal=", ".join(x["hex"] for x in form["palette"]),
+            sub=form.get("option_name_vi") or form.get("theme_vi") or job.get("theme", ""),
+            rows=_QA_TRAY if tray else _QA_ROWS5, old=_old_objects(form),
             shape=template(job["template"])["shape"], length=template(job["template"])["length"],
             emap=_map_text(form) or "none", plan=_plan_text(form)),
             attachments=main + [str(p.resolve())], timeout=180.0)
         m = re.search(r"\{.*\}", text or "", re.S)
         d = json.loads(m.group(0)) if m else {}
-        oks = {k: bool(d.get(k, True)) for k in ("layout_ok", "theme_ok", "clean_ok")}
+        oks = {k: bool(d.get(k, True)) for k in ("layout_ok", "theme_ok", "old_gone_ok", "handmade_ok", "clean_ok")}
         try:
             score = float(d.get("score") or 0)
         except (TypeError, ValueError):
@@ -839,7 +1065,8 @@ async def qa_check(job: dict, mid: str) -> dict:
                              + ("no motif on this nail, keep it plain (base only)" if plain else f"only {limit}"))
         count_ok = not extra
         if not bottom_ok:
-            issues.append("bottom row wrong - " + _bottom_text(form).strip())
+            issues.append(("nail places wrong - " if tray else "bottom row wrong - ")
+                          + _bottom_text(form, order, tray).strip())
         issues = edge_issues + issues
         from flowboard.services import llm_queue
 
@@ -856,6 +1083,7 @@ def _qa_note(qa: dict) -> str:
     if qa.get("skipped"):
         return "chưa tự chấm được"
     bad = [lbl for k, lbl in (("count_ok", "thêm element"), ("layout_ok", "bố cục"), ("theme_ok", "chủ đề"),
+                              ("old_gone_ok", "còn vật cũ"), ("handmade_ok", "trông AI"),
                               ("clean_ok", "độ sạch"), ("edge_ok", "mép móng"), ("bottom_ok", "hàng dưới"))
            if not qa.get(k, True)]
     src = f" · AI chấm: {qa['source']}" if qa.get("source") else ""
@@ -964,8 +1192,7 @@ async def _resume_variant(job_id: str, v: str, rid: int) -> None:
         if p is None:
             raise RuntimeError("không tải được ảnh vừa tạo")
         job = job_for(kd.load(job_id), v)
-        png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"],
-                                        form_order(job.get("form") or {}))
+        png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"], job_order(job))
         mid = ps._save_local_media(png)
         if split_v(v)[0] == "gpt":
             used = kd.gpt_label(used)

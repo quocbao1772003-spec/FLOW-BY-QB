@@ -13,7 +13,7 @@ import { ModelPicker, modelParam } from "./ModelPicker";
 import "./design.css";
 
 type VStatus = { status?: string; step?: string; media_id?: string; model?: string; error?: string; qa?: { score?: number; pass?: boolean } };
-interface BOption { name_vi: string; mood_vi: string; palette: { hex: string; name: string }[]; summary_vi: string }
+interface BOption { name_vi: string; mood_vi: string; palette: { hex: string; name: string }[]; summary_vi: string; main_vi?: string }
 interface BItem {
   sku: string; media_id: string; collection: { key: string; name: string }; state: string; step: string;
   job_id: string | null; error: string | null; plan: string[]; approved: { variant: string; card_id: number | null } | null;
@@ -282,7 +282,7 @@ export function BatchDialog({ boardId, onClose, onCreated }: { boardId: number; 
                       return (
                         <div key={k} className="kbb-pa">
                           <div className="kbb-pa__h" title={o?.mood_vi || ""}>
-                            <b>PA{k + 1}</b> <span>{o?.name_vi || "…"}</span>
+                            <b>PA{k + 1}</b> <span>{o?.name_vi || "…"}{o?.main_vi ? ` · ${o.main_vi}` : ""}</span>
                             <span className="kbb-sw__o">{(o?.palette || []).slice(0, 5).map((p, j) => <i key={j} style={{ background: p.hex }} />)}</span>
                           </div>
                           <div className="kbb-pa__imgs">

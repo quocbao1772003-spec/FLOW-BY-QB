@@ -224,10 +224,10 @@ def view(b: dict) -> dict:
         if job:
             jv = kd.view(job)
             it["job"] = {
-                "id": jv["id"], "analysis": jv.get("analysis"), "template": jv.get("template"),
+                "id": jv["id"], "analysis": jv.get("analysis"), "template": jv.get("template"), "layout": jv.get("layout"),
                 "options": [{"name_vi": o.get("option_name_vi") or o.get("theme_vi") or f"Phương án {k + 1}",
                              "mood_vi": o.get("mood_vi", ""), "palette": o.get("palette") or [],
-                             "summary_vi": o.get("summary_vi", "")}
+                             "summary_vi": o.get("summary_vi", ""), "main_vi": o.get("main_element_vi", "")}
                             for k, o in enumerate(jv.get("options") or [])],
                 "variants": {v: {k: x for k, x in (cur or {}).items() if k in (
                     "status", "step", "media_id", "model", "error", "qa", "history")}
@@ -319,7 +319,7 @@ async def _tick() -> bool:
                         theme = f"{theme}. Yêu cầu thêm: {b['extra']}"
                     job = kt.create(it["media_id"], theme, b["template"], it["collection"]["key"],
                                     it["collection"]["name"])
-                    it.update(state="analyzing", job_id=job["id"], step="AI đang đọc 5 móng")
+                    it.update(state="analyzing", job_id=job["id"], step="AI đang đọc ảnh mẫu")
                     analyzing += 1
                 except Exception as exc:  # noqa: BLE001
                     it.update(state="failed", step="Không tạo được job", error=str(exc)[:200])

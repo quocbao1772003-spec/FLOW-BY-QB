@@ -182,3 +182,79 @@ def test_bottom_row_is_asked_from_the_model():
     for j, t in enumerate(order):
         assert f"bottom {kt.FINGERS[j]} (column {j + 1}) = the design of the top {kt.FINGERS[t]}" in txt
     assert "replaced afterwards by code" not in open(kt.__file__, encoding="utf-8").read()
+
+
+# ── v2 (Owner 11/12): tray of 10 nails + 3 sub-themes ─────────────────────────
+
+def _tray(order, touch=True) -> bytes:
+    """A white tray photo: top row = 5 designs (colour + stripe), bottom row repeats them in ``order``."""
+    im = Image.new("RGB", (1000, 700), (248, 246, 246))
+    d = ImageDraw.Draw(im)
+    ws = [150, 120, 130, 120, 100]
+    for row, y in ((0, 80), (1, 380)):
+        x = 120
+        for j, w in enumerate(ws):
+            t = j if row == 0 else order[j]
+            d.ellipse((x, y, x + w, y + 260), fill=COLS[t])
+            d.rectangle((x + w // 3, y + 60 + 30 * t, x + 2 * w // 3, y + 90 + 30 * t), fill=(255, 255, 255))
+            x += w + (0 if touch else 12)
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_read_tray_finds_the_bottom_order_even_when_nails_touch():
+    for order in ([0, 1, 2, 3, 4], [3, 0, 4, 1, 2]):
+        assert kt.read_tray(_tray(order)) == order
+        assert kt.read_tray(_tray(order, touch=False)) == order
+
+
+def test_read_tray_rejects_a_single_row():
+    im = Image.new("RGB", (1000, 400), (248, 246, 246))
+    ImageDraw.Draw(im).ellipse((100, 80, 250, 340), fill=COLS[0])
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    assert kt.read_tray(buf.getvalue()) is None
+
+
+def test_tray_job_keeps_its_own_bottom_row():
+    job = {"layout": "tray10", "src_order": [0, 1, 2, 3, 4], "form": {"nails": []}}
+    assert kt.job_order(job) == [0, 1, 2, 3, 4]
+    assert kt.job_order({"form": {"nails": []}}) == list(kt.BOTTOM_ORDER)
+    key = kt._index()["templates"][0]["key"]
+    png, _ = kt.finalize(_paint(key), key, list(kt.BOTTOM_ORDER), bottom="code")  # bottom row = BOTTOM_ORDER
+    assert kt.bottom_check(png, key, list(kt.BOTTOM_ORDER), tray=True) is True
+    assert kt.bottom_check(png, key, [0, 1, 2, 3, 4], tray=True) is False  # a copied top row
+
+
+def _opt(objs, recolor=False):
+    return {"nails": [{"elements": [{"old": "1 small 3D gold star charm", "action": "recolor" if recolor else "swap",
+                                     "new": f"1 small 3D gold {o} charm"}]} for o in objs]}
+
+
+def test_options_issues_catches_shared_objects_recolours_and_old_objects():
+    good = [_opt(["heart"]), _opt(["bow"]), _opt(["envelope"])]
+    assert kt.options_issues(good) == []
+    iss = kt.options_issues([_opt(["heart"]), _opt(["heart"]), _opt(["envelope"])])
+    assert any("share heart" in x for x in iss)
+    assert any("only recoloured" in x for x in kt.options_issues([_opt(["heart"]), _opt(["bow"], True), _opt(["key"])]))
+    assert any("still names the old" in x for x in kt.options_issues([_opt(["star"]), _opt(["bow"]), _opt(["key"])]))
+    assert any("only 2" in x for x in kt.options_issues(good[:2]))
+    # neutral accents may stay recoloured
+    neutral = {"nails": [{"elements": [{"old": "8 gold foil flakes", "action": "recolor", "new": "8 silver foil flakes"}]}]}
+    assert kt.options_issues([neutral, _opt(["bow"]), _opt(["key"])]) == []
+
+
+def test_tray_prompt_keeps_every_nail_in_place_and_asks_handmade_look():
+    form = kt._norm_form({"palette": [{"hex": "#B0213A"}], "nails": [{"technique": "solid"}] * 5,
+                          "option_name_vi": "Thư tình cổ điển"})
+    key = kt._index()["templates"][0]["key"]
+    job = {"form": form, "template": key, "theme": "Valentine", "layout": "tray10", "src_order": [3, 0, 4, 1, 2]}
+    p = kt.design_prompt(job)
+    assert "SAME place" in p and "bottom thumb (column 1) = the design of the top ring" in p
+    assert "SHUFFLED" not in p and "Thư tình cổ điển" in p and "HANDMADE LOOK" in p
+    q = kt._QA.format(sub="x", theme="t", pal="#000000", rows=kt._QA_TRAY, shape="almond", length="medium",
+                      emap="none", plan="", old="star")
+    assert "handmade_ok" in q and "old_gone_ok" in q
+    assert "{" not in kt._ANALYZE.format(photo=kt._PHOTO_ROW5, coll="c", theme="t", shape="s", length="l",
+                                        tech="solid", fix="").split("Reply with JSON")[0]

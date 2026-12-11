@@ -184,7 +184,7 @@ export function ThemeMode({ collection, disabled, onChoice }: {
         <div className="kd-row">
           <button type="button" className="page__cta kd-btn" onClick={() => void analyze()}
             disabled={lock || !photo?.mediaId || photo.busy || !tpl || text.trim().length < 2 || job?.analysis?.status === "running"}>
-            {job?.analysis?.status === "running" ? <><span className="kb-spin" aria-hidden="true" />AI đang đọc 5 móng…</>
+            {job?.analysis?.status === "running" ? <><span className="kb-spin" aria-hidden="true" />AI đang đọc ảnh mẫu…</>
               : job?.form ? "Đọc lại & viết lại thiết kế" : "AI đọc móng & viết thiết kế mới"}
           </button>
           {job?.analysis?.status === "failed" && <span className="kb-new__err">{job.analysis.step}</span>}
@@ -211,7 +211,7 @@ export function ThemeMode({ collection, disabled, onChoice }: {
                     <button key={k} type="button" role="radio" aria-checked={on} className={`kt-opt${on ? " on" : ""}`}
                       disabled={lock} onClick={() => { setForm(structuredClone(o)); setDirty(true); setPick(null); onChoice(null); }}>
                       <span className="kt-opt__sw">{o.palette.map((p) => <i key={p.hex} style={{ background: p.hex }} title={`${p.name} ${p.hex}`} />)}</span>
-                      <b>{k + 1}. {o.option_name_vi || o.theme_vi || `Phương án ${k + 1}`}</b>
+                      <b>{k + 1}. {o.option_name_vi || o.theme_vi || `Phương án ${k + 1}`}{o.main_element_vi ? ` · ${o.main_element_vi}` : ""}</b>
                       {o.mood_vi && <small>{o.mood_vi}</small>}
                       {o.summary_vi && <small className="kt-opt__sum">{o.summary_vi}</small>}
                     </button>
