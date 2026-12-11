@@ -180,6 +180,25 @@ export function ThemeMode({ collection, disabled, onChoice }: {
             <b>2 · Thiết kế mới (AI viết — sửa tuỳ ý)</b>
             {form.summary_vi && <small>{form.summary_vi}</small>}
           </div>
+          {!!form.element_map?.length && (
+            <div className="kb-field">
+              <span className="kb-field__l">Bộ element: cũ → mới theo collection (AI phân tích cả bộ — sửa tuỳ ý)</span>
+              {(form.story_old_vi || form.story_new_vi) && (
+                <small className="kt-orig">{form.story_old_vi}{form.story_old_vi && form.story_new_vi ? " → " : ""}<b className="kt-new">{form.story_new_vi}</b></small>
+              )}
+              <div className="kt-map">
+                {form.element_map.map((e, i) => (
+                  <div key={i} className="kt-map__row">
+                    <span className="kt-map__old" title={e.old}>{e.old_vi || e.old}<small>{e.role}</small></span>
+                    <span aria-hidden="true">→</span>
+                    <input className="kb-input" value={e.new_vi || e.new} aria-label={`Element mới thay cho ${e.old_vi}`}
+                      onChange={(ev) => edit((f) => { f.element_map![i] = { ...f.element_map![i], new_vi: ev.target.value, new: ev.target.value }; return f; })} />
+                    <small className="kt-orig">{e.why_vi}</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="kb-field">
             <span className="kb-field__l">Bảng màu chủ đề (hex — lưu trên thẻ)</span>
             <div className="kd-pal">

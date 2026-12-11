@@ -69,7 +69,11 @@ export interface NailTemplate { key: string; shape: string; length: string; labe
 export interface TNail {
   finger: string; technique: Technique; orig: string; orig_vi: string; new: string; new_vi: string; colors: string[];
 }
-export interface TForm { palette: { hex: string; name: string }[]; theme_vi: string; summary_vi: string; nails: TNail[] }
+export interface TMap { old: string; old_vi: string; role: string; new: string; new_vi: string; why_vi: string }
+export interface TForm {
+  palette: { hex: string; name: string }[]; theme_vi: string; summary_vi: string; nails: TNail[];
+  element_map?: TMap[]; story_old_vi?: string; story_new_vi?: string;
+}
 export type TVariant = DVariant & { raw_media_id?: string; fit?: { iou_min?: number }; qa?: DVariant["qa"] & { layout_ok?: boolean; theme_ok?: boolean; clean_ok?: boolean } };
 export interface TJob {
   id: string; mode: "theme"; inputs: string[]; theme: string; template: string; collection: { key: string; name: string };

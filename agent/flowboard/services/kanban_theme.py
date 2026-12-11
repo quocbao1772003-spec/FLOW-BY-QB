@@ -124,29 +124,38 @@ def reanalyze(job_id: str, theme: Optional[str] = None, template_key: Optional[s
 _ANALYZE = (
     "You are a senior press-on nail designer for Handora Nails. Photo 1 shows an existing nail design: 5 nails of "
     "one hand (it can be a hand, a tray, a box or 10 nails - then read ONE row / hand of 5; the background does "
-    "not matter).\nRequest: redesign it for the theme \"{theme}\" on a {shape} {length} press-on form.\n"
+    "not matter).\nRequest: redesign it for the collection {coll} - theme + colours \"{theme}\" - on a {shape} "
+    "{length} press-on form.\n"
     "STEP 1 - READ every nail, thumb -> pinky: base colour and finish (cream / jelly / shimmer / cat-eye / chrome / "
     "glitter / matte), technique (french: style + depth, ombre, dots: size + count + arrangement, lines, "
     "hand-painted motif, 3D charm...) and EVERY element with its size, count and exact place. Describe places "
     "only with nail words: cuticle / mid-nail / free edge (tip) and left / right as seen with the cuticle at the "
     "TOP (in a hand photo with fingers up the free edge is at the top of the photo - convert it).\n"
-    "STEP 2 - REDESIGN for the theme: KEEP each nail's layout and technique exactly (same positions, sizes, "
-    "counts, same french line, same dot grid, same cat-eye / chrome / ombre placement). ONLY (a) recolour "
-    "everything with a 3-4 colour theme palette taken from the request (bright, clean, saturated; plus white / "
-    "nude if the original has a white / nude base) and (b) swap each motif for a theme motif of the same size, "
-    "count and place (e.g. leaf -> small heart, maple leaf -> rose, acorn -> cherry, mushroom -> heart, star -> "
-    "heart). Plain, french, dots, lines, cat-eye and chrome nails keep their technique and only change colour. "
-    "Never add or remove an element.\n"
-    "MOTIF SWAP IS A FULL REPLACEMENT (Owner 11/12: a recoloured old object is a fail): every old-theme object "
-    "(apple, pumpkin, leaf, acorn, mushroom, snowflake...) is REPLACED by a complete, ordinary theme object "
-    "(heart, rose, love letter, cupid arrow, lips, bow...) that only borrows its size, position and count. Keep "
-    "NONE of the old object's own details: no seeds, core, ribs, stem, leaf, vine, veins, bite or outline shape "
-    "of the old object inside or around the new one; no hybrid like a heart with apple seeds or a pumpkin-heart "
-    "with ribs and a stem. Name the new object plainly in 'new' (e.g. 'one large ruby heart with a thin white "
-    "outline and a small white highlight') and never mention the old object or its parts there. The whole set "
-    "must read as one coherent theme set at a glance, as if designed for the theme from scratch.\n"
+    "STEP 2 - ELEMENT MAP (Owner 11/12: think about the WHOLE set, not nail by nail). First say what story the "
+    "old element set tells (e.g. autumn harvest: falling oak leaves, a cut apple, a pumpkin, a cosy plaid). Then "
+    "pick the equivalent story of the NEW collection and map every distinct old element to ONE new element that "
+    "means something in that collection and plays the SAME ROLE in the set: hero illustration -> a hero symbol "
+    "of the collection (valentine: love letter with a heart seal, bouquet of roses, cupid arrow through a heart, "
+    "lips, teddy...); small scattered fillers -> small scattered fillers (falling leaves -> falling rose petals "
+    "or tiny hearts); pattern -> the collection's pattern (autumn plaid -> valentine gingham / pink plaid / tiny "
+    "heart print); stones / charms -> stones / charms in the palette; plain accent nail -> plain accent nail. "
+    "Rules: keep the old set's VARIETY (4 different old motifs -> 4 different new motifs, never hearts on every "
+    "nail); each old element maps to exactly one new element and is used consistently; only well-known, "
+    "instantly readable symbols of the collection; the new elements also fit each other as one set. Write a "
+    "short Vietnamese reason per mapping (why it means the same thing in the new collection).\n"
+    "STEP 3 - REDESIGN the 5 nails from the map: KEEP each nail's layout and technique exactly (same positions, "
+    "sizes, counts, same french line, dot grid, cat-eye / chrome / ombre placement); recolour everything with a "
+    "3-4 colour palette taken from the request (bright, clean, saturated; plus white / nude if the original has "
+    "a white / nude base); put the mapped new element where the old one was. A swap is a FULL REPLACEMENT: keep "
+    "NONE of the old object's own details (no seeds, core, ribs, stem, leaf, vine, veins or old outline inside "
+    "or around the new one, no hybrid like a heart with apple seeds). Name the new object plainly in 'new' and "
+    "never mention the old object there. Never add or remove an element. The set must read as designed for the "
+    "collection from scratch.\n"
     "Reply with JSON only:\n"
-    '{{"palette": [{{"hex": "#RRGGBB", "name": "<English colour name>"}}] (3-4), "theme_vi": "<chủ đề, tiếng Việt>", '
+    '{{"story_old_vi": "<bộ cũ kể chuyện gì, 1 câu>", "story_new_vi": "<bộ mới kể chuyện gì trong collection, 1 câu>", '
+    '"element_map": [{{"old": "<English>", "old_vi": "<element cũ>", "role": "hero|filler|pattern|accent|stone|'
+    'plain", "new": "<English>", "new_vi": "<element mới>", "why_vi": "<vì sao hợp collection>"}}], '
+    '"palette": [{{"hex": "#RRGGBB", "name": "<English colour name>"}}] (3-4), "theme_vi": "<chủ đề, tiếng Việt>", '
     '"summary_vi": "<tóm tắt thiết kế mới, 1-2 câu tiếng Việt>", "nails": [5 x {{"finger": "thumb|index|middle|'
     'ring|pinky", "technique": "{tech}", "orig_vi": "<móng gốc, tiếng Việt ngắn>", "orig": "<English, original '
     'nail>", "new": "<English 15-40 words: the redesigned nail, base + every element and its place>", "new_vi": '
@@ -177,8 +186,13 @@ def _norm_form(d: dict) -> dict:
             "new_vi": str(n.get("new_vi") or "")[:200],
             "colors": list(dict.fromkeys(kd.snap_to_palette(c, hexes) for c in cols)) or hexes[:1] or ["#F2D4CF"],
         })
+    emap = []
+    for e in (d.get("element_map") or [])[:8]:
+        if isinstance(e, dict) and str(e.get("old_vi") or e.get("old") or "").strip():
+            emap.append({k: str(e.get(k) or "")[:160] for k in ("old", "old_vi", "role", "new", "new_vi", "why_vi")})
     return {"palette": pal, "theme_vi": str(d.get("theme_vi") or "")[:120],
-            "summary_vi": str(d.get("summary_vi") or "")[:400], "nails": nails}
+            "summary_vi": str(d.get("summary_vi") or "")[:400], "nails": nails, "element_map": emap,
+            "story_old_vi": str(d.get("story_old_vi") or "")[:200], "story_new_vi": str(d.get("story_new_vi") or "")[:200]}
 
 
 async def _analyze(job_id: str) -> None:
@@ -190,7 +204,9 @@ async def _analyze(job_id: str) -> None:
         if not paths:
             raise RuntimeError("không đọc được ảnh đã tải lên")
         tpl = template(job["template"])
+        coll = job.get("collection") or {}
         sysp = _ANALYZE.format(theme=job["theme"], shape=tpl["shape"], length=tpl["length"],
+                               coll=f"{coll.get('name') or coll.get('key') or ''} ({coll.get('key', '')})",
                                tech="|".join(kd.TECHNIQUES))
         form, last = None, ""
         for _ in range(2):
@@ -230,6 +246,11 @@ async def save_form(job_id: str, form: dict) -> dict:
 
 # ── prompt ────────────────────────────────────────────────────────────────
 
+def _map_text(form: dict) -> str:
+    return "; ".join(f"{e.get('old') or e.get('old_vi')} -> {e.get('new') or e.get('new_vi')}"
+                     for e in form.get("element_map") or [])
+
+
 def design_prompt(job: dict, fix: str = "") -> str:
     form, tpl = job["form"], template(job["template"])
     pal = ", ".join(f"{p['hex']}{(' ' + p['name']) if p['name'] else ''}" for p in form["palette"]) or "theme colours"
@@ -246,7 +267,9 @@ def design_prompt(job: dict, fix: str = "") -> str:
         "and never copy its OBJECTS: no fruit, pumpkin, leaf, seed, core, rib, stem or vine detail from Image 2 may "
         "appear - each motif is a complete, plain theme object as written below, designed fresh for the theme. "
         "Paint the new design ONLY inside the existing nail outlines, never outside them. "
-        f"Theme: {job.get('theme') or form.get('theme_vi')}. Palette (only these colours): {pal}. "
+        f"Theme: {job.get('theme') or form.get('theme_vi')}. "
+        + (f"Element map (old -> new, use exactly these new elements): {_map_text(form)}. " if form.get("element_map") else "")
+        + f"Palette (only these colours): {pal}. "
         f"Top row, left to right: {top}. Bottom row: the SAME five designs, each mirrored left-right on the nail "
         "directly below it (thumb under thumb ... pinky under pinky); the cuticle stays at the top. "
         + ("Cat-eye nails: smooth magnetic shimmer with one soft vertical light band down the centre, never a "
@@ -393,7 +416,8 @@ _QA = (
     "set (10 nails, 2 rows x 5, bottom row = top row mirrored) redesigned for the theme \"{theme}\" with the "
     "palette {pal}, painted on the Handora {shape} {length} form the user chose (the nail SHAPE and LENGTH are "
     "meant to differ from photo 1 - never report that) with the shop line '@Handoranails.com' under the nails "
-    "(intended - never report it). Intended new nails, thumb -> pinky: {nails}. Check:\n"
+    "(intended - never report it). Intended element map old -> new: {emap}. Intended new nails, thumb -> pinky: "
+    "{nails}. Check:\n"
     "layout_ok: every top-row nail keeps the original nail's layout and technique (same element positions, "
     "sizes, counts, french line, dot grid), only colours / motifs changed.\n"
     "theme_ok: colours are the theme palette and the swapped motifs read as the theme; nothing left from the "
@@ -419,6 +443,7 @@ async def qa_check(job: dict, mid: str) -> dict:
         text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA.format(
             theme=job.get("theme", ""), pal=", ".join(x["hex"] for x in form["palette"]),
             shape=template(job["template"])["shape"], length=template(job["template"])["length"],
+            emap=_map_text(form) or "n/a",
             nails="; ".join(f"{n['finger']}: {n['new']}" for n in form["nails"])),
             attachments=main + [str(p.resolve())], timeout=180.0)
         m = re.search(r"\{.*\}", text or "", re.S)
