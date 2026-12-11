@@ -270,9 +270,14 @@ async def _analyze(job_id: str) -> None:
         if form is None:
             raise RuntimeError(last or "AI không đọc được ảnh")
 
+        from flowboard.services import llm_queue
+
+        src = llm_queue.SOURCE.get()
+
         def f(j):
             j["form"] = form
-            j["analysis"] = {"status": "done", "step": "AI đã viết thiết kế mới", "at": kb.iso(kb.now())}
+            j["analysis"] = {"status": "done", "step": "AI đã viết thiết kế mới" + (f" · {src}" if src else ""),
+                             "source": src, "at": kb.iso(kb.now())}
         await kd._update(job_id, f)
     except Exception as exc:  # noqa: BLE001
         logger.exception("theme analyze")
@@ -567,7 +572,10 @@ async def qa_check(job: dict, mid: str) -> dict:
         count_ok = not extra
         if not bottom_ok:
             issues.append("bottom row order wrong")
+        from flowboard.services import llm_queue
+
         return {"pass": all(oks.values()) and count_ok and bottom_ok and score >= 7, "score": score, **oks,
+                "source": llm_queue.SOURCE.get(),
                 "count_ok": count_ok, "bottom_ok": bottom_ok, "counts": counts, "issues": (extra + issues)[:8]}
     except Exception as exc:  # noqa: BLE001
         logger.warning("theme qa failed: %s", exc)
@@ -580,7 +588,8 @@ def _qa_note(qa: dict) -> str:
     bad = [lbl for k, lbl in (("count_ok", "thêm element"), ("layout_ok", "bố cục"), ("theme_ok", "chủ đề"),
                               ("clean_ok", "độ sạch"), ("bottom_ok", "hàng dưới"))
            if not qa.get(k, True)]
-    return f"tự chấm {qa.get('score', 0):g}/10" + (f" (lỗi: {', '.join(bad)})" if bad else " đạt")
+    src = f" · AI chấm: {qa['source']}" if qa.get("source") else ""
+    return f"tự chấm {qa.get('score', 0):g}/10" + (f" (lỗi: {', '.join(bad)})" if bad else " đạt") + src
 
 
 MAX_RETRY = 2  # Owner 11/12: self-check fails -> regenerate, at most 2 times

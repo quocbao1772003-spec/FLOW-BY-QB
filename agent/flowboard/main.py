@@ -35,6 +35,7 @@ from flowboard.routes import ads_scale as ads_scale_route
 from flowboard.routes import ads_feed as ads_feed_route
 from flowboard.routes import openai_image as openai_image_route
 from flowboard.routes import codex_image as codex_image_route
+from flowboard.routes import llm_queue as llm_queue_route
 from flowboard.routes import image_layers as image_layers_route
 from flowboard.services.flow_client import account_pool, flow_client
 from flowboard.services.ws_server import run_ws_server
@@ -345,6 +346,7 @@ app.include_router(ads_scale_route.router)
 app.include_router(ads_feed_route.router)
 app.include_router(openai_image_route.router)
 app.include_router(codex_image_route.router)
+app.include_router(llm_queue_route.router)
 app.include_router(image_layers_route.router)
 app.include_router(image_layers_route.jobs_router)
 

@@ -140,6 +140,17 @@ async def run_llm(
             f"reconfigure Vision provider in Settings → AI Providers."
         )
 
+    from flowboard.services import llm_queue
+
+    if provider_name == "claude" and llm_queue.enabled():
+        # Owner 11/12: Claude runs on the main PC (Orca's subscription), not in the container.
+        tok = llm_queue.FEATURE.set(feature)
+        try:
+            return await provider.run(user_prompt, system_prompt=system_prompt, attachments=attachments,
+                                      timeout=timeout)
+        finally:
+            llm_queue.FEATURE.reset(tok)
+
     if not await provider.is_available():
         raise LLMError(
             f"{provider_name} is not configured "

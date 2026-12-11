@@ -82,6 +82,7 @@ async def run_claude(
     system_prompt: Optional[str] = None,
     attachments: Optional[list[str]] = None,
     timeout: float = DEFAULT_TIMEOUT,
+    _model: Optional[str] = None,
 ) -> str:
     """Invoke ``claude -p PROMPT`` and return the LLM's text result.
 
@@ -111,6 +112,36 @@ async def run_claude(
     except ValueError as exc:
         raise ClaudeCliError(f"Invalid input: {exc}") from exc
 
+    from flowboard.services import llm_queue
+
+    if _model is not None:
+        return await _run_local(user_prompt, system_prompt, attachments, timeout, _model)
+    fb_model: Optional[str] = None
+    if llm_queue.enabled():  # Owner 11/12: run on the main PC with Orca's Claude subscription
+        try:
+            return await llm_queue.run(user_prompt, system_prompt=system_prompt, attachments=attachments,
+                                       timeout=timeout)
+        except llm_queue.Fallback as fb:
+            # 9router backup (in-container CLI): vision tries Opus there first, then Sonnet
+            fb_model = llm_queue.model_for(llm_queue.FEATURE.get(), bool(attachments))
+            logger.warning("claude_cli: 9router fallback (%s) model=%s", fb, fb_model)
+            try:
+                out = await run_claude(user_prompt, system_prompt=system_prompt, attachments=attachments,
+                                       timeout=timeout, _model=fb_model)
+            except ClaudeCliError:
+                if fb_model == llm_queue.TEXT_MODEL:
+                    raise
+                fb_model = llm_queue.TEXT_MODEL
+                out = await run_claude(user_prompt, system_prompt=system_prompt, attachments=attachments,
+                                       timeout=timeout, _model=fb_model)
+            llm_queue.note_source(f"9router dự phòng · {fb_model}")
+            return out
+    return await _run_local(user_prompt, system_prompt, attachments, timeout, None)
+
+
+async def _run_local(user_prompt: str, system_prompt: Optional[str], attachments: Optional[list[str]],
+                     timeout: float, model: Optional[str]) -> str:
+    """In-container ``claude -p`` (9router env) — the old path, now the backup."""
     full_prompt = user_prompt
     if attachments:
         # `@<path>` syntax handled by the CLI for file attachments.
@@ -137,6 +168,8 @@ async def run_claude(
     # entirely — bytes flow straight to claude's stdin. macOS / Linux
     # behaviour is unchanged (stdin works there too).
     args: list[str] = [claude_bin, "-p", "--output-format", "json"]
+    if model:
+        args += ["--model", model]
     if system_prompt:
         args += ["--append-system-prompt", system_prompt]
     if attachments:

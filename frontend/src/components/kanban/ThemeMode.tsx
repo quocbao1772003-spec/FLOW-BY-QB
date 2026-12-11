@@ -179,6 +179,7 @@ export function ThemeMode({ collection, disabled, onChoice }: {
           <div className="kd-sec__h">
             <b>2 · Thiết kế mới (AI viết — sửa tuỳ ý)</b>
             {form.summary_vi && <small>{form.summary_vi}</small>}
+            {job?.analysis?.status === "done" && job.analysis.step && <small className="kt-orig">{job.analysis.step}</small>}
           </div>
           {!!form.element_map?.length && (
             <div className="kb-field">

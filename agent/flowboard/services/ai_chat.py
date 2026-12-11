@@ -160,6 +160,18 @@ async def stream_reply(
     explicit, alias = MODELS.get(model, MODELS[DEFAULT_MODEL])
     attachments = resolve_attachments(attachment_ids or [])
     transcript = build_transcript(messages, context)
+    from flowboard.services import llm_queue
+
+    if llm_queue.enabled():  # Owner 11/12: Orca's Claude subscription on the main PC; 9router = backup
+        try:
+            text = await llm_queue.run(transcript, system_prompt=SYSTEM_PROMPT, system_mode="replace",
+                                       attachments=attachments, model=explicit, feature="chat", timeout=300)
+            llm_queue.note_source(f"Orca sub · {explicit}")
+            yield {"type": "delta", "text": text}
+            yield {"type": "done", "model": explicit, "source": "Orca sub"}
+            return
+        except llm_queue.Fallback as fb:
+            logger.warning("ai_chat: 9router fallback (%s)", fb)
     if attachments:
         transcript += "\n\nẢnh đính kèm: " + " ".join(f"@{p}" for p in attachments)
 

@@ -402,6 +402,16 @@ async def _call_claude_cli(model: str, prompt: str, image_paths: list[Path]) -> 
     via ``@/absolute/path`` references which Claude Code resolves as
     multimodal attachments.
     """
+    from flowboard.services import llm_queue
+
+    if llm_queue.enabled():  # Owner 11/12: Orca's Claude subscription on the main PC; 9router = backup
+        try:
+            text = await llm_queue.run(prompt, attachments=[str(p) for p in image_paths], model=model,
+                                       feature="assistant", timeout=300)
+            llm_queue.note_source(f"Orca sub · {model}")
+            return text
+        except llm_queue.Fallback as fb:
+            logger.warning("assistant: 9router fallback (%s)", fb)
     if image_paths:
         # One @-reference per line, then a blank line, then the prompt.
         refs = "\n".join(f"@{p.resolve()}" for p in image_paths)
