@@ -44,7 +44,7 @@ export function ModelPicker({ compact = false, exclude = [] as ModelPick[], titl
     <label className={`kb-model${compact ? " kb-model--compact" : ""}`}
       title={title ?? "Model tạo ảnh — Tự động: hết lượt tự chuyển; chọn model cụ thể: chạy đúng model đó"}>
       <span className="kb-model__lbl">Model</span>
-      <select value={value} aria-label="Model tạo ảnh" onChange={(e) => setPick(e.target.value as ModelPick)}>
+      <select className="kb-input kb-select" value={value} aria-label="Model tạo ảnh" onChange={(e) => setPick(e.target.value as ModelPick)}>
         {opts.map((m) => <option key={m.value} value={m.value}>{compact ? m.short : m.label}</option>)}
       </select>
     </label>
