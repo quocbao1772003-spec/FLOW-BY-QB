@@ -187,7 +187,9 @@ async def _run_local(user_prompt: str, system_prompt: Optional[str], attachments
 
     # Use synchronous subprocess.run() to avoid asyncio subprocess issues on Windows.
     try:
-        result = subprocess.run(
+        # in a thread: a 1-minute vision call must not freeze the whole server (Owner 11/12)
+        result = await asyncio.to_thread(
+            subprocess.run,
             args,
             input=full_prompt.encode("utf-8"),
             capture_output=True,
