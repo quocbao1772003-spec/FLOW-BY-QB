@@ -88,3 +88,48 @@ def test_plain_nail_prompt_forbids_motifs_and_counts_elements():
     job = {"form": form, "template": "almond-medium", "theme": "valentine"}
     p = kt.design_prompt(job)
     assert "NO motif on this nail" in p and "exactly 1 x 1 thin red line-art heart" in p
+
+
+def test_bottom_order_keeps_two_heroes_apart():
+    # Owner 11/12: heroes at top positions 2 and 4 (index 1, 3) sat side by side
+    # (cols 4-5) with the fixed C, E, A, B, D shuffle.
+    from flowboard.services import kanban_theme as kt
+
+    heroes = [False, True, False, True, False]
+    assert not kt._heroes_apart(kt.BOTTOM_ORDER, heroes)
+    o = kt.choose_order(heroes)
+    assert sorted(o) == [0, 1, 2, 3, 4]
+    assert all(o[j] != j for j in range(5))
+    assert kt._heroes_apart(o, heroes)
+    # A stored bad order is replaced; no heroes -> the standard order stays.
+    assert kt._heroes_apart(kt.norm_order([2, 4, 0, 1, 3], heroes), heroes)
+    assert kt.norm_order(None) == list(kt.BOTTOM_ORDER)
+
+
+def test_hero_flags_from_rare_elements():
+    from flowboard.services import kanban_theme as kt
+
+    dots = {"old": "12 tiny red hand-painted dots"}
+    hearts = {"old": "2 red 3D heart charms"}
+    nails = [{"elements": [dots]}, {"elements": [dots, hearts]}, {"elements": [dots]},
+             {"elements": [dots, hearts]}, {"elements": [dots]}]
+    assert kt.hero_flags(nails) == [False, True, False, True, False]
+    form = {"nails": nails, "bottom_order": [2, 4, 0, 1, 3]}
+    assert kt._heroes_apart(kt.form_order(form), kt.hero_flags(nails))
+
+
+def test_parse_options_three_forms():
+    from flowboard.services import kanban_theme as kt
+
+    nail = {"finger": "thumb", "technique": "solid", "elements": [], "colors": ["#AA0022"]}
+    d = {"story_old_vi": "cũ", "options": [
+        {"name_vi": "Cổ điển", "mood_vi": "ngọt", "palette": [{"hex": "#8B1E3F", "name": "wine"}], "nails": [nail] * 5},
+        {"name_vi": "Nude gold", "mood_vi": "sang", "palette": [{"hex": "#C8A27A", "name": "nude"}], "nails": [nail] * 5},
+        {"name_vi": "Lavender", "mood_vi": "mát", "palette": [{"hex": "#B9A7D9", "name": "lav"}], "nails": [nail] * 5},
+    ]}
+    opts = kt.parse_options(d)
+    assert len(opts) == 3
+    assert [o["option_name_vi"] for o in opts] == ["Cổ điển", "Nude gold", "Lavender"]
+    assert opts[1]["palette"][0]["hex"] == "#C8A27A" and opts[0]["story_old_vi"] == "cũ"
+    # old single-form reply
+    assert len(kt.parse_options({"palette": [], "nails": [nail] * 5})) == 1

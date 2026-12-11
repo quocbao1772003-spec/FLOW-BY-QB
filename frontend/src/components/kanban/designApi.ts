@@ -67,6 +67,7 @@ export const design = {
 // ── chế độ B "Redesign theo chủ đề" (Owner 11/12/2026) — /api/kanban/design/theme ──
 export interface NailTemplate { key: string; shape: string; length: string; label: string; media_id: string }
 export interface TNail {
+  hero?: boolean;
   finger: string; technique: Technique; orig: string; orig_vi: string; new: string; new_vi: string; colors: string[];
   base_vi?: string; elements?: TElement[];
 }
@@ -76,11 +77,14 @@ export interface TMap { old: string; old_vi: string; role: string; new: string; 
 export interface TForm {
   palette: { hex: string; name: string }[]; theme_vi: string; summary_vi: string; nails: TNail[];
   element_map?: TMap[]; story_old_vi?: string; story_new_vi?: string; bottom_order?: number[];
+  option_name_vi?: string; mood_vi?: string;
 }
 export type TVariant = DVariant & { raw_media_id?: string; fit?: { iou_min?: number }; qa?: DVariant["qa"] & { layout_ok?: boolean; theme_ok?: boolean; clean_ok?: boolean; count_ok?: boolean; bottom_ok?: boolean } };
 export interface TJob {
   id: string; mode: "theme"; inputs: string[]; theme: string; template: string; collection: { key: string; name: string };
   form: TForm | null; analysis: { status: string; step: string };
+  /** Owner 11/12: >= 3 palette + design directions; picking one copies it into ``form``. */
+  options?: TForm[];
   variants: Partial<Record<"gpt" | "nb3", TVariant>>;
 }
 

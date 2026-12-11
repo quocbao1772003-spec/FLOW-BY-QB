@@ -199,6 +199,26 @@ export function ThemeMode({ collection, disabled, onChoice }: {
             {form.summary_vi && <small>{form.summary_vi}</small>}
             {job?.analysis?.status === "done" && job.analysis.step && <small className="kt-orig">{job.analysis.step}</small>}
           </div>
+          {(job?.options?.length ?? 0) > 1 && (
+            <div className="kb-field">
+              <span className="kb-field__l">Chọn 1 phương án (bảng màu + thiết kế) — sau đó vẫn sửa tay được từng màu, từng móng</span>
+              <div className="kt-opts" role="radiogroup" aria-label="Phương án thiết kế">
+                {job!.options!.map((o, k) => {
+                  const on = (form.option_name_vi || "") === (o.option_name_vi || "") &&
+                    form.palette.map((p) => p.hex).join() === o.palette.map((p) => p.hex).join();
+                  return (
+                    <button key={k} type="button" role="radio" aria-checked={on} className={`kt-opt${on ? " on" : ""}`}
+                      disabled={lock} onClick={() => { setForm(structuredClone(o)); setDirty(true); setPick(null); onChoice(null); }}>
+                      <span className="kt-opt__sw">{o.palette.map((p) => <i key={p.hex} style={{ background: p.hex }} title={`${p.name} ${p.hex}`} />)}</span>
+                      <b>{k + 1}. {o.option_name_vi || o.theme_vi || `Phương án ${k + 1}`}</b>
+                      {o.mood_vi && <small>{o.mood_vi}</small>}
+                      {o.summary_vi && <small className="kt-opt__sum">{o.summary_vi}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {!!form.element_map?.length && (
             <div className="kb-field">
               <span className="kb-field__l">Bộ element: cũ → mới theo collection (AI phân tích cả bộ — sửa tuỳ ý)</span>
@@ -242,7 +262,7 @@ export function ThemeMode({ collection, disabled, onChoice }: {
             <div className="kd-nails__grid">
               {form.nails.map((n, i) => (
                 <div key={i} className="kd-nail">
-                  <div className="kd-nail__h"><b>{"ABCDE"[i]} · {FINGERS[i]}</b></div>
+                  <div className="kd-nail__h"><b>{"ABCDE"[i]} · {FINGERS[i]}</b>{n.hero && <span className="kt-hero" title="Móng chính: hàng dưới không đặt 2 móng chính cạnh nhau">móng chính</span>}</div>
                   {n.orig_vi && <small className="kt-orig" title={n.orig}>Gốc: {n.orig_vi}</small>}
                   <div className="kt-els">
                     {n.base_vi && <small className="kt-el"><i className="kt-el__a kt-el__a--base">nền</i>{n.base_vi}</small>}

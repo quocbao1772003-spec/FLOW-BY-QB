@@ -157,24 +157,32 @@ _ANALYZE = (
     "rose vine of the same size; never an extra arrow, never extra scattered hearts). Swapped motifs across the "
     "set should tell one story of the new collection (element_map); only well-known readable symbols, all "
     "hand-painted (never printed / sticker look). A neutral element keeps its object and only changes colour.\n"
-    "STEP 3 - WRITE each new nail: same base technique and layout, recoloured to a 3-4 colour palette taken from "
-    "the request (bright, clean; plus white / nude if the original has a white / nude base), elements exactly as "
-    "decided in step 2 and nothing else. A swap is a FULL REPLACEMENT (no seeds, veins, stems or old outline "
-    "left). Name the new object plainly in 'new' and never mention the old object there.\n"
+    "STEP 3 - WRITE AT LEAST 3 OPTIONS (Owner 11/12), each a complete redesign of the same 5 nails: same base "
+    "technique and layout, recoloured to its own 4-5 colour palette (plus white / nude if the original has a "
+    "white / nude base), elements exactly as decided in step 2 and nothing else. A swap is a FULL REPLACEMENT (no "
+    "seeds, veins, stems or old outline left). Name the new object plainly in 'new' and never mention the old "
+    "object there. The options must be CLEARLY different directions: no two options share the same colour family "
+    "as their main colour. Option 1 = the classic reading of the theme (e.g. Valentine: wine red + rose pink). "
+    "Options 2 and 3 must NOT use the obvious theme colours as their main colours (e.g. Valentine without red / "
+    "pink: nude + chocolate + gold, lavender + silver, milk white + black + champagne). Option 3 = a fashion-forward "
+    "/ trending direction. If the request has 'Yêu cầu thêm:' with colours, one option follows those colours "
+    "exactly. Each option may swap motifs differently, but always 1:1 as in step 2.\n"
     "Reply with JSON only:\n"
-    '{{"story_old_vi": "<bộ cũ kể chuyện gì, 1 câu>", "story_new_vi": "<bộ mới kể chuyện gì trong collection, 1 câu>", '
-    '"element_map": [{{"old": "<English>", "old_vi": "<element cũ>", "role": "hero|filler|pattern|accent|stone|'
-    'plain", "new": "<English>", "new_vi": "<element mới>", "why_vi": "<vì sao hợp collection>"}}] (only the '
-    'swapped motifs), "palette": [{{"hex": "#RRGGBB", "name": "<English colour name>"}}] (3-4), '
+    '{{"story_old_vi": "<bộ cũ kể chuyện gì, 1 câu>", "options": [3 x {{"name_vi": "<tên phương án ngắn, tiếng '
+    'Việt>", "mood_vi": "<1 câu cảm giác của phương án>", "story_new_vi": "<bộ mới kể chuyện gì trong collection, '
+    '1 câu>", "element_map": [{{"old": "<English>", "old_vi": "<element cũ>", "role": "hero|filler|pattern|accent|'
+    'stone|plain", "new": "<English>", "new_vi": "<element mới>", "why_vi": "<vì sao hợp collection>"}}] (only the '
+    'swapped motifs), "palette": [{{"hex": "#RRGGBB", "name": "<English colour name>"}}] (4-5), '
     '"theme_vi": "<chủ đề, tiếng Việt>", "summary_vi": "<tóm tắt thiết kế mới, 1-2 câu tiếng Việt>", '
-    '"nails": [5 x {{"finger": "thumb|index|middle|ring|pinky", "technique": "{tech}", "base_vi": "<nền + kỹ '
-    'thuật gốc → màu mới, tiếng Việt ngắn>", "orig_vi": "<móng gốc, tiếng Việt ngắn>", "orig": "<English, '
-    'original nail>", "elements": [{{"old": "<English: count + size + technique + object>", "old_vi": "<tiếng '
-    'Việt>", "count": <int>, "place": "<cuticle|mid-nail|free edge|left|right ...>", "action": "recolor|swap", '
-    '"new": "<English: same count + size + technique + new object; for recolor = same object in its new '
-    'colour>", "new_vi": "<tiếng Việt>"}}] ([] when the nail has no element), "new": "<English 15-40 words: the '
-    'redesigned nail, base + exactly its elements and their place>", "new_vi": "<móng mới, tiếng Việt ngắn>", '
-    '"colors": ["#RRGGBB", ...] (palette hex only)}}]}}'
+    '"nails": [5 x {{"finger": "thumb|index|middle|ring|pinky", "hero": true|false (true = this nail carries the '
+    'set main / accent motif that the other nails do not have, e.g. the 3D hearts; plain or pattern-only nails = '
+    'false), "technique": "{tech}", "base_vi": "<nền + kỹ thuật gốc → màu mới, tiếng Việt ngắn>", "orig_vi": '
+    '"<móng gốc, tiếng Việt ngắn>", "orig": "<English, original nail>", "elements": [{{"old": "<English: count + '
+    'size + technique + object>", "old_vi": "<tiếng Việt>", "count": <int>, "place": "<cuticle|mid-nail|free '
+    'edge|left|right ...>", "action": "recolor|swap", "new": "<English: same count + size + technique + new '
+    'object; for recolor = same object in its new colour>", "new_vi": "<tiếng Việt>"}}] ([] when the nail has no '
+    'element), "new": "<English 15-40 words: the redesigned nail, base + exactly its elements and their place>", '
+    '"new_vi": "<móng mới, tiếng Việt ngắn>", "colors": ["#RRGGBB", ...] (this option palette hex only)}}]}}]}}'
 )
 
 # Handora white-photo standard (Ersa rule 30/11 = mode A rule 6 "bottom row: the same 5 designs shuffled, never
@@ -182,15 +190,63 @@ _ANALYZE = (
 BOTTOM_ORDER = (2, 4, 0, 1, 3)
 
 
-def norm_order(v: Any) -> list[int]:
-    """A permutation of 0..4 with no design in its own column; anything else -> the standard order."""
+def _heroes_apart(order, heroes) -> bool:
+    """Owner 11/12: two main (hero / accent) nails never stand side by side in the bottom row."""
+    return not any(heroes[order[j]] and heroes[order[j + 1]] for j in range(4))
+
+
+def choose_order(heroes: Optional[list] = None) -> list[int]:
+    """Bottom-row shuffle: a real derangement (no design in its own column), hero nails not
+    adjacent, as close as possible to the standard C, E, A, B, D."""
+    from itertools import permutations
+
+    hs = [bool(h) for h in (heroes or [])][:5] + [False] * 5
+    best, best_d = list(BOTTOM_ORDER), None
+    for o in permutations(range(5)):
+        if any(o[j] == j for j in range(5)) or not _heroes_apart(o, hs):
+            continue
+        d = sum(o[j] != BOTTOM_ORDER[j] for j in range(5))
+        if best_d is None or d < best_d:
+            best, best_d = list(o), d
+    return best
+
+
+def norm_order(v: Any, heroes: Optional[list] = None) -> list[int]:
+    """A permutation of 0..4 with no design in its own column (and, when ``heroes`` is
+    given, no two hero nails side by side); anything else -> choose_order(heroes)."""
     try:
         o = [int(x) for x in v]
     except (TypeError, ValueError):
-        return list(BOTTOM_ORDER)
+        return choose_order(heroes)
     if sorted(o) != [0, 1, 2, 3, 4] or any(o[j] == j for j in range(5)):
-        return list(BOTTOM_ORDER)
+        return choose_order(heroes)
+    if heroes and not _heroes_apart(o, [bool(h) for h in heroes][:5] + [False] * 5):
+        return choose_order(heroes)
     return o
+
+
+def _obj_word(txt: str) -> str:
+    words = re.findall(r"[a-z]+", str(txt or "").lower())
+    return words[-1].rstrip("s") if words else ""
+
+
+def hero_flags(nails: list) -> list[bool]:
+    """AI flag first; otherwise a nail is a hero when it has an element object that at most
+    two nails share (3D hearts on 2 nails among dots on all 5)."""
+    flags = [bool(n.get("hero")) for n in nails[:5]]
+    if any(flags):
+        return flags
+    objs = [{_obj_word(e.get("old")) for e in (n.get("elements") or [])} - {""} for n in nails[:5]]
+    seen: dict[str, int] = {}
+    for o in objs:
+        for w in o:
+            seen[w] = seen.get(w, 0) + 1
+    return [any(seen[w] <= 2 for w in o) for o in objs]
+
+
+def form_order(form: dict) -> list[int]:
+    nails = form.get("nails") or []
+    return norm_order(form.get("bottom_order"), hero_flags(nails) if len(nails) >= 5 else None)
 
 
 def _norm_el(e: Any) -> Optional[dict]:
@@ -233,6 +289,7 @@ def _norm_form(d: dict) -> dict:
             "new": re.sub(r"\s+", " ", str(n.get("new") or "")).strip()[:400],
             "new_vi": str(n.get("new_vi") or "")[:200],
             "colors": list(dict.fromkeys(kd.snap_to_palette(c, hexes) for c in cols)) or hexes[:1] or ["#F2D4CF"],
+            "hero": bool(n.get("hero")),
         })
     emap = []
     for e in (d.get("element_map") or [])[:8]:
@@ -240,8 +297,23 @@ def _norm_form(d: dict) -> dict:
             emap.append({k: str(e.get(k) or "")[:160] for k in ("old", "old_vi", "role", "new", "new_vi", "why_vi")})
     return {"palette": pal, "theme_vi": str(d.get("theme_vi") or "")[:120],
             "summary_vi": str(d.get("summary_vi") or "")[:400], "nails": nails, "element_map": emap,
-            "bottom_order": norm_order(d.get("bottom_order", BOTTOM_ORDER)),
-            "story_old_vi": str(d.get("story_old_vi") or "")[:200], "story_new_vi": str(d.get("story_new_vi") or "")[:200]}
+            "bottom_order": norm_order(d.get("bottom_order"), hero_flags(nails)),
+            "story_old_vi": str(d.get("story_old_vi") or "")[:200], "story_new_vi": str(d.get("story_new_vi") or "")[:200],
+            "option_name_vi": str(d.get("option_name_vi") or "")[:60], "mood_vi": str(d.get("mood_vi") or "")[:160]}
+
+
+def parse_options(d: dict) -> list[dict]:
+    """AI reply -> list of full forms (>= 1). Old single-form replies still work."""
+    raw = [o for o in (d.get("options") or []) if isinstance(o, dict)] if isinstance(d.get("options"), list) else []
+    if not raw:
+        return [_norm_form(d)]
+    out = []
+    for o in raw[:4]:
+        f = _norm_form({**o, "story_old_vi": d.get("story_old_vi") or o.get("story_old_vi")})
+        f["option_name_vi"] = str(o.get("name_vi") or "")[:60]
+        f["mood_vi"] = str(o.get("mood_vi") or "")[:160]
+        out.append(f)
+    return out
 
 
 async def _analyze(job_id: str) -> None:
@@ -261,10 +333,11 @@ async def _analyze(job_id: str) -> None:
         for _ in range(2):
             try:
                 text = await run_llm("vision", "Read the 5 nails and write the redesign JSON.", system_prompt=sysp,
-                                     attachments=paths[:1], timeout=240.0)
+                                     attachments=paths[:1], timeout=420.0)
                 m = re.search(r"\{.*\}", text or "", re.S)
                 if m:
-                    form = _norm_form(json.loads(m.group(0)))
+                    options = parse_options(json.loads(m.group(0)))
+                    form = options[0]
                     break
                 last = "AI không trả JSON"
             except Exception as exc:  # noqa: BLE001
@@ -279,7 +352,9 @@ async def _analyze(job_id: str) -> None:
 
         def f(j):
             j["form"] = form
-            j["analysis"] = {"status": "done", "step": "AI đã viết thiết kế mới" + (f" · {src}" if src else ""),
+            j["options"] = options
+            j["option"] = 0
+            j["analysis"] = {"status": "done", "step": f"AI đã viết {len(options)} phương án" + (f" · {src}" if src else ""),
                              "source": src, "at": kb.iso(kb.now())}
         await kd._update(job_id, f)
     except Exception as exc:  # noqa: BLE001
@@ -475,7 +550,7 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
     if p is None:
         raise RuntimeError("không tải được ảnh vừa tạo")
     png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"],
-                                        (job.get("form") or {}).get("bottom_order"))
+                                        form_order(job.get("form") or {}))
     mid = ps._save_local_media(png)
     note = "Vẽ lên khuôn " + job["template"] + (" · form lệch, xem kỹ" if info["iou_min"] < 0.8 else "")
     return mid, used, note, {"raw_media_id": raw_mid, "fit": info}
@@ -542,7 +617,7 @@ async def qa_check(job: dict, mid: str) -> dict:
             return {"pass": True, "skipped": "no image"}
         form = job["form"]
         bottom_ok = await asyncio.to_thread(bottom_check, p.read_bytes(), job["template"],
-                                            norm_order(form.get("bottom_order")))
+                                            form_order(form))
         text = await run_llm("vision", "Check photo 2 against photo 1.", system_prompt=_QA.format(
             theme=job.get("theme", ""), pal=", ".join(x["hex"] for x in form["palette"]),
             shape=template(job["template"])["shape"], length=template(job["template"])["length"],
@@ -697,7 +772,7 @@ async def _resume_variant(job_id: str, v: str, rid: int) -> None:
             raise RuntimeError("không tải được ảnh vừa tạo")
         job = kd.load(job_id)
         png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"],
-                                        (job.get("form") or {}).get("bottom_order"))
+                                        form_order(job.get("form") or {}))
         mid = ps._save_local_media(png)
         if v == "gpt":
             used = kd.gpt_label(used)
