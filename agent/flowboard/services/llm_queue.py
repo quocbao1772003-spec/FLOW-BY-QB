@@ -46,6 +46,11 @@ FEATURE: contextvars.ContextVar[str] = contextvars.ContextVar("flowboard_llm_fea
 SOURCE: contextvars.ContextVar[str] = contextvars.ContextVar("flowboard_llm_source", default="")
 
 
+# Photoset cards (the Owner's Valentine run) set this to 1: their jobs are claimed first by the main-PC worker and
+# use their own in-container 9router threads, so a burst of theme-QA calls cannot starve them (12/12).
+PRIORITY: contextvars.ContextVar[int] = contextvars.ContextVar("flowboard_llm_priority", default=0)
+
+
 class Fallback(Exception):
     """The main PC cannot take this job now: run it through 9router (in-container CLI)."""
 
@@ -79,6 +84,7 @@ class Job:
     attempts: int = 0
     fut: Optional[asyncio.Future] = None
     seconds: Optional[float] = None
+    prio: int = 0
 
 
 _ids = itertools.count(1)
@@ -111,7 +117,7 @@ async def run(prompt: str, *, system_prompt: Optional[str] = None, attachments: 
     feat = feature or FEATURE.get() or "text"
     atts = [str(Path(p).resolve()) for p in (attachments or []) if p and Path(p).is_file()]
     job = Job(id=next(_ids), feature=feat, model=model or model_for(feat, bool(atts)), prompt=prompt or "",
-              system_prompt=system_prompt or "", system_mode=system_mode, attachments=atts)
+              system_prompt=system_prompt or "", system_mode=system_mode, attachments=atts, prio=PRIORITY.get())
     if not worker_online():
         _stats["fallback"] += 1
         logger.warning("llm-queue: main-PC worker offline -> 9router fallback (feature=%s)", feat)
@@ -156,7 +162,7 @@ def _gc() -> None:
 
 
 def _claim_once(worker: str) -> Optional[dict]:
-    for j in sorted(_jobs.values(), key=lambda x: x.id):
+    for j in sorted(_jobs.values(), key=lambda x: (-x.prio, x.id)):
         if j.status != "queued" or (j.fut is not None and j.fut.done()):
             continue
         j.status, j.worker, j.lease_until = "running", worker[:60], time.time() + LEASE_S

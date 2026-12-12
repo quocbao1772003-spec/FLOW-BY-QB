@@ -140,6 +140,22 @@ async def run_claude(
     return await _run_local(user_prompt, system_prompt, attachments, timeout, None)
 
 
+_EXEC: dict[int, "concurrent.futures.ThreadPoolExecutor"] = {}
+
+
+def _executor(prio: int):
+    """Own thread pools for the in-container (9router) CLI: priority work (photoset) 3 threads, the rest 4.
+    The default to_thread pool is only 6 threads on the 2-CPU server, so a burst of theme-QA calls starved
+    every photoset card (12/12)."""
+    import concurrent.futures
+
+    key = 1 if prio > 0 else 0
+    if key not in _EXEC:
+        _EXEC[key] = concurrent.futures.ThreadPoolExecutor(max_workers=3 if key else 4,
+                                                           thread_name_prefix=f"claude-cli-p{key}")
+    return _EXEC[key]
+
+
 async def _run_local(user_prompt: str, system_prompt: Optional[str], attachments: Optional[list[str]],
                      timeout: float, model: Optional[str]) -> str:
     """In-container ``claude -p`` (9router env) — the old path, now the backup."""
@@ -188,13 +204,17 @@ async def _run_local(user_prompt: str, system_prompt: Optional[str], attachments
     # Use synchronous subprocess.run() to avoid asyncio subprocess issues on Windows.
     try:
         # in a thread: a 1-minute vision call must not freeze the whole server (Owner 11/12)
-        result = await asyncio.to_thread(
-            subprocess.run,
-            args,
-            input=full_prompt.encode("utf-8"),
-            capture_output=True,
-            timeout=timeout,
-            text=False,
+        from flowboard.services import llm_queue as _lq
+
+        result = await asyncio.get_running_loop().run_in_executor(
+            _executor(_lq.PRIORITY.get()),
+            lambda: subprocess.run(
+                args,
+                input=full_prompt.encode("utf-8"),
+                capture_output=True,
+                timeout=timeout,
+                text=False,
+            ),
         )
     except FileNotFoundError as exc:
         raise ClaudeCliError("claude CLI not found on PATH") from exc

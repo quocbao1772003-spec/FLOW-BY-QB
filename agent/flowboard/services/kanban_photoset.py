@@ -850,6 +850,8 @@ async def run(card_id: int, user_id: Optional[int]) -> None:
         return
     _RUNNING.add(card_id)
     token = users.current_user_id.set(user_id)
+    from flowboard.services import llm_queue as _lq
+    _lq.PRIORITY.set(1)  # photoset LLM calls go first on the main PC and get their own 9router threads
     try:
         await _run(card_id, user_id)
     except QuotaWait as qw:
