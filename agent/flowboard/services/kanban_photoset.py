@@ -501,15 +501,26 @@ async def suggest(image_path: str) -> dict:
 
 # ── job ───────────────────────────────────────────────────────────────────
 
-_GEN_LOCK: Optional[asyncio.Lock] = None
+_GEN_SEM: Optional[asyncio.Semaphore] = None
 _RUNNING: set[int] = set()
 
 
-def _lock() -> asyncio.Lock:
-    global _GEN_LOCK
-    if _GEN_LOCK is None:
-        _GEN_LOCK = asyncio.Lock()
-    return _GEN_LOCK
+def parallel_cards() -> int:
+    """Owner 12/12: Valentine sets took 3-5 h one card after another. Up to N cards run side by side (default 3 =
+    FLOWBOARD_FLOW_LANES_PER_USER): every Flow request of a card goes through the worker's per-user lanes
+    (processor._UserLanes -> account_pool.lane_slot), so each running card ends up on its own Flow account and the
+    30-60 s pacing stays per account (processor._pace_image_send). NB3 only, no model downgrade (kd._nb3_only)."""
+    try:
+        return max(1, min(6, int(os.environ.get("FLOWBOARD_PHOTOSET_PARALLEL", "3"))))
+    except ValueError:
+        return 3
+
+
+def _lock() -> asyncio.Semaphore:
+    global _GEN_SEM
+    if _GEN_SEM is None:
+        _GEN_SEM = asyncio.Semaphore(parallel_cards())
+    return _GEN_SEM
 
 
 def _set_meta(card_id: int, **kw) -> dict:
@@ -881,7 +892,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
     (folder / "07_SIZE_CHART.txt").write_text(
         "Ảnh 7 = size chart chung Shopify gid://shopify/MediaImage/27156316520544 "
         "(+ toolkit 27332952227936), gắn lúc up.\n", encoding="utf-8")
-    meta = _set_meta(card_id, status="queued", step="Đang xếp hàng (chạy lần lượt từng thẻ)",
+    meta = _set_meta(card_id, status="queued", step=f"Đang xếp hàng (chạy tối đa {parallel_cards()} thẻ song song)",
                      folder=str(folder), seo_base=base)
 
     async with _lock():
