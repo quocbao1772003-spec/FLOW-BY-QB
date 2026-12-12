@@ -164,13 +164,39 @@ def hand_prompt(name: str, shape: str, design: dict, ref: str, row: str, ready: 
         "No added text, no watermark, no sparkle icon.")
 
 
-def box_prompt(name: str) -> str:
-    return _nm(
-        f'Image 2 is the photo to edit: ten press-on nails in a clear plastic box. Image 1 shows the target nails "{name}".\n'
-        "Only change the ten nails in Image 2 so they look exactly like the nails in Image 1: the box's top row = Image 1 top row, left to right; the box's bottom row = Image 1 bottom row, left to right (biggest on the left, smallest on the right), cuticle end up and pointed tip down exactly as in Image 1.\n"
-        "Copy every design faithfully: same colours, motifs in the same places, same 3D elements, same amount of colour. Do not add, remove or mirror anything.\n"
-        'Keep every nail exactly where it is in Image 2 - same size, shape, angle and position inside the white insert - and keep the box, lid, props, "Handora Nails" text, background and lighting unchanged.\n'
+_BOX_SHAPE = {
+    "almond": "ALMOND: soft pointed oval tip, sides taper gently to a rounded point.",
+    "square": "SQUARE: a perfectly straight, flat free edge with sharp square corners; the sides run straight - NO point, NO taper to a tip.",
+    "oval": "OVAL: a smoothly rounded free edge like an egg, no point, no flat edge, no corners.",
+    "round": "ROUND: short nails with a gently rounded free edge, no point, no corners.",
+    "coffin": "COFFIN (ballerina): sides taper to a NARROW FLAT squared-off tip; never a point, never rounded.",
+    "stiletto": "STILETTO: long nails with sides tapering to a sharp pointed tip.",
+}
+
+
+def box_prompt(name: str, shape: str = "almond") -> str:
+    """Box shot, always generated FRESH (first pass and regeneration): Image 2 is only the box/props template,
+    the nails are re-drawn from Image 1 (shape, length, designs) - never 'keep the old nails' (Owner 12/12:
+    square/oval/coffin cards came out almond and too big, bottom row covering the Handora Nails text)."""
+    sh = _BOX_SHAPE.get(shape, f"{shape.upper()}: exactly the outline of the nails in Image 1.")
+    out = _nm(
+        f'Image 1 is the flat-lay of the target press-on nails "{name}" ({shape}), two rows of five. '
+        'Image 2 is only a TEMPLATE for the packaging: a clear plastic box with a white insert tray, lid, props, '
+        'the "Handora Nails" text, background and lighting.\n'
+        "Create this box photo fresh: erase the ten nails that are in the tray of Image 2 and draw ten NEW nails copied "
+        "from Image 1 - the tray's top row = Image 1 top row, left to right; the tray's bottom row = Image 1 bottom row, "
+        "left to right (biggest on the left, smallest on the right), cuticle end up and pointed tip down exactly as in Image 1.\n"
+        "NAIL SHAPE AND LENGTH: take the outline and length from the nails of Image 1, NOT from the old nails of Image 2 "
+        f"(those may be a different shape). Every nail is {sh} Same length-to-width proportion as Image 1.\n"
+        "LAYOUT: draw the nails SMALL and neat. The two rows of ten nails together fill at most about 75% of the white tray, "
+        "with a clear empty margin all round and a visible gap between neighbouring nails (no overlap). "
+        'Each nail is no bigger than the old nails in Image 2. The bottom row must stay clearly above the "Handora Nails" text '
+        "printed on the tray: do not touch, cover or overlap the text, it stays fully sharp and readable.\n"
+        "Copy every design faithfully: same colours, motifs in the same places, same 3D elements, same amount of colour. "
+        "Do not add, remove or mirror anything.\n"
+        "Keep the box, lid, props, tray, background and lighting of Image 2 unchanged. "
         "Natural, soft, not over-sharpened, not oversaturated. No added text, no watermark, no sparkle icon.")
+    return out[:1].upper() + out[1:].replace(". the photo", ". The photo")
 
 
 # ── design read-out (the per-nail text pt27_set.py had typed by hand) ─────
@@ -929,7 +955,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
             ref_path = await _media_path(ref_mid) or white_path
             extra, qa, raw_mid, last_err, best = "", {"ok": None}, None, "", None
             for qa_round in range(MAX_FLIP_RETRIES + 1):
-                prompt = box_prompt(name) if row is None else hand_prompt(name, shape, design, ref, row,
+                prompt = box_prompt(name, shape) if row is None else hand_prompt(name, shape, design, ref, row,
                                                                           ready=ref_turned, extra=extra)
                 raw_mid = None
                 attempt, hops = 0, 0

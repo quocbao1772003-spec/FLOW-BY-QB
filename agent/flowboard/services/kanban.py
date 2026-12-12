@@ -778,7 +778,7 @@ async def _plan_regen(p: KanbanPhoto, card: Optional[KanbanCard], ref_media: Opt
                 if card:
                     _DESIGN_CACHE[card.id] = design
             extra = (("A previous render of this photo was rejected. Avoid that mistake: " + hint[:600]) if hint else "")
-            prompt = (ps.box_prompt(name) + (" " + extra if extra else "")) if row is None else                 ps.hand_prompt(name, shape, design, ref, row, ready=turned, extra=extra)
+            prompt = (ps.box_prompt(name, shape) + (" " + extra if extra else "")) if row is None else                 ps.hand_prompt(name, shape, design, ref, row, ready=turned, extra=extra)
             why = rej.get("_analysis") or ""
             return {"source": src, "prompt": prompt, "mode": "fresh", "ref": sref,
                     "analysis": (why + " " if why else "") + f"→ TẠO LẠI MỚI từ ảnh dáng chuẩn (ref {ref}) + ảnh nền trắng "

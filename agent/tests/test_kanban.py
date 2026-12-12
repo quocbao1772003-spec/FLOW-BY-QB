@@ -606,3 +606,14 @@ def test_processor_nb3_only_rotates_never_downgrades(monkeypatch):
     assert err.startswith("NB3_QUOTA_WAIT")
     from flowboard.services import kanban as kb
     assert kb.is_quota_text(err) and "Chờ Nano Banana 3" in kb.friendly_error(err)
+
+
+def test_box_prompt_fresh_and_shape_aware():
+    from flowboard.services import kanban_photoset as ps
+    for shape in ("square", "oval", "coffin", "almond"):
+        p = ps.box_prompt("Violet Dream", shape)
+        assert "keep every nail" not in p.lower()
+        assert shape.upper() in p
+        assert "75%" in p and "Handora Nails" in p
+        assert "fresh" in p
+    assert "NO point" in ps.box_prompt("x", "square")
