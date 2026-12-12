@@ -41,9 +41,9 @@ export function AccountSwitcher({ collapsed = false }: { collapsed?: boolean }) 
 
   if (!snap) return null;
   const live = snap.accounts.filter((a) => a.connected);
-  const ready = live.filter((a) => !a.exhausted && a.identified !== false).length;
+  const ready = live.filter((a) => !a.exhausted && !a.disabled && !a.nb3_out && a.identified !== false).length;
   const title = `${live.length} tài khoản`;
-  const sub = live.length <= 1 ? "Thêm tài khoản" : `${ready} còn lượt`;
+  const sub = live.length <= 1 ? "Thêm tài khoản" : `${ready} còn NB3`;
 
   return (
     <div className={`acct-switch${collapsed ? " acct-switch--collapsed" : ""}`}>
@@ -51,7 +51,7 @@ export function AccountSwitcher({ collapsed = false }: { collapsed?: boolean }) 
         type="button"
         className={`acct-switch__toggle${view === "accounts" ? " is-current" : ""}`}
         onClick={() => setView("accounts")}
-        title={`${title} · ${ready} còn lượt · bấm để mở trang Tài khoản Flow`}
+        title={`${title} · ${ready} còn lượt NB3 · bấm để mở trang Tài khoản Flow`}
       >
         <span className="acct-switch__stack" aria-hidden="true">
           {(live.length ? live : snap.accounts).slice(0, 3).map((a) => (

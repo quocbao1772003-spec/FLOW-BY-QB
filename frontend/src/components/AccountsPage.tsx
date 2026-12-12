@@ -39,6 +39,11 @@ export interface FlowAccountRow {
   exhausted: boolean;
   exhausted_reason: string | null;
   exhausted_until: number | null;
+  disabled?: boolean;
+  disabled_reason?: string | null;
+  /** Hết lượt riêng Nano Banana 3 (tài khoản vẫn chạy được model khác). */
+  nb3_out?: boolean;
+  nb3_until?: number | null;
   requests: number;
   failed: number;
   last_error: string | null;
@@ -109,7 +114,9 @@ const dateTime = (ts: number) =>
 function statusOf(a: FlowAccountRow): { label: string; tone: "on" | "ready" | "spent" | "off" } {
   if (!a.connected) return { label: "Mất kết nối", tone: "off" };
   if (a.identified === false) return { label: "Chưa nhận diện tài khoản · không được giao lệnh", tone: "spent" };
+  if (a.disabled) return { label: "Đang tắt" + (a.disabled_reason ? ` · ${a.disabled_reason}` : ""), tone: "off" };
   if (a.exhausted) return { label: `Hết lượt · mở lại ${time(a.exhausted_until)}`, tone: "spent" };
+  if (a.nb3_out) return { label: `Hết lượt NB3 · mở lại ${time(a.nb3_until ?? null)}`, tone: "spent" };
   const sv = a.serving;
   if (sv && sv.running > 0) return { label: `Đang tạo · ${sv.jobs} việc trong hàng`, tone: "on" };
   if (sv && sv.users.length > 0) return { label: `Đang phục vụ ${sv.users.length} người`, tone: "on" };
@@ -181,7 +188,7 @@ export function AccountsPage() {
 
   const accounts = data?.accounts ?? [];
   const live = accounts.filter((a) => a.connected);
-  const ready = live.filter((a) => !a.exhausted && a.identified !== false);
+  const ready = live.filter((a) => !a.exhausted && !a.disabled && !a.nb3_out && a.identified !== false);
   const spent = live.filter((a) => a.exhausted);
   const events = data?.events ?? [];
   const musicOf = (a: FlowAccountRow) =>
@@ -274,7 +281,7 @@ export function AccountsPage() {
         </div>
         <div className="accounts-stat">
           <span className="accounts-stat__value accounts-stat__value--ok">{ready.length}</span>
-          <span className="accounts-stat__label">Còn lượt</span>
+          <span className="accounts-stat__label" title="Không tắt, không bị chặn, còn lượt Nano Banana 3">Còn lượt NB3</span>
         </div>
         <div className="accounts-stat">
           <span className="accounts-stat__value accounts-stat__value--warn">{spent.length}</span>

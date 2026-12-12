@@ -542,6 +542,12 @@ class AccountPool:
             self._save()
         logger.info("account %s out of %s quota until reset", key, model)
 
+    def _nb3_out_info(self, key: str, now: float) -> Optional[dict]:
+        for k, info in (self._state.get("model_out") or {}).items():
+            if k.split("|", 1)[0] == key and "BANANA_3" in k.upper() and now < float((info or {}).get("until") or 0):
+                return info
+        return None
+
     def model_out(self, client: Any, model: str) -> bool:
         info = (self._state.get("model_out") or {}).get(f"{self.key_of(client)}|{model}")
         return bool(info) and time.time() < float(info.get("until") or 0)
@@ -708,6 +714,9 @@ class AccountPool:
                 "extension_version": stats.get("extension_version"),
                 "disabled": self.is_disabled(key),
                 "disabled_reason": ((self._state.get("disabled") or {}).get(key) or {}).get("reason"),
+                # Owner 12/12: "còn lượt" phải tính riêng NB3 (photoset chỉ NB3).
+                "nb3_out": bool(self._nb3_out_info(key, now)),
+                "nb3_until": (self._nb3_out_info(key, now) or {}).get("until"),
             }
         order = self._state.get("order") or []
         listed = sorted(rows.values(), key=lambda r: (not r["connected"],
