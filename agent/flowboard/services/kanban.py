@@ -23,7 +23,7 @@ import json
 import logging
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException
@@ -318,7 +318,10 @@ def _refresh_photo(s, p: KanbanPhoto) -> bool:
     if p.status != "regenerating" or not p.request_id:
         return False
     req = s.get(Request, p.request_id)
-    if req is None or req.status in ("queued", "running"):
+    if req is None:  # job row gone: nothing can finish it -> release the flag
+        _release_photo(s, p, "Job tạo lại không còn trong hàng đợi")
+        return True
+    if req.status in ("queued", "running"):
         return False
     if p.id in _LADDER and req.status == "failed" and "UNSAFE" in str(req.error or "").upper():
         return False  # _clean_result is about to resend with a softer prompt
@@ -437,6 +440,83 @@ def friendly_error(err: str) -> str:
     else:
         return e[:200]
     return f"{msg} — bấm Thử lại. ({e[:60]})"
+
+
+_ACTIVE_REGEN: set = set()  # photo ids whose regenerate_photo() is planning/enqueuing in THIS process
+STALE_REGEN_S = 20 * 60        # 12/12: flag "regenerating" with no live job for this long -> released
+STALE_TICK_S = 300
+
+
+def _release_photo(s, p: KanbanPhoto, why: str) -> None:
+    """Drop the 'regenerating' flag of a photo whose job is gone: status failed (reject / Tạo lại work again),
+    old image kept, request link cleared. Caller commits."""
+    rej = dict(p.reject or {})
+    rej["error"] = f"{why} — bấm Tạo lại"
+    rej["released_at"] = iso(now())
+    p.reject = rej
+    p.status = "failed"
+    p.request_id = None
+    p.updated_at = now()
+    s.add(p)
+    s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True,
+                        text=f"Ảnh {p.label or p.id}: {why} → đã nhả cờ 'đang tạo lại', giữ ảnh cũ, bấm Tạo lại để chạy lại."))
+
+
+def _utc(d: Optional[datetime]) -> Optional[datetime]:
+    if d is None:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def _regen_alive(s, p: KanbanPhoto) -> bool:
+    """True while something in this process can still finish the photo."""
+    if p.id in _ACTIVE_REGEN or p.id in _LADDER:
+        return True
+    if p.request_id:
+        req = s.get(Request, p.request_id)
+        return req is not None and req.status in ("queued", "running")
+    c = s.get(KanbanCard, p.card_id)
+    meta = (c.photoset or {}) if c is not None else {}
+    if p.id in set((meta.get("photos") or {}).values()):  # photo-set shot: its card job (or quota wait) owns it
+        from flowboard.services import kanban_photoset as ps
+        return c.id in ps._RUNNING or meta.get("status") == "waiting_quota"
+    return False
+
+
+def sweep_stale_regenerating(max_age_s: float = STALE_REGEN_S) -> int:
+    """Release every 'regenerating' photo older than max_age_s with no live job (failed/timeout/cancelled
+    request, restart that lost the task, card job died). Finished requests are pulled in first."""
+    n = 0
+    limit = now() - timedelta(seconds=max_age_s)
+    with get_session() as s:
+        for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.status == "regenerating")).all():
+            at = _utc(p.updated_at)
+            if at is not None and at > limit:
+                continue
+            if _refresh_photo(s, p):
+                n += 1
+                continue
+            if p.status != "regenerating" or _regen_alive(s, p):
+                continue
+            req = s.get(Request, p.request_id) if p.request_id else None
+            why = (f"Job tạo lại kẹt ({friendly_error(req.error or req.status)})" if req is not None
+                   else f"Job tạo lại bị mất sau {int(max_age_s // 60)} phút (khởi động lại server / hết lượt / lỗi)")
+            _release_photo(s, p, why)
+            n += 1
+        if n:
+            s.commit()
+    return n
+
+
+async def stale_regen_watch() -> None:
+    while True:
+        await asyncio.sleep(STALE_TICK_S)
+        try:
+            n = await asyncio.to_thread(sweep_stale_regenerating)
+            if n:
+                logger.info("kanban stale-regen sweep: released %d photo(s)", n)
+        except Exception:  # noqa: BLE001
+            logger.exception("kanban stale-regen sweep failed")
 
 
 def resume_regenerations() -> int:
@@ -883,6 +963,7 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
 
 async def regenerate_photo(photo_id: int, user_id: Optional[int], model: Optional[str] = None) -> None:
     token = users.current_user_id.set(user_id)
+    _ACTIVE_REGEN.add(photo_id)
     try:
         with get_session() as s:
             p = s.get(KanbanPhoto, photo_id)
@@ -954,6 +1035,7 @@ async def regenerate_photo(photo_id: int, user_id: Optional[int], model: Optiona
                 s.add(p)
                 s.commit()
     finally:
+        _ACTIVE_REGEN.discard(photo_id)
         users.current_user_id.reset(token)
 
 

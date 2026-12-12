@@ -854,8 +854,8 @@ async def reject_photo(photo_id: int, body: RejectBody):
 @router.post("/photos/{photo_id}/regenerate")
 async def regenerate_photo(photo_id: int, body: Optional[ModelBody] = None):
     p0 = _photo(photo_id)
-    if not (p0.reject or {}).get("reason") and not (p0.reject or {}).get("chips"):
-        raise HTTPException(409, "Chưa có lý do từ chối")
+    if p0.status != "failed" and not (p0.reject or {}).get("reason") and not (p0.reject or {}).get("chips"):
+        raise HTTPException(409, "Chưa có lý do từ chối")  # failed = job died: retry needs no reason
     if p0.status == "regenerating":
         raise HTTPException(409, "Ảnh này đang được tạo lại")
     with get_session() as s:

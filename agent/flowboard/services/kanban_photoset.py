@@ -871,6 +871,18 @@ def _wait_quota(card_id: int, until: Optional[float]) -> None:
                           "(tự đổi sang tài khoản khác còn lượt NB3 nếu có kết nối; không dùng model khác).")
 
 
+def _release_card_photos(card_id: int, why: str) -> int:
+    """The card job died: its shots must not stay 'regenerating' (12/12: flag stuck, reject/Tạo lại got 409)."""
+    n = 0
+    with get_session() as s:
+        for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id,
+                                                  KanbanPhoto.status == "regenerating")).all():
+            kb._release_photo(s, p, why)
+            n += 1
+        s.commit()
+    return n
+
+
 async def run(card_id: int, user_id: Optional[int]) -> None:
     if card_id in _RUNNING:
         return
@@ -886,6 +898,7 @@ async def run(card_id: int, user_id: Optional[int]) -> None:
         logger.exception("photoset job failed")
         _set_meta(card_id, status="failed", step=f"Lỗi: {str(exc)[:200]}", error=str(exc)[:300])
         _comment(card_id, f"Bộ ảnh SP dừng vì lỗi: {str(exc)[:300]}")
+        _release_card_photos(card_id, f"Job bộ ảnh dừng vì lỗi: {str(exc)[:120]}")
     finally:
         users.current_user_id.reset(token)
         _RUNNING.discard(card_id)

@@ -161,6 +161,7 @@ async def lifespan(app: FastAPI):
         if resumed:
             logger.info("resumed %d kanban photo-set job(s)", resumed)
         asyncio.create_task(kanban_photoset.quota_watch(), name="kanban-quota-watch")
+        asyncio.create_task(_kb.stale_regen_watch(), name="kanban-stale-regen-watch")
     except Exception:  # noqa: BLE001
         logger.exception("kanban photo-set resume failed")
     try:  # Chân dung KH · Từ khoá & trend: cập nhật cache Keyword Planner + GSC mỗi tuần.

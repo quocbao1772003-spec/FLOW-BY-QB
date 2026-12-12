@@ -617,3 +617,88 @@ def test_box_prompt_fresh_and_shape_aware():
         assert "75%" in p and "Handora Nails" in p
         assert "fresh" in p
     assert "NO point" in ps.box_prompt("x", "square")
+
+
+# ── 12/12: flag "regenerating" must never outlive its job ─────────────────
+
+def _regen_photo(client, code, rid=None, label="Hộp"):
+    b = _board(client)
+    c = client.post("/api/kanban/cards", json={"board_id": b["id"], "code": code, "photos": [
+        {"label": "Nền trắng", "media_id": "aaa1", "is_reference": True},
+        {"label": label, "media_id": "bbb2"}]}).json()
+    pid = next(p["id"] for p in c["photos"] if p["label"] == label)
+    from flowboard.db.models import KanbanPhoto
+    with get_session() as s:
+        p = s.get(KanbanPhoto, pid)
+        p.status, p.request_id = "regenerating", rid
+        s.add(p)
+        s.commit()
+    return pid
+
+
+def _mk_req(status, error=None):
+    with get_session() as s:
+        r = Request(node_id=None, type="edit_image", params={}, status=status, error=error)
+        s.add(r)
+        s.commit()
+        s.refresh(r)
+        return r.id
+
+
+def _photo_state(pid):
+    from flowboard.db.models import KanbanPhoto
+    with get_session() as s:
+        p = s.get(KanbanPhoto, pid)
+        return p.status, p.request_id, p.media_id, dict(p.reject or {})
+
+
+def test_stale_sweep_job_failed_releases_and_allows_retry(client, monkeypatch):
+    pid = _regen_photo(client, "S1", _mk_req("failed", "UNUSUAL_ACTIVITY: Google chặn tài khoản"))
+    assert kb.sweep_stale_regenerating(max_age_s=-1) == 1
+    st, rid, media, rej = _photo_state(pid)
+    assert st == "failed" and media == "bbb2" and "bấm Tạo lại" in rej["error"]
+    started = []
+    monkeypatch.setattr(kb, "start_regenerate", lambda p, model=None: started.append(p))
+    assert client.post(f"/api/kanban/photos/{pid}/regenerate").status_code == 200  # no reason needed after a dead job
+    assert started == [pid]
+    assert client.post(f"/api/kanban/photos/{pid}/reject", json={"reason": "x"}).status_code in (200, 409)
+
+
+def test_stale_sweep_server_restart_lost_task(client):
+    pid = _regen_photo(client, "S2", None)  # request_id None, no task in this process, no photoset job
+    assert kb.sweep_stale_regenerating() == 0  # fresh (<20 min): left alone
+    assert kb.sweep_stale_regenerating(max_age_s=-1) == 1
+    st, rid, media, rej = _photo_state(pid)
+    assert st == "failed" and rid is None and media == "bbb2" and "mất" in rej["error"]
+
+
+def test_stale_sweep_timeout_and_missing_request(client):
+    p1 = _regen_photo(client, "S3", _mk_req("timeout", "timeout"), "Tay")
+    p2 = _regen_photo(client, "S4", 999999)
+    assert kb.sweep_stale_regenerating(max_age_s=-1) == 2
+    assert _photo_state(p1)[0] == "failed" and _photo_state(p2)[0] == "failed"
+
+
+def test_stale_sweep_keeps_live_jobs(client):
+    queued = _regen_photo(client, "S5", _mk_req("running"))
+    planning = _regen_photo(client, "S6", None)
+    kb._ACTIVE_REGEN.add(planning)
+    try:
+        assert kb.sweep_stale_regenerating(max_age_s=-1) == 0
+    finally:
+        kb._ACTIVE_REGEN.discard(planning)
+    assert _photo_state(queued)[0] == "regenerating" and _photo_state(planning)[0] == "regenerating"
+
+
+def test_photoset_job_error_releases_its_photos(client, monkeypatch):
+    from flowboard.services import kanban_photoset as ps
+    pid = _regen_photo(client, "S7", None)
+    with get_session() as s:
+        from flowboard.db.models import KanbanPhoto
+        cid = s.get(KanbanPhoto, pid).card_id
+    async def boom(card_id, user_id):
+        raise KeyError("top")
+    monkeypatch.setattr(ps, "_run", boom)
+    asyncio.run(ps.run(cid, None))
+    st, _r, media, rej = _photo_state(pid)
+    assert st == "failed" and media == "bbb2" and "top" in rej["error"]
