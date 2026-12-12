@@ -822,6 +822,25 @@ def _own_nails(g: np.ndarray, tops: list[dict], split_y: int, text_y: int,
              round(gx0 + (n["x1"] - tx0) * sx), round(gy0 + (n["y1"] - ty0) * sy)) for n in sorted(tops, key=lambda t: t["x0"])]
 
 
+def place_raw(raw: bytes, key: str) -> tuple[bytes, dict]:
+    """Owner 12/12: NO shape fitting. The model's image is kept as drawn (no warp / mask / cut / outline
+    clean-up); at most the whole image is scaled uniformly to the template canvas. Returns (PNG bytes, info)."""
+    W = _index()["canvas"]
+    im = Image.open(io.BytesIO(raw)).convert("RGB")
+    if im.size != (W, W):
+        im = im.resize((W, W), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    return buf.getvalue(), {"fit": "none", "iou": [], "shift": [], "iou_min": 1.0}
+
+
+def finalize_job(raw: bytes, job: dict) -> tuple[bytes, dict]:
+    """fit=False (default) -> place_raw; fit=True -> old 'Đặt lên khuôn chuẩn' (finalize)."""
+    if job.get("fit"):
+        return finalize(raw, job["template"], job_order(job))
+    return place_raw(raw, job["template"])
+
+
 def finalize(raw: bytes, key: str, order: Any = None, bottom: str = "model") -> tuple[bytes, dict]:
     """Generated tray -> standard Handora white photo. Returns (PNG bytes, info).
 
@@ -979,13 +998,13 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
         used = kd.gpt_label(used)
     else:
         raise RuntimeError(f"bản không hợp lệ: {v}")
-    await kd._set_var(job_id, v, step="Đặt lên khuôn chuẩn + hàng dưới xáo vị trí (chuẩn Handora)")
+    await kd._set_var(job_id, v, step=("Đặt lên khuôn chuẩn + hàng dưới xáo vị trí (chuẩn Handora)" if job.get("fit") else "Giữ nguyên ảnh model vẽ (không chỉnh dáng móng)"))
     p = await ps._media_path(raw_mid)
     if p is None:
         raise RuntimeError("không tải được ảnh vừa tạo")
-    png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"], job_order(job))
+    png, info = await asyncio.to_thread(finalize_job, p.read_bytes(), job)
     mid = ps._save_local_media(png)
-    note = "Vẽ lên khuôn " + job["template"] + (" · form lệch, xem kỹ" if info["iou_min"] < 0.8 else "")
+    note = "Vẽ lên khuôn " + job["template"] + (" · form lệch, xem kỹ" if info["iou_min"] < 0.8 else "") + ("" if job.get("fit") else " · giữ nguyên dáng model vẽ")
     return mid, used, note, {"raw_media_id": raw_mid, "fit": info}
 
 
@@ -1137,7 +1156,10 @@ async def qa_check(job: dict, mid: str) -> dict:
         form = job["form"]
         tray, order = is_tray(job), job_order(job)
         bottom_ok = await asyncio.to_thread(bottom_check, p.read_bytes(), job["template"], order, tray)
-        edge_ok, edge_issues = await asyncio.to_thread(edge_check, p.read_bytes(), job["template"])
+        if job.get("fit"):
+            edge_ok, edge_issues = await asyncio.to_thread(edge_check, p.read_bytes(), job["template"])
+        else:  # no fitting: the nail shape is the model's own, a template-mask check would only give false alarms
+            edge_ok, edge_issues = True, []
         pal_ok, pal_info = await asyncio.to_thread(palette_check, p.read_bytes(), job)
         if not pal_ok:
             edge_issues = edge_issues + [
@@ -1291,8 +1313,9 @@ async def _run_variant(job_id: str, v: str) -> None:
         await kd._set_var(job_id, v, status="failed", step="Lỗi", error=kd._friendly(str(exc)))
 
 
-def generate(job_id: str, variants: list[str], model: Optional[str] = None) -> dict:
+def generate(job_id: str, variants: list[str], model: Optional[str] = None, fit: bool = False) -> dict:
     job = kd.load(job_id)
+    job["fit"] = bool(fit)  # Owner 12/12: default OFF - never reshape the nails by code
     if job.get("mode") != "theme":
         raise ValueError("phiên này không phải Redesign theo chủ đề")
     if not job.get("form"):
@@ -1342,7 +1365,7 @@ async def _resume_variant(job_id: str, v: str, rid: int) -> None:
         if p is None:
             raise RuntimeError("không tải được ảnh vừa tạo")
         job = job_for(kd.load(job_id), v)
-        png, info = await asyncio.to_thread(finalize, p.read_bytes(), job["template"], job_order(job))
+        png, info = await asyncio.to_thread(finalize_job, p.read_bytes(), job)
         mid = ps._save_local_media(png)
         if split_v(v)[0] == "gpt":
             used = kd.gpt_label(used)

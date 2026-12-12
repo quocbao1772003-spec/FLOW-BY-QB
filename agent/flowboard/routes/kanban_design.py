@@ -153,6 +153,8 @@ class ThemeGenIn(BaseModel):
     form: dict[str, Any] | None = None
     template: str | None = Field(default=None, max_length=40)
     model: str | None = Field(default=None, max_length=40)
+    # Owner 12/12: False (default) = keep the nail shape the model drew; True = old "Đặt lên khuôn chuẩn" fit
+    fit: bool = False
 
 
 @router.post("/theme/jobs/{job_id}/generate")
@@ -171,6 +173,6 @@ async def theme_generate(job_id: str, body: ThemeGenIn):
             await kd._update(job_id, f)
         if body.form:
             await kt.save_form(job_id, body.form)
-        return kd.view(kt.generate(job_id, body.variants, body.model))
+        return kd.view(kt.generate(job_id, body.variants, body.model, body.fit))
     except ValueError as exc:
         raise HTTPException(422, str(exc))

@@ -769,7 +769,9 @@ async def _plan_regen(p: KanbanPhoto, card: Optional[KanbanCard], ref_media: Opt
         if src:
             name = meta.get("name") or (card.title if card else "") or "press-on nails"
             shape = meta.get("shape") or "almond"
-            design = meta.get("design") or (_DESIGN_CACHE.get(card.id) if card else None)
+            design = meta.get("design")
+            if not (isinstance(design, dict) and design.get("top") and design.get("bottom")):
+                design = (_DESIGN_CACHE.get(card.id) if card else None)  # mode-2 meta["design"] = job link, no rows
             if row is not None and not design:
                 wp = await ps._media_path(ref_media)
                 design = await ps.read_design(str(wp.resolve()), name) if wp else ps._fallback_design()

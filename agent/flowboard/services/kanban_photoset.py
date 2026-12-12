@@ -887,9 +887,12 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
     async with _lock():
         _move(card_id, "running")
         design = meta.get("design")
-        if not design:
+        # mode 2 cards store {"job", "variant", ...} under meta["design"] (routes/kanban.py) - that is NOT the
+        # per-nail read-out: without top/bottom lists the card failed with KeyError 'top' (cards 51-53, 12/12).
+        if not (isinstance(design, dict) and isinstance(design.get("top"), list) and isinstance(design.get("bottom"), list)):
             _set_meta(card_id, status="running", step="AI đang đọc design 10 móng")
-            design = await read_design(str(white_path.resolve()), name)
+            keep = design if isinstance(design, dict) else {}
+            design = {**keep, **await read_design(str(white_path.resolve()), name)}
             _set_meta(card_id, design=design)
             rows = "\n".join(f"{'Trên' if r == 'top' else 'Dưới'} {i + 1}: {t}"
                              for r in ("top", "bottom") for i, t in enumerate(design[r]))
