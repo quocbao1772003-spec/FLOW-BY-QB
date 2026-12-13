@@ -157,8 +157,9 @@ def card_owner_id(c: KanbanCard, names: Optional[dict] = None) -> Optional[int]:
 
 
 def can_delete(owner_id: Optional[int]) -> bool:
-    """Owner 09/12: nobody deletes what someone else made. Admin may (not decided by Owner yet)."""
-    if is_admin():
+    # Single-user installations have no accounts. On shared boards even admins
+    # must own the item, and missing attribution fails closed.
+    if not users.auth_enabled():
         return True
     me_id = my_id()
     return me_id is not None and owner_id == me_id

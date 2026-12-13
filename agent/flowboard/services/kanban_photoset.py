@@ -33,6 +33,7 @@ import io
 import json
 import logging
 import os
+import random
 import re
 import time
 import unicodedata
@@ -883,6 +884,32 @@ def _release_card_photos(card_id: int, why: str) -> int:
     return n
 
 
+_valentine_lock = asyncio.Lock()
+_valentine_ready = 0.0
+
+
+async def _run_paced(card_id: int, user_id: Optional[int]) -> None:
+    """One Valentine set at a time, including automatic quota retries and restarts."""
+    global _valentine_ready
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        if c is None:
+            return
+        valentine = (c.code or "").startswith(("PA_VLT27_", "QB_VLT_"))
+    if not valentine:
+        return await _run(card_id, user_id)
+    async with _valentine_lock:
+        await asyncio.sleep(max(0, _valentine_ready - time.monotonic()))
+        ok, until = kb.quota_state(nb3=True)
+        if not ok:
+            _wait_quota(card_id, until)
+            return
+        try:
+            await _run(card_id, user_id)
+        finally:
+            _valentine_ready = time.monotonic() + random.uniform(60, 90)
+
+
 async def run(card_id: int, user_id: Optional[int]) -> None:
     if card_id in _RUNNING:
         return
@@ -891,7 +918,7 @@ async def run(card_id: int, user_id: Optional[int]) -> None:
     from flowboard.services import llm_queue as _lq
     _lq.PRIORITY.set(1)  # photoset LLM calls go first on the main PC and get their own 9router threads
     try:
-        await _run(card_id, user_id)
+        await _run_paced(card_id, user_id)
     except QuotaWait as qw:
         _wait_quota(card_id, qw.until)
     except Exception as exc:  # noqa: BLE001
@@ -933,7 +960,9 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
     (folder / "07_SIZE_CHART.txt").write_text(
         "Ảnh 7 = size chart chung Shopify gid://shopify/MediaImage/27156316520544 "
         "(+ toolkit 27332952227936), gắn lúc up.\n", encoding="utf-8")
-    meta = _set_meta(card_id, status="queued", step=f"Đang xếp hàng (chạy tối đa {parallel_cards()} thẻ song song)",
+    step = ("Chờ tạo lại · NB3 · mỗi lần một thẻ Valentine" if code.startswith(("PA_VLT27_", "QB_VLT_"))
+            else f"Đang xếp hàng (chạy tối đa {parallel_cards()} thẻ song song)")
+    meta = _set_meta(card_id, status="queued", step=step,
                      folder=str(folder), seo_base=base)
 
     async with _lock():
@@ -1119,6 +1148,8 @@ def quota_tick() -> int:
                                                       KanbanPhoto.status == "failed")).all()
             quota_failed = [p for p in failed if kb.is_quota_text((p.reject or {}).get("error"))]
             st = m.get("status")
+            if st == "waiting_quota" and (m.get("not_before") or 0) > time.time():
+                continue
             if st == "waiting_quota" or (st in ("partial", "failed", "done")
                                          and any(p.id in keys for p in quota_failed)):
                 if st != "waiting_quota" and not ok:
@@ -1262,7 +1293,10 @@ def retry_failed(card_id: int) -> int:
                 s.add(p)
                 n += 1
         meta = dict(c.photoset or {})
-        meta.update(status="queued", step="Đang xếp hàng (chạy lại ảnh lỗi)")
+        if (c.code or "").startswith(("PA_VLT27_", "QB_VLT_")):
+            meta.update(status="queued", step="Chờ tạo lại · NB3 · mỗi lần một thẻ Valentine")
+        else:
+            meta.update(status="queued", step="Đang xếp hàng (chạy lại ảnh lỗi)")
         c.photoset = meta
         s.add(c)
         s.commit()

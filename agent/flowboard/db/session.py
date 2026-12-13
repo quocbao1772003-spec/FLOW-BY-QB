@@ -63,6 +63,13 @@ def init_db() -> None:
                 conn.commit()
 
         # KanbanCard.photoset — product-photo-set job (Owner 09/12/2026).
+        for table in ("kanbanboard", "kanbanlist", "kanbancard", "kanbanphoto", "kanbancomment"):
+            if insp.has_table(table):
+                existing = {col["name"] for col in insp.get_columns(table)}
+                for col, kind in (("deleted_at", "DATETIME"), ("deleted_by", "INTEGER")):
+                    if col not in existing:
+                        conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                conn.commit()
         if insp.has_table("kanbancard"):
             kc_cols = {c["name"] for c in insp.get_columns("kanbancard")}
             if "photoset" not in kc_cols:
@@ -79,6 +86,18 @@ def init_db() -> None:
                 conn.commit()
 
     SQLModel.metadata.create_all(engine)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _hide_kanban_trash(state):
+    if not state.is_select or state.execution_options.get("include_deleted"):
+        return
+    from sqlalchemy.orm import with_loader_criteria
+    from .models import KanbanBoard, KanbanList, KanbanCard, KanbanPhoto, KanbanComment
+    state.statement = state.statement.options(*(
+        with_loader_criteria(cls, cls.deleted_at.is_(None), include_aliases=True)
+        for cls in (KanbanBoard, KanbanList, KanbanCard, KanbanPhoto, KanbanComment)
+    ))
 
 
 @contextmanager

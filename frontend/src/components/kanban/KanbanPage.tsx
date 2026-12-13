@@ -691,7 +691,7 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                 <span className="kb-sec__r">
                   {pc.total ? `${pc.total} ảnh · ${pc.approved} đạt` : `${photos.length} ảnh`}
                   {pc.rejected + pc.failed ? ` · ${pc.rejected + pc.failed} từ chối/lỗi` : ""}
-                  {pc.regenerating ? ` · ${pc.regenerating} đang tạo lại` : ""}
+                  {pc.regenerating ? ` · ${pc.regenerating} ${c.photoset?.status === "waiting_quota" || c.photoset?.status === "queued" ? "chờ tạo lại" : "đang tạo lại"}` : ""}
                   {pc.pending ? ` · ${pc.pending} chờ duyệt` : ""}
                 </span>
               </div>
@@ -728,6 +728,13 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
               )}
               <div className="kb-ph">
                 {photos.map((p, i) => {
+                  const waiting = !!c.photoset && !p.media_id && !p.is_reference && (p.status === "regenerating" || c.photoset?.status === "waiting_quota");
+                  if (waiting) return (
+                    <div key={p.id} className="kb-ph__it" style={{ aspectRatio: "1", display: "grid", placeContent: "center", textAlign: "center", background: "#f1f5f9", color: "#334155", cursor: "default" }}>
+                      <b>{p.label}</b>
+                      <span>{p.request_id && c.photoset?.status === "running" ? "Đang tạo" : "Chờ tạo lại"} · NB3</span>
+                    </div>
+                  );
                   const tag = p.is_reference ? (["Ảnh chuẩn", "kb-ph__tag--ok", P.star] as const) : PH_TAG[p.status];
                   return (
                     <div key={p.id}

@@ -291,6 +291,8 @@ class OpenAiKey(SQLModel, table=True):
 
 
 class KanbanBoard(SQLModel, table=True):
+    deleted_at: Optional[datetime] = None
+    deleted_by: Optional[int] = None
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
     owner_user_id: Optional[int] = Field(default=None, index=True)
@@ -300,6 +302,8 @@ class KanbanBoard(SQLModel, table=True):
 
 
 class KanbanList(SQLModel, table=True):
+    deleted_at: Optional[datetime] = None
+    deleted_by: Optional[int] = None
     id: Optional[int] = Field(default=None, primary_key=True)
     board_id: int = Field(foreign_key="kanbanboard.id", index=True)
     name: str
@@ -310,6 +314,8 @@ class KanbanList(SQLModel, table=True):
 
 
 class KanbanCard(SQLModel, table=True):
+    deleted_at: Optional[datetime] = None
+    deleted_by: Optional[int] = None
     id: Optional[int] = Field(default=None, primary_key=True)
     board_id: int = Field(foreign_key="kanbanboard.id", index=True)
     list_id: int = Field(foreign_key="kanbanlist.id", index=True)
@@ -335,6 +341,8 @@ class KanbanCard(SQLModel, table=True):
 
 
 class KanbanPhoto(SQLModel, table=True):
+    deleted_at: Optional[datetime] = None
+    deleted_by: Optional[int] = None
     id: Optional[int] = Field(default=None, primary_key=True)
     card_id: int = Field(foreign_key="kanbancard.id", index=True)
     created_by_user_id: Optional[int] = None
@@ -352,6 +360,8 @@ class KanbanPhoto(SQLModel, table=True):
 
 
 class KanbanComment(SQLModel, table=True):
+    deleted_at: Optional[datetime] = None
+    deleted_by: Optional[int] = None
     id: Optional[int] = Field(default=None, primary_key=True)
     card_id: int = Field(foreign_key="kanbancard.id", index=True)
     user_id: Optional[int] = None

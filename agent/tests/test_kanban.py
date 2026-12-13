@@ -133,6 +133,14 @@ def test_comments_and_delete(client):
     assert cm["author"] == "Phòng Ý tưởng" and cm["is_agent"]
     assert client.delete("/api/kanban/cards/X").json()["ok"]
     assert client.get("/api/kanban/cards/X").status_code == 404
+    from flowboard.db import get_session
+    from flowboard.db.models import KanbanCard, KanbanComment
+    from sqlmodel import select
+    with get_session() as s:
+        archived = s.exec(select(KanbanCard).where(KanbanCard.code == "X")
+                          .execution_options(include_deleted=True)).one()
+        assert archived.deleted_at and s.get(KanbanComment, cm["id"]) is None
+        assert s.get(KanbanComment, cm["id"], execution_options={"include_deleted": True}).text == "hello"
     assert client.delete(f"/api/kanban/boards/{b['id']}").json()["ok"]
 
 
@@ -190,13 +198,14 @@ def test_everyone_edits_everything_but_deletes_only_own(client):
     login("u1", "pw-user-1")
     assert client.get("/api/kanban/cards/S1").json()["can_delete"] is True
     assert client.delete("/api/kanban/cards/S1").json()["ok"]
-    # admin may delete staff items (Owner has not decided — allowed for now)
+    # An admin cannot delete a staff card directly or via its board.
     login("u2", "pw-user-2")
     client.post("/api/kanban/cards", json={"board_id": b["id"], "code": "S3"})
     login("admin", "pw-admin-1")
-    assert client.get("/api/kanban/cards/S3").json()["can_delete"] is True
-    assert client.delete("/api/kanban/cards/S3").json()["ok"]
-    assert client.delete(f"/api/kanban/boards/{b['id']}").json()["ok"]
+    assert client.get("/api/kanban/cards/S3").json()["can_delete"] is False
+    assert client.delete("/api/kanban/cards/S3").status_code == 403
+    assert client.delete(f"/api/kanban/boards/{b['id']}").status_code == 403
+    assert client.get("/api/kanban/cards/S3").status_code == 200
     del a, u1, u2
 
 
@@ -702,3 +711,26 @@ def test_photoset_job_error_releases_its_photos(client, monkeypatch):
     asyncio.run(ps.run(cid, None))
     st, _r, media, rej = _photo_state(pid)
     assert st == "failed" and media == "bbb2" and "top" in rej["error"]
+
+
+def test_valentine_gate(client, monkeypatch):
+    import asyncio
+    from flowboard.services import kanban_photoset as ps
+    b = _board(client)
+    ids = [client.post("/api/kanban/cards", json={"board_id": b["id"], "code": code}).json()["id"]
+           for code in ("QB_VLT_40", "PA_VLT27_17")]
+    events = []
+    async def run(cid, uid):
+        events.append(cid)
+    async def sleep(seconds):
+        events.append(round(seconds))
+    monkeypatch.setattr(ps, "_run", run)
+    monkeypatch.setattr(ps, "_valentine_ready", 0)
+    monkeypatch.setattr(ps.kb, "quota_state", lambda nb3: (nb3, None))
+    monkeypatch.setattr(ps.random, "uniform", lambda a, b: (a+b)/2)
+    monkeypatch.setattr(ps.asyncio, "sleep", sleep)
+    async def check():
+        for cid in ids:
+            await ps._run_paced(cid, None)
+    asyncio.run(check())
+    assert events == [0, ids[0], 75, ids[1]]

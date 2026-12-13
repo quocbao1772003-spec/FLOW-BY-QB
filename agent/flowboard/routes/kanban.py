@@ -116,6 +116,22 @@ def update_board(board_id: int, body: BoardUpdate):
     return kb.board_out(board_id)
 
 
+def _trash(s, item):
+    item.deleted_at = kb.now()
+    item.deleted_by = kb.my_id()
+    s.add(item)
+
+
+def _trash_card(s, card):
+    kb.require_delete(kb.card_owner_id(card), "thẻ")
+    if card.id in ps._RUNNING:
+        raise HTTPException(409, "Thẻ đang tạo ảnh")
+    for model in (KanbanPhoto, KanbanComment):
+        for item in s.exec(select(model).where(model.card_id == card.id)).all():
+            _trash(s, item)
+    _trash(s, card)
+
+
 @router.delete("/boards/{board_id}")
 def delete_board(board_id: int):
     b0 = kb.require_board(board_id)
@@ -124,18 +140,10 @@ def delete_board(board_id: int):
     with get_session() as s:
         cards = s.exec(select(KanbanCard).where(KanbanCard.board_id == board_id)).all()
         for c in cards:
-            for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c.id)).all():
-                s.delete(p)
-            for x in s.exec(select(KanbanComment).where(KanbanComment.card_id == c.id)).all():
-                s.delete(x)
-        s.flush()
-        for c in cards:
-            s.delete(c)
-        s.flush()
-        for l in s.exec(select(KanbanList).where(KanbanList.board_id == board_id)).all():
-            s.delete(l)
-        s.flush()
-        s.delete(s.get(KanbanBoard, board_id))
+            _trash_card(s, c)
+        for column in s.exec(select(KanbanList).where(KanbanList.board_id == board_id)).all():
+            _trash(s, column)
+        _trash(s, s.get(KanbanBoard, board_id))
         s.commit()
     return {"ok": True}
 
@@ -202,7 +210,7 @@ def delete_list(list_id: int):
         kb.require_delete(b0.owner_user_id, "cột")
         if s.exec(select(KanbanCard.id).where(KanbanCard.list_id == list_id)).first():
             raise HTTPException(409, "Cột còn thẻ, chuyển thẻ đi trước khi xoá")
-        s.delete(l)
+        _trash(s, l)
         s.commit()
     return {"ok": True}
 
@@ -314,7 +322,7 @@ def _set_photos(s, card_id: int, photos: list[PhotoIn]) -> None:
     owner = kb.card_owner_id(card) if card else None
     for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == card_id)).all():
         kb.require_delete(kb.photo_owner_id(p, owner), "ảnh")
-        s.delete(p)
+        _trash(s, p)
     s.flush()
     for i, p in enumerate(photos):
         _add_photo(s, card_id, p, float(i + 1))
@@ -439,12 +447,7 @@ def delete_card(ref: str, board_id: Optional[int] = None):
     kb.require_delete(kb.card_owner_id(c0), "thẻ")
     logger.info("kanban: %s deletes card %s (%s)", kb.actor_name(), c0.id, c0.code)
     with get_session() as s:
-        for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == c0.id)).all():
-            s.delete(p)
-        for x in s.exec(select(KanbanComment).where(KanbanComment.card_id == c0.id)).all():
-            s.delete(x)
-        s.flush()
-        s.delete(s.get(KanbanCard, c0.id))
+        _trash_card(s, s.get(KanbanCard, c0.id))
         s.commit()
     return {"ok": True}
 
@@ -703,7 +706,7 @@ def delete_comment(comment_id: int):
             raise HTTPException(404, "comment not found")
         card = kb.require_card(x.card_id, view=True)
         kb.require_delete(kb.comment_owner_id(x, kb.card_owner_id(card)), "bình luận")
-        s.delete(x)
+        _trash(s, x)
         s.commit()
     return {"ok": True}
 
@@ -786,7 +789,7 @@ def delete_photo(photo_id: int):
         kb.require_delete(kb.photo_owner_id(p0, kb.card_owner_id(card)), "ảnh")
         kb.log(card, f"xoá ảnh {p0.label or p0.id}")
         s.add(card)
-        s.delete(s.get(KanbanPhoto, photo_id))
+        _trash(s, s.get(KanbanPhoto, photo_id))
         s.commit()
     return {"ok": True}
 
