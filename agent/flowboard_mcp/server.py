@@ -781,6 +781,8 @@ async def generate_image(
         "variant_count": variants,
         "image_model": image_model,
     }
+    if model and image_model == "NANO_BANANA_3":
+        params["strict_model"] = True  # explicit NB3: never downgraded to 2.1 (Owner 11/12)
     if refs:
         params["ref_media_ids"] = refs
     if variant_prompts:
@@ -847,6 +849,7 @@ async def edit_image(
         "ref_media_ids": refs,
         "aspect_ratio": aspect,
         "image_model": image_model,
+        **({"strict_model": True} if (model and image_model == "NANO_BANANA_3") else {}),
     })
     req = await _wait(req["id"], wait_seconds)
     content = await _report(req, target["id"], return_images)

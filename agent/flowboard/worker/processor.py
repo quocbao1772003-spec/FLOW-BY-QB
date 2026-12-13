@@ -1313,6 +1313,29 @@ class WorkerController:
         return time.time() - self._started_at
 
     # ── execution ──────────────────────────────────────────────────────────
+    def _requeue_for_nb3(self, rid: int, err: str, result: Any) -> bool:
+        from flowboard.services.flow_client import account_pool
+
+        until = None
+        try:
+            until = nb3_reopen(account_pool)
+        except Exception:  # noqa: BLE001
+            logger.exception("nb3_reopen failed")
+        now = time.time()
+        delay = min(max((until or now + 600) - now, 60.0), 1800.0)  # look again <= every 30 min
+        with get_session() as s:
+            req = s.get(Request, rid)
+            if req is None or req.status != "running":
+                return False
+            res = dict(result) if isinstance(result, dict) else {}
+            res.update({"nb3_wait": True, "nb3_until": until, "note": err[:300]})
+            req.status, req.error, req.result, req.finished_at = "queued", None, res, None
+            s.add(req)
+            s.commit()
+        logger.info("worker: rid=%s waits for NB3 (until=%s)", rid, until)
+        asyncio.get_running_loop().call_later(delay, self.enqueue, rid)
+        return True
+
     async def _process_one(self, rid: int) -> None:
         self._active += 1
         try:
@@ -1364,6 +1387,11 @@ class WorkerController:
             finally:
                 current_user_id.reset(utoken)
 
+            if isinstance(err, str) and err.startswith("NB3_QUOTA_WAIT"):
+                # Owner 11/12: no account has Nano Banana 3 left -> keep the job
+                # queued (not failed, never run on 2.1) and look again later.
+                if self._requeue_for_nb3(rid, err, result):
+                    return
             with get_session() as s:
                 req = s.get(Request, rid)
                 if req is None:
@@ -1526,11 +1554,40 @@ def nb3_wait_error(pool, tried: list, err) -> str:
             f"({', '.join(k for k in tried if k)}), không hạ model.{when} — {str(err)[:160]}")[:500]
 
 
+NB3_TAGS = {"NANO_BANANA_3", "BELUGA_THINKING_MED", "BELUGA_THINKING_LOW", "BELUGA_THINKING_HIGH"}
+
+
+def is_nb3_strict(req_type: str, params: dict) -> bool:
+    """Owner 11/12 (b): the job may never be downgraded from Nano Banana 3.
+    True for Kanban product-photo jobs (``_nb3_only``), for a job that asks for
+    NB3 with ``strict_model`` (MCP/API callers passing the model explicitly set
+    it) and for QB_* collection cards. The UI's Auto mode sends no strict flag
+    and keeps rule (a): NB3 -> 2.1 on the same account."""
+    if req_type not in _ROTATING_TYPES or not isinstance(params, dict) or _is_openai(params):
+        return False
+    if params.get("_nb3_only"):
+        return True
+    if params.get("_user_model"):  # picked by hand: runs as is (model_pick), never swapped
+        return False
+    m = params.get("image_model")
+    if not isinstance(m, str) or not m.strip():
+        from flowboard.services.flow_sdk import DEFAULT_IMAGE_MODEL_KEY
+        m = DEFAULT_IMAGE_MODEL_KEY
+    if m != NB3_KEY:
+        return False
+    if params.get("strict_model") is True or str(params.get("strict_model")).lower() in ("1", "true", "yes"):
+        return True
+    for k in ("card", "card_id", "tag", "ticket"):
+        if str(params.get(k) or "").upper().startswith("QB_"):
+            return True
+    return False
+
+
 def _wants_nb3(req_type: str, params: dict) -> bool:
     """NB3 job that may fall back to NB2.1. A model the user picked by hand in the
     model box (``_user_model``) runs as is: out of quota is reported, never swapped.
     (``strict_model`` only stops the extension's own NOT_FOUND chain; kanban sets it.)"""
-    if req_type not in _ROTATING_TYPES or _is_openai(params) or params.get("_user_model") or params.get("_nb3_only"):
+    if req_type not in _ROTATING_TYPES or _is_openai(params) or params.get("_user_model") or is_nb3_strict(req_type, params):
         return False
     m = params.get("image_model")
     if not isinstance(m, str) or not m.strip():
@@ -1560,7 +1617,7 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
         # their own service (flow_music / flow_video_ui), same balancer.
         return await handler(dict(params))
     unfit = _nb3_unfit_accounts(account_pool, req_type, params)
-    nb3_only = bool(params.get("_nb3_only")) and req_type in _ROTATING_TYPES
+    nb3_only = is_nb3_strict(req_type, params)
     if nb3_only:
         # Owner 11/12 (Kanban bộ ảnh SP): chỉ Nano Banana 3 — bỏ qua tài khoản đã hết lượt NB3.
         params = dict(params)
@@ -1617,6 +1674,13 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
         else:
             with account_pool.pin(client):
                 result, err = await handler(dict(params))
+        if nb3_only and key and not err and isinstance(result, dict):
+            # An extension that predates strictModel may still have rendered on 2.1:
+            # never hand that over as done — treat it like NB3 being spent.
+            used = [e.get("model_used") for e in (result.get("media_entries") or []) if isinstance(e, dict)]
+            bad = [u for u in used if u and u not in NB3_TAGS]
+            if bad:
+                err = f"NB3_DOWNGRADE_QUOTA: extension đã chạy bằng {bad[0]} thay vì Nano Banana 3 — bỏ ảnh"
         if (
             err
             and key
@@ -1743,6 +1807,13 @@ async def _run_on_accounts(handler: Handler, req_type: str, params: dict) -> tup
         if downgraded and downgraded == key:
             result["image_model_used"] = NB3_FALLBACK
             result["model_note"] = NB3_NOTE
+        if req_type in _ROTATING_TYPES:
+            used = [e.get("model_used") for e in (result.get("media_entries") or [])
+                    if isinstance(e, dict) and e.get("model_used")]
+            if used:  # the tag Flow really rendered with (audit), per image
+                result["model_used"] = used[0]
+                result["models_used"] = used
+            result["nb3_strict"] = bool(nb3_only)
         if not err and key:
             ids = list(result.get("media_ids") or [])
             try:
@@ -1863,6 +1934,12 @@ def finalize_node_for_request(rid: int) -> bool:
                     data["flowAccount"] = result["flow_account"]
                 if req.type in ("gen_image", "edit_image") and params.get("image_model"):
                     data["imageModel"] = params["image_model"]
+                if result.get("model_used"):
+                    data["modelUsed"] = result["model_used"]
+                    data["modelsUsed"] = list(result.get("models_used") or [result["model_used"]])
+                else:
+                    data.pop("modelUsed", None)
+                    data.pop("modelsUsed", None)
                 if result.get("image_model_used"):
                     data["imageModel"] = result["image_model_used"]
                     data["modelNote"] = result.get("model_note")

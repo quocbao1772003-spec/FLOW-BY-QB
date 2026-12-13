@@ -131,15 +131,16 @@ def test_nb3_quota_falls_back_to_nb21_on_same_account(client):
     seen.clear()
     result, _ = asyncio.run(processor._run_on_accounts(handler, "edit_image", {"image_model": "NANO_BANANA_2"}))
     assert seen == [("a@x.test", "NANO_BANANA_2", False)] and "model_note" not in result
-    # Kanban jobs carry strict_model (extension chain off) and still fall back.
-    seen.clear()
-    result, _ = asyncio.run(processor._run_on_accounts(handler, "edit_image", {**params, "strict_model": True}))
-    assert result["model_note"]
     # A model picked by hand in the model box (_user_model) is never swapped.
     seen.clear()
     _, err = asyncio.run(processor._run_on_accounts(handler, "edit_image", {**params, "_user_model": True}))
     assert seen[0] == ("a@x.test", "NANO_BANANA_3", True)
     assert all(m == "NANO_BANANA_3" for _, m, _ in seen)
+    # Owner 11/12 (b): strict_model=true on an NB3 job is never downgraded (see strict tests below).
+    seen.clear()
+    _, err = asyncio.run(processor._run_on_accounts(handler, "edit_image", {**params, "strict_model": True}))
+    assert all(m == "NANO_BANANA_3" for _, m, _ in seen)
+    assert err.startswith("NB3_QUOTA_WAIT")
 
 
 def test_old_nb3_quota_marks_become_model_marks(tmp_path):
@@ -374,3 +375,105 @@ def test_design_bodies_accept_model():
 
     for cls in (r.GenIn, r.EditIn, r.ThemeGenIn):
         assert "model" in cls.model_fields, cls.__name__
+
+
+# ── Strict Nano Banana 3: never downgraded to 2.1 ───────────────────────────
+def _all_nb3_out():
+    for c in account_pool.connected_clients():
+        account_pool.mark_model_out(c, "NANO_BANANA_3", "BOQ_QUOTA_DAILY")
+
+
+def test_strict_detection():
+    s = processor.is_nb3_strict
+    nb3 = {"image_model": "NANO_BANANA_3"}
+    assert s("gen_image", {**nb3, "_nb3_only": True})            # Kanban product photos
+    assert s("gen_image", {**nb3, "strict_model": True})          # explicit flag
+    assert s("edit_image", {**nb3, "card": "QB_VLT_61"})          # QB_* collection card
+    assert not s("gen_image", nb3)                                # UI Auto: rule (a) keeps 2.1
+    assert not s("gen_image", {"prompt": "p"})
+    assert not s("gen_image", {"image_model": "NANO_BANANA_2", "strict_model": True})
+    assert not s("gen_video", {**nb3, "strict_model": True})
+    assert not s("gen_image", {**nb3, "strict_model": True, "_user_model": True})
+
+
+def test_strict_rotates_to_account_with_nb3_never_2_1(client):
+    a, _ = _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+    _connect("b@x.test", "inst-BBBBBBBBBBBBBBBB")
+    seen = []
+
+    async def handler(params):
+        who = flow_client.user_info["email"]
+        seen.append((who, params["image_model"]))
+        if who == "a@x.test":
+            return {}, "BOQ_QUOTA_DAILY — hết lượt Nano Banana 3"
+        return {"media_ids": ["m"], "media_entries": [{"media_id": "m", "model_used": "BELUGA_THINKING_MED"}]}, None
+
+    p = {"image_model": "NANO_BANANA_3", "strict_model": True}
+    result, err = asyncio.run(processor._run_on_accounts(handler, "gen_image", p))
+    assert err is None
+    assert seen == [("a@x.test", "NANO_BANANA_3"), ("b@x.test", "NANO_BANANA_3")]
+    assert "image_model_used" not in result and "model_note" not in result
+    assert result["model_used"] == "BELUGA_THINKING_MED" and result["nb3_strict"] is True
+    assert account_pool.snapshot()["accounts"][0]["exhausted"] is False
+
+
+def test_strict_all_accounts_nb3_out_returns_wait_without_calling_flow(client):
+    _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+    _connect("b@x.test", "inst-BBBBBBBBBBBBBBBB")
+    _all_nb3_out()
+    calls = []
+
+    async def handler(params):
+        calls.append(params["image_model"])
+        return {"media_ids": ["m"]}, None
+
+    _, err = asyncio.run(processor._run_on_accounts(
+        handler, "gen_image", {"image_model": "NANO_BANANA_3", "strict_model": True}))
+    assert err.startswith("NB3_QUOTA_WAIT") and calls == []
+    # the non-strict UI Auto path on the same state still falls to 2.1
+    _, err2 = asyncio.run(processor._run_on_accounts(handler, "gen_image", {"image_model": "NANO_BANANA_3"}))
+    assert err2 is None and calls == ["NANO_BANANA_2_1"]
+
+
+def test_strict_result_rendered_on_2_1_by_old_extension_is_dropped(client):
+    _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+
+    async def handler(params):
+        return {"media_ids": ["m"], "media_entries": [{"media_id": "m", "model_used": "BELUGA"}]}, None
+
+    _, err = asyncio.run(processor._run_on_accounts(
+        handler, "gen_image", {"image_model": "NANO_BANANA_3", "_nb3_only": True}))
+    assert err.startswith("NB3_QUOTA_WAIT")
+
+
+def test_kanban_job_stays_queued_when_every_account_is_nb3_out(client, monkeypatch):
+    from flowboard.db import get_session
+    from flowboard.db.models import Request
+
+    _connect("a@x.test", "inst-AAAAAAAAAAAAAAAA")
+    _connect("b@x.test", "inst-BBBBBBBBBBBBBBBB")
+    _all_nb3_out()
+    calls = []
+
+    async def handler(params):
+        calls.append(params.get("image_model"))
+        return {"media_ids": ["m"]}, None
+
+    async def go():
+        w = processor.WorkerController(handlers={"edit_image": handler})
+        monkeypatch.setattr(w, "enqueue", lambda rid: calls.append(("requeue", rid)))
+        with get_session() as s:
+            r = Request(type="edit_image", params={"image_model": "NANO_BANANA_3", "_nb3_only": True,
+                                                   "source_media_id": "x", "prompt": "p"})
+            s.add(r)
+            s.commit()
+            s.refresh(r)
+            rid = r.id
+        await w._process_one(rid)
+        with get_session() as s:
+            return s.get(Request, rid)
+
+    req = asyncio.run(go())
+    assert req.status == "queued" and req.error is None and req.finished_at is None
+    assert req.result["nb3_wait"] is True and "Chờ Nano Banana 3" in req.result["note"]
+    assert calls == []          # Flow never called -> no 2.1 image possible
