@@ -325,6 +325,10 @@ def _generate_images_url(project_id: str) -> str:
     return f"{FLOW_API_BASE}/v1/projects/{project_id}/flowMedia:batchGenerateImages"
 
 
+# A healthy upload answers in a few seconds (a whole edit_image takes ~37 s); 180 s only hid dead Flow tabs.
+UPLOAD_TIMEOUT_S = 75.0
+
+
 class FlowSDK:
     """High-level helpers on top of ``flow_client``. Stateless."""
 
@@ -1015,6 +1019,7 @@ class FlowSDK:
             method="POST",
             headers=dict(_API_HEADERS),
             body=body,
+            timeout=UPLOAD_TIMEOUT_S,
         )
         if isinstance(resp, dict) and resp.get("error"):
             return {"raw": resp, "error": resp["error"]}

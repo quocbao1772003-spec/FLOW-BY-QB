@@ -1478,8 +1478,15 @@ def _is_offline_error(err) -> bool:
 
 
 def _is_project_timeout(e) -> bool:
+    """Flow tab of this profile is dead: creating the session project or uploading the refs into it
+    timed out / lost the extension. 14/12 (item 228): 199 'REF_SYNC_FAILED: flow upload failed: timeout' on
+    james/david/john were not rotated (only PROJECT_FAILED was) and each burned the full 180 s."""
     e = str(e or "")
-    return "NEW_IMAGE_PROJECT_FAILED" in e and "timeout" in e.lower()
+    if "NEW_IMAGE_PROJECT_FAILED" in e and "timeout" in e.lower():
+        return True
+    return ("NEW_IMAGE_PROJECT_REF_SYNC_FAILED" in e
+            and ("flow upload failed: timeout" in e or "flow upload failed: extension_disconnected" in e
+                 or "flow upload failed: BOQ_NO_FLOW_TAB" in e or "flow upload failed: BOQ_APP_NOT_READY" in e))
 
 
 NB3_MIN_EXTENSION = (0, 2, 11)
