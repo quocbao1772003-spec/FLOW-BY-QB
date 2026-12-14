@@ -528,8 +528,76 @@ async def suggest(image_path: str) -> dict:
 
 # ── job ───────────────────────────────────────────────────────────────────
 
-_GEN_SEM: Optional[asyncio.Semaphore] = None
 _RUNNING: set[int] = set()
+
+
+class _PrioSem:
+    """Semaphore that wakes waiters by priority (not arrival order).
+
+    Owner 14/12: PA_ cards (Owner priority) must run before QB_ cards, also when a PA card is queued later.
+    Key = (0 if PA_ else 1, list pos, card id, arrival seq); lowest key goes first."""
+
+    def __init__(self, n: int) -> None:
+        self._free = n
+        self._waiters: list[tuple[tuple, "asyncio.Future[None]"]] = []
+        self._seq = 0
+
+    def acquire(self, key: tuple = ()):  # -> awaitable context manager
+        return _PrioCtx(self, key)
+
+    async def _get(self, key: tuple) -> None:
+        if self._free > 0 and not self._waiters:
+            self._free -= 1
+            return
+        self._seq += 1
+        fut: "asyncio.Future[None]" = asyncio.get_event_loop().create_future()
+        item = ((*key, self._seq), fut)
+        self._waiters.append(item)
+        try:
+            await fut
+        except BaseException:
+            if item in self._waiters:
+                self._waiters.remove(item)
+            elif fut.done() and not fut.cancelled():
+                self._put()  # was granted just as we were cancelled
+            raise
+
+    def _put(self) -> None:
+        self._free += 1
+        while self._free > 0 and self._waiters:
+            self._waiters.sort(key=lambda w: w[0])
+            _k, fut = self._waiters.pop(0)
+            if not fut.done():
+                self._free -= 1
+                fut.set_result(None)
+
+    def waiting(self) -> list[tuple]:
+        return sorted(k for k, _f in self._waiters)
+
+
+class _PrioCtx:
+    def __init__(self, sem: _PrioSem, key: tuple) -> None:
+        self._sem, self._key = sem, key
+
+    async def __aenter__(self) -> None:
+        await self._sem._get(self._key)
+
+    async def __aexit__(self, *exc) -> None:
+        self._sem._put()
+
+
+def card_priority(code: str, list_pos: float = 0.0, card_id: int = 0) -> tuple:
+    """PA_ codes first (all boards, Valentine and Spring), then the card's board position."""
+    return (0 if (code or "").upper().startswith("PA_") else 1, float(list_pos or 0), int(card_id or 0))
+
+
+def _card_key(card_id: int) -> tuple:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        return card_priority(c.code, c.pos, c.id) if c is not None else (1, 0.0, card_id)
+
+
+_GEN_SEM: Optional[_PrioSem] = None
 
 
 def parallel_cards() -> int:
@@ -543,10 +611,10 @@ def parallel_cards() -> int:
         return 3
 
 
-def _lock() -> asyncio.Semaphore:
+def _lock() -> _PrioSem:
     global _GEN_SEM
     if _GEN_SEM is None:
-        _GEN_SEM = asyncio.Semaphore(parallel_cards())
+        _GEN_SEM = _PrioSem(parallel_cards())
     return _GEN_SEM
 
 
@@ -884,28 +952,50 @@ def _release_card_photos(card_id: int, why: str) -> int:
     return n
 
 
-_valentine_lock = asyncio.Lock()
+_valentine_lock = _PrioSem(1)
 _valentine_ready = 0.0
 
 
+def max_run_s() -> float:
+    """A single Valentine card may hold the one-at-a-time lock this long (14/12: QB_VLT_46 sat on it for hours,
+    every shot timing out 3x on dead Flow tabs, while 12 PA cards waited)."""
+    try:
+        return max(600.0, float(os.environ.get("FLOWBOARD_PHOTOSET_MAX_MIN", "40")) * 60)
+    except ValueError:
+        return 2400.0
+
+
+async def _requeue_later(card_id: int, user_id: Optional[int], delay: float = 5.0) -> None:
+    await asyncio.sleep(delay)
+    await run(card_id, user_id)
+
+
 async def _run_paced(card_id: int, user_id: Optional[int]) -> None:
-    """One Valentine set at a time, including automatic quota retries and restarts."""
+    """One Valentine set at a time (PA_ before QB_), including automatic quota retries and restarts."""
     global _valentine_ready
     with get_session() as s:
         c = s.get(KanbanCard, card_id)
         if c is None:
             return
         valentine = (c.code or "").startswith(("PA_VLT27_", "QB_VLT_"))
+        key = card_priority(c.code, c.pos, c.id)
     if not valentine:
         return await _run(card_id, user_id)
-    async with _valentine_lock:
+    async with _valentine_lock.acquire(key):
         await asyncio.sleep(max(0, _valentine_ready - time.monotonic()))
         ok, until = kb.quota_state(nb3=True)
         if not ok:
             _wait_quota(card_id, until)
             return
         try:
-            await _run(card_id, user_id)
+            await asyncio.wait_for(_run(card_id, user_id), max_run_s())
+        except asyncio.TimeoutError:
+            # Free the lock for the next card; unfinished shots stay 'regenerating' and are resumed later.
+            _set_meta(card_id, status="queued", step="Chờ tạo lại · NB3 · nhường thẻ khác (thẻ chạy quá lâu)",
+                      current=None)
+            _comment(card_id, f"Thẻ chạy quá {int(max_run_s() // 60)} phút (Flow timeout liên tục) → nhường hàng "
+                              "cho thẻ khác, tự chạy lại sau.")
+            asyncio.get_event_loop().create_task(_requeue_later(card_id, user_id, 30))
         finally:
             _valentine_ready = time.monotonic() + random.uniform(60, 90)
 
@@ -965,7 +1055,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
     meta = _set_meta(card_id, status="queued", step=step,
                      folder=str(folder), seo_base=base)
 
-    async with _lock():
+    async with _lock().acquire(_card_key(card_id)):
         _move(card_id, "running")
         design = meta.get("design")
         # mode 2 cards store {"job", "variant", ...} under meta["design"] (routes/kanban.py) - that is NOT the
