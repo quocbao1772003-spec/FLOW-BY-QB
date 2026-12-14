@@ -726,6 +726,7 @@ def test_valentine_gate(client, monkeypatch):
         events.append(round(seconds))
     monkeypatch.setattr(ps, "_run", run)
     monkeypatch.setattr(ps, "_valentine_ready", 0)
+    monkeypatch.setattr(ps, "SEM_SETTLE_S", 0)
     monkeypatch.setattr(ps.kb, "quota_state", lambda nb3: (nb3, None))
     monkeypatch.setattr(ps.random, "uniform", lambda a, b: (a+b)/2)
     monkeypatch.setattr(ps.asyncio, "sleep", sleep)
@@ -736,9 +737,10 @@ def test_valentine_gate(client, monkeypatch):
     assert events == [0, ids[0], 75, ids[1]]
 
 
-def test_photoset_priority_sem_pa_before_qb():
+def test_photoset_priority_sem_pa_before_qb(monkeypatch):
     import asyncio
     from flowboard.services import kanban_photoset as ps
+    monkeypatch.setattr(ps, "SEM_SETTLE_S", 0.02)
 
     order = []
 
@@ -749,8 +751,8 @@ def test_photoset_priority_sem_pa_before_qb():
 
     async def main():
         sem = ps._PrioSem(1)
-        t0 = asyncio.create_task(job("first", ps.card_priority("QB_VLT_46", 237, 104), sem, 0.05))
-        await asyncio.sleep(0.01)
+        t0 = asyncio.create_task(job("first", ps.card_priority("QB_VLT_46", 237, 104), sem, 0.1))
+        await asyncio.sleep(0.05)
         ts = [asyncio.create_task(job(n, ps.card_priority(c, p, i), sem))
               for n, c, p, i in [("qb58", "QB_VLT_58", 200, 128), ("pa19", "PA_VLT27_19", 253, 151),
                                  ("pa11", "PA_VLT27_11", 226, 120), ("qbspr", "QB_SPR_01", 10, 5),

@@ -531,6 +531,9 @@ async def suggest(image_path: str) -> dict:
 _RUNNING: set[int] = set()
 
 
+SEM_SETTLE_S = 0.5
+
+
 class _PrioSem:
     """Semaphore that wakes waiters by priority (not arrival order).
 
@@ -546,13 +549,13 @@ class _PrioSem:
         return _PrioCtx(self, key)
 
     async def _get(self, key: tuple) -> None:
-        if self._free > 0 and not self._waiters:
-            self._free -= 1
-            return
         self._seq += 1
         fut: "asyncio.Future[None]" = asyncio.get_event_loop().create_future()
         item = ((*key, self._seq), fut)
         self._waiters.append(item)
+        # Grant on a short delay, never on the spot: after a restart resume_all() starts every card in DB order and
+        # the first arrival would otherwise take a free lock before a PA_ card had even registered.
+        asyncio.get_event_loop().call_later(SEM_SETTLE_S, self._grant)
         try:
             await fut
         except BaseException:
@@ -562,14 +565,17 @@ class _PrioSem:
                 self._put()  # was granted just as we were cancelled
             raise
 
-    def _put(self) -> None:
-        self._free += 1
+    def _grant(self) -> None:
         while self._free > 0 and self._waiters:
             self._waiters.sort(key=lambda w: w[0])
             _k, fut = self._waiters.pop(0)
             if not fut.done():
                 self._free -= 1
                 fut.set_result(None)
+
+    def _put(self) -> None:
+        self._free += 1
+        self._grant()
 
     def waiting(self) -> list[tuple]:
         return sorted(k for k, _f in self._waiters)
