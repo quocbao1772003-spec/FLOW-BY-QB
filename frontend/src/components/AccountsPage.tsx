@@ -376,7 +376,7 @@ export function AccountsPage() {
                 {a.connected && extOutdated(a.extension_version, extVersion) && (
                   <div className="account-card__line account-ext-old" role="alert">
                     Extension cũ {a.extension_version} (mới {extVersion}): mở trang Extensions của trình duyệt
-                    đang chạy profile này, bấm Reload Flowboard Bridge.
+                    đang chạy profile này, bấm Reload Flowboard Bridge (bản cài từ Web Store tự cập nhật sau vài giờ).
                   </div>
                 )}
                 {a.serving && a.serving.users.length > 0 && <ServingLine s={a.serving} />}

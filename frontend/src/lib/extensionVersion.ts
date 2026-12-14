@@ -29,7 +29,6 @@ export function extensionZipUrl(version: string | null): string {
   return "/api/accounts/extension.zip" + (version ? `?v=${encodeURIComponent(version)}` : `?t=${Date.now()}`);
 }
 
-<<<<<<< HEAD
 /** True when a connected profile runs an older Bridge than the server ships. */
 export function extOutdated(have: string | null | undefined, latest: string | null): boolean {
   if (!have || !latest) return false;
@@ -40,6 +39,5 @@ export function extOutdated(have: string | null | undefined, latest: string | nu
   }
   return false;
 }
-=======
+
 export const EXT_STORE_URL = "https://chromewebstore.google.com/detail/hjgbohhmjlgifigfpfjcddonimfiippb";
->>>>>>> f4f753f (feat(guide): nut Cai tu Chrome Web Store thay zip/Load unpacked trong huong dan (zip thu gon du phong))
