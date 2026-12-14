@@ -958,7 +958,7 @@ def _release_card_photos(card_id: int, why: str) -> int:
     return n
 
 
-_valentine_lock = _PrioSem(1)
+_valentine_lock = _PrioSem(parallel_cards())  # 14/12 Owner: PA_VLT27 3 cards side by side (3 lanes max, one account per lane); PA before QB via card_priority
 _valentine_ready = 0.0
 
 
