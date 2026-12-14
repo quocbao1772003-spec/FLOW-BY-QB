@@ -1,6 +1,6 @@
 import "../connect-guide.css";
 import { useState, type ReactNode } from "react";
-import { extensionZipUrl, useExtensionVersion } from "../lib/extensionVersion";
+import { EXT_STORE_URL, extensionZipUrl, useExtensionVersion } from "../lib/extensionVersion";
 
 // Step-by-step guide for staff: connect a Chrome profile (Google Flow) to the
 // team server. Illustrations are real screenshots (frontend/public/guide), with the
@@ -51,7 +51,7 @@ export function ConnectGuide({ defaultOpen = false }: { defaultOpen?: boolean })
         <span className="cg__toggle-icon">{open ? "▾" : "▸"}</span>
         <span>
           <b>Hướng dẫn kết nối Chrome với Flowboard</b>
-          <em>6 bước, khoảng 5 phút. Làm một lần cho mỗi Chrome profile.</em>
+          <em>5 bước, khoảng 5 phút. Làm một lần cho mỗi Chrome profile.</em>
         </span>
       </button>
 
@@ -77,51 +77,48 @@ export function ConnectGuide({ defaultOpen = false }: { defaultOpen?: boolean })
               </p>
             </Step>
 
-            <Step
-              n={2}
-              title="Tải extension và giải nén"
-
-            >
+            <Step n={2} title="Cài extension từ Chrome Web Store">
               <p>
-                Bấm{" "}
-                <a className="cg-link" href={extensionZipUrl(extVersion)} download>
-                  Tải flowboard-bridge{extVersion ? `-${extVersion}` : ""}.zip
+                <a className="cg-store" href={EXT_STORE_URL} target="_blank" rel="noreferrer">
+                  Cài từ Chrome Web Store
                 </a>
-                .
               </p>
-              <p>
-                Mở thư mục Downloads, <b>chuột phải</b> vào file zip, chọn <b>Extract All…</b> (Giải nén tất cả), rồi bấm{" "}
-                <b>Extract</b>.
-              </p>
+              <ol className="cg-mini">
+                <li>
+                  Bấm nút trên, trang Chrome Web Store mở ở <b>tab mới</b>.
+                </li>
+                <li>
+                  Bấm <b>Thêm vào Chrome</b> (Add to Chrome), rồi <b>Thêm tiện ích</b>.
+                </li>
+                <li>
+                  Bấm biểu tượng <b>mảnh ghép 🧩</b> trên thanh Chrome, <b>ghim 📌</b> Flowboard Bridge, rồi đăng nhập
+                  Google Flow ở bước 5.
+                </li>
+              </ol>
               <p className="cg-warn">
-                Để thư mục giải nén ở chỗ cố định, ví dụ <code>Documents\flowboard-bridge</code>. Xoá thư mục này thì
-                extension ngừng chạy.
+                Profile nào đang cài tay (Load unpacked) thì vào <code>chrome://extensions</code>, bấm <b>Remove</b> bản
+                cũ trước, rồi mới cài từ Web Store.
               </p>
+              <details className="cg-fallback">
+                <summary>Dự phòng: cài thủ công bằng file zip</summary>
+                <p>
+                  Bấm{" "}
+                  <a className="cg-link" href={extensionZipUrl(extVersion)} download>
+                    Tải flowboard-bridge{extVersion ? `-${extVersion}` : ""}.zip
+                  </a>
+                  , chuột phải file zip chọn <b>Extract All…</b> và để thư mục ở chỗ cố định (ví dụ{" "}
+                  <code>Documentslowboard-bridge</code>, xoá là extension ngừng chạy).
+                </p>
+                <p>
+                  Mở <code>chrome://extensions</code>, bật <b>Developer mode</b>, bấm <b>Load unpacked</b>, chọn thư mục
+                  vừa giải nén. Thấy thẻ <b>Flowboard Bridge {extVersion ?? ""}</b> là xong, rồi ghim icon như trên.
+                </p>
+                <Shot src="/guide/3-extensions.webp" alt="Trang chrome://extensions: (1) bật Developer mode, (2) bấm Load unpacked" />
+              </details>
             </Step>
 
             <Step
               n={3}
-              title="Cài extension vào Chrome"
-              art={<Shot src="/guide/3-extensions.webp" alt="Trang chrome://extensions: (1) bật Developer mode, (2) bấm Load unpacked" />}
-            >
-              <p>
-                Mở tab mới, gõ <code>chrome://extensions</code> rồi Enter.
-              </p>
-              <p>
-                Bật <b>Developer mode</b> (công tắc góc trên bên phải), bấm <b>Load unpacked</b>, chọn thư mục{" "}
-                <b>flowboard-bridge</b> vừa giải nén. Thấy thẻ <b>Flowboard Bridge {extVersion ?? ""}</b> là cài xong.
-              </p>
-              <p>
-                Cuối cùng bấm biểu tượng <b>mảnh ghép 🧩</b> trên thanh Chrome, bấm <b>ghim 📌</b> cạnh Flowboard Bridge để
-                icon luôn hiện.
-              </p>
-              <p className="cg-warn">
-                Đã có bản cũ thì bấm <b>Remove</b> bản cũ trước, rồi mới Load unpacked bản mới.
-              </p>
-            </Step>
-
-            <Step
-              n={4}
               title="Điền Server và Mã ghép nối"
               art={<Shot src="/guide/4-popup-dien.webp" alt="Popup Flowboard Bridge: (1) Server, (2) Mã ghép nối, (3) Lưu và kết nối" />}
             >
@@ -147,7 +144,7 @@ export function ConnectGuide({ defaultOpen = false }: { defaultOpen?: boolean })
             </Step>
 
             <Step
-              n={5}
+              n={4}
               title="Mở Google Flow và vào một project"
               art={<Shot src="/guide/5-google-flow.webp" alt="labs.google/fx/tools/flow: bấm Create with Google Flow rồi mở một project" />}
             >
@@ -164,7 +161,7 @@ export function ConnectGuide({ defaultOpen = false }: { defaultOpen?: boolean })
             </Step>
 
             <Step
-              n={6}
+              n={5}
               title="Kiểm tra đã kết nối"
               art={<Shot src="/guide/6-connected.webp" alt="Popup sau khi kết nối thành công: Status ● connected" />}
             >
@@ -199,7 +196,7 @@ export function ConnectGuide({ defaultOpen = false }: { defaultOpen?: boolean })
             </div>
             <div className="cg-faq__row">
               <span className="cg-faq__err">Cần cập nhật Flowboard Bridge</span>
-              <span>Tải lại zip ở bước 2, Remove bản cũ, rồi Load unpacked bản mới.</span>
+              <span>Bản Web Store tự cập nhật. Muốn ngay: <code>chrome://extensions</code> → bật Developer mode → <b>Update</b>. Máy cài tay thì tải lại zip dự phòng ở bước 2.</span>
             </div>
             <div className="cg-faq__row">
               <span className="cg-faq__err">Token: none</span>
@@ -214,7 +211,7 @@ export function ConnectGuide({ defaultOpen = false }: { defaultOpen?: boolean })
             </div>
             <div className="cg-faq__row">
               <span className="cg-faq__err">Hết lượt trong ngày</span>
-              <span>Thêm Chrome profile với tài khoản Google khác (bước 6), Flowboard tự đổi sang.</span>
+              <span>Thêm Chrome profile với tài khoản Google khác (bước 5), Flowboard tự đổi sang.</span>
             </div>
           </div>
           <p className="cg-foot">Vẫn không được? Chụp màn hình popup extension gửi admin.</p>

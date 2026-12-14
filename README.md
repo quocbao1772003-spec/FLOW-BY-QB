@@ -113,7 +113,7 @@ cd FLOW-BY-QB
 make install
 ```
 
-1. `chrome://extensions` → bật **Developer mode** → **Load unpacked** → chọn thư mục `extension/`.
+1. Cài nhanh: [Flowboard Bridge trên Chrome Web Store](https://chromewebstore.google.com/detail/hjgbohhmjlgifigfpfjcddonimfiippb) → **Thêm vào Chrome** (profile đang cài tay thì gỡ bản cũ trước). Dự phòng: `chrome://extensions` → bật **Developer mode** → **Load unpacked** → chọn thư mục `extension/`.
 2. Mở tab `labs.google/fx/tools/flow`, đăng nhập tài khoản Flow **của riêng bạn**.
 3. Chạy app (2 terminal):
 

@@ -119,3 +119,11 @@ div.cg-mark { display: flex; }
 .mcp-link__how { flex-basis: 100%; margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: var(--fg-2); }
 .mcp-link__how b { color: var(--fg-0); }
 .mcp-link__how code { font-family: var(--font-mono); font-size: 11.5px; }
+
+.cg-store { display: inline-block; padding: 9px 16px; border-radius: 8px; background: var(--accent, #7c5cff); color: #fff; font-weight: 700; text-decoration: none; }
+.cg-store:hover { filter: brightness(1.1); }
+.cg-mini { margin: 8px 0; padding-left: 20px; }
+.cg-fallback { margin-top: 10px; opacity: 0.9; }
+.cg-fallback summary { cursor: pointer; font-weight: 600; }
+.accounts-fallback { margin-top: 8px; }
+.accounts-fallback summary { cursor: pointer; font-weight: 600; }

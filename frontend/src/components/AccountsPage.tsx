@@ -7,7 +7,7 @@ import { McpLinkCard } from "./music/McpLinkCard";
 import { ChromePairing } from "./ChromePairing";
 import { ConnectGuide } from "./ConnectGuide";
 import { useSessionStore } from "../store/session";
-import { extensionZipUrl, extOutdated, useExtensionVersion } from "../lib/extensionVersion";
+import { EXT_STORE_URL, extensionZipUrl, extOutdated, useExtensionVersion } from "../lib/extensionVersion";
 
 // "Tài khoản Flow" tab — every Google Flow account connected through a
 // Chrome profile (agent: services/account_pool.py, routes/accounts.py).
@@ -491,21 +491,30 @@ export function AccountsPage() {
           <span className="accounts-step__text">
             {authRequired ? (
               <>
-                Tải extension về, giải nén. Mở <code>chrome://extensions</code>, bật Developer mode, bấm Load
-                unpacked và chọn thư mục vừa giải nén. Sau đó mở popup extension, điền Server và Mã ghép nối ở
-                mục Kết nối Chrome phía trên.
+                Bấm nút dưới (mở tab mới) → <b>Thêm vào Chrome</b> → ghim extension rồi đăng nhập Google Flow. Sau đó
+                mở popup extension, điền Server và Mã ghép nối ở mục Kết nối Chrome phía trên. Profile đang cài tay thì
+                gỡ bản cũ trước.
               </>
             ) : (
               <>
-                Mở <code>chrome://extensions</code>, bật Developer mode, bấm Load unpacked và chọn thư mục:
+                Cài từ Chrome Web Store (nút dưới), hoặc dự phòng: mở <code>chrome://extensions</code>, bật Developer
+                mode, bấm Load unpacked và chọn thư mục:
               </>
             )}
           </span>
+          <a className="accounts-path" href={EXT_STORE_URL} target="_blank" rel="noreferrer">
+            <span>Cài từ Chrome Web Store</span>
+            <em>Mở</em>
+          </a>
           {authRequired && (
-            <a className="accounts-path" href={extensionZipUrl(extVersion)} download>
-              <span>flowboard-bridge{extVersion ? `-${extVersion}` : ""}.zip</span>
-              <em>Tải</em>
-            </a>
+            <details className="accounts-fallback">
+              <summary>Dự phòng: cài thủ công bằng zip</summary>
+              <p>Tải zip, giải nén, mở <code>chrome://extensions</code>, bật Developer mode, Load unpacked.</p>
+              <a className="accounts-path" href={extensionZipUrl(extVersion)} download>
+                <span>flowboard-bridge{extVersion ? `-${extVersion}` : ""}.zip</span>
+                <em>Tải</em>
+              </a>
+            </details>
           )}
           {!authRequired && data?.extension_dir && (
             <button
