@@ -180,3 +180,29 @@ async def scan_accounts() -> dict:
     """Ask profiles with an unknown Google account to read it again."""
     asked = await account_pool.ask_identities()
     return {**account_pool.snapshot(), "asked": asked}
+
+
+class ReloadBody(BaseModel):
+    keys: Optional[list[str]] = None  # account keys; None = every connected profile
+
+
+@router.post("/reload-extension")
+async def reload_extension(body: ReloadBody) -> dict:
+    """Admin: make connected Chrome profiles reload their (unpacked) Flowboard
+    extension so a freshly edited build is picked up without clicking Reload
+    on chrome://extensions. The extension answers first, then reloads itself
+    and reconnects on its own."""
+    from flowboard.services import access
+
+    access.require_admin()
+    out: dict = {}
+    for c in account_pool.connected_clients():
+        key = account_pool.key_of(c)
+        if body.keys is not None and key not in body.keys:
+            continue
+        try:
+            r = await c._send("reload_extension", {}, timeout=10)
+        except Exception as exc:  # noqa: BLE001
+            r = {"error": str(exc)}
+        out[key] = r
+    return {"reloaded": out}
