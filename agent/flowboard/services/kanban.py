@@ -567,7 +567,10 @@ def _sync_cards(s, cards: list, by_auto: dict, photos_by_card: dict) -> bool:
         counts = _photo_counts(photos)
         if counts["total"] and counts["approved"] == counts["total"]:
             key = "complete"
-        elif counts["regenerating"]:
+        elif counts["regenerating"] or counts["failed"] or counts["waiting"]:
+            # 15/12 Owner: a photo whose (re)generation failed keeps the card in
+            # "Đang tạo ảnh" (auto-retried by kanban_photoset.retry_tick) instead of
+            # parking it in "Chờ duyệt" with "Lỗi tạo lại".
             key = "running"
         elif (c.auto_key == "running" and counts["pending"]
               and (c.photoset or {}).get("status") not in ("running", "queued")):

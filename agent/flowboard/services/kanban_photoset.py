@@ -273,8 +273,14 @@ _QA_SYSTEM = (
     "skin and the free edge is the pointed end. A nail is FLIPPED when a motif that sits at the cuticle end of the "
     "flat-lay nail sits at the free edge in the photo, or the other way round (e.g. a polka-dot or French tip that "
     "belongs at the free edge appears at the cuticle). Check thumb, index, middle, ring and pinky one by one.\n"
+    "ALSO CHECK the POSITION of any dividing line across the nail: French/tip colour, ombre/gradient band, "
+    "horizontal stripe or border, pearl/dot line. Measure where that line crosses the nail as a fraction of the nail "
+    "length from the free edge (e.g. French tip = 50% of the length, line in the middle of the nail) in Image 2 and in "
+    "the photo. If the photo's line is more than 10% of the nail length away from the flat-lay's line (a French tip "
+    "pushed up toward the cuticle, or a band that is much thicker/thinner), list that finger in band_wrong.\n"
     'Reply JSON only: {{"flipped": [<names of fingers (thumb/index/middle/ring/pinky) whose design is upside down; '
-    'empty if none>], "ok": true|false, "issues_vi": "<ngắn, tiếng Việt; rỗng nếu ok>"}}'
+    'empty if none>], "band_wrong": [<fingers whose dividing line sits >10% of nail length off the flat-lay; empty if '
+    'none>], "ok": true|false, "issues_vi": "<ngắn, tiếng Việt; rỗng nếu ok>"}}'
 )
 _REF_CUT_UP = "On every flat-lay nail the cuticle end is at the TOP and the pointed free edge at the BOTTOM."
 _REF_TIP_UP = ("The flat-lay was turned to match upright fingers: on every flat-lay nail the pointed free edge is at "
@@ -299,7 +305,12 @@ async def qa_photo(photo_path: str, white_path: str, row: Optional[str], ref_tur
         issues = str(d.get("issues_vi") or "").strip()
         if flipped and "ngược" not in issues.lower():
             issues = (f"ngược design móng: {', '.join(flipped)}. " + issues).strip()
-        return {"ok": bool(d.get("ok")) and not flipped, "issues": issues, "flipped": flipped}
+        bw = [str(x).lower() for x in (d.get("band_wrong") or []) if isinstance(x, (str, int))]
+        band_wrong = [f for f in FINGERS if any(f in x for x in bw)] if row else bw[:10]
+        if band_wrong and "french" not in issues.lower():
+            issues = (f"tỷ lệ french/đường chia lệch so với thumb: {', '.join(band_wrong)}. " + issues).strip()
+        return {"ok": bool(d.get("ok")) and not flipped and not band_wrong, "issues": issues,
+                "flipped": flipped, "band_wrong": band_wrong}
     except Exception as exc:  # noqa: BLE001
         logger.warning("photoset QA failed: %s", exc)
         return {"ok": None, "issues": "", "flipped": []}
@@ -1136,15 +1147,25 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                 qa = await qa_photo(str(qa_path.resolve()), str(ref_path.resolve()), row, ref_turned) if qa_path else {"ok": None}
                 if qa_path is not None and qa_path.name.startswith(".qa_"):
                     qa_path.unlink(missing_ok=True)
-                if best is None or (len(qa.get("flipped") or []) < len(best[2].get("flipped") or [])):
+                _nbad = lambda q: len(q.get("flipped") or []) + len(q.get("band_wrong") or [])  # noqa: E731
+                if best is None or (_nbad(qa) < _nbad(best[2])):
                     best = (raw_mid, used_model, qa)
-                if not qa.get("flipped"):
+                if not _nbad(qa):
                     break
-                extra = ("IMPORTANT: a previous attempt put the design of the " + ", ".join(qa["flipped"])
-                         + " nail(s) upside down. On every finger the free-edge motifs of the flat-lay nail must sit "
-                         "at the fingertip end and the cuticle motifs where the nail meets the skin.")
-                _comment(card_id, f"Ảnh {label}: AI soát thấy ngược design móng ({', '.join(qa['flipped'])}) "
-                                  f"→ tự tạo lại ({qa_round + 1}/{MAX_FLIP_RETRIES}).")
+                extra = ""
+                if qa.get("flipped"):
+                    extra += ("IMPORTANT: a previous attempt put the design of the " + ", ".join(qa["flipped"])
+                              + " nail(s) upside down. On every finger the free-edge motifs of the flat-lay nail must sit "
+                              "at the fingertip end and the cuticle motifs where the nail meets the skin. ")
+                if qa.get("band_wrong"):
+                    extra += ("IMPORTANT: a previous attempt drew the French tip / band / dividing line of the "
+                              + ", ".join(qa["band_wrong"]) + " nail(s) at the wrong height. Copy the exact position of "
+                              "that line from the flat-lay nail: the same fraction of the nail length measured from the "
+                              "free edge (a tip that ends mid-nail must end mid-nail, not near the cuticle).")
+                _comment(card_id, f"Ảnh {label}: AI soát thấy "
+                                  + ("ngược design móng (" + ", ".join(qa["flipped"]) + ") " if qa.get("flipped") else "")
+                                  + ("lệch tỷ lệ french/đường chia (" + ", ".join(qa["band_wrong"]) + ") " if qa.get("band_wrong") else "")
+                                  + f"→ tự tạo lại ({qa_round + 1}/{MAX_FLIP_RETRIES}).")
             if best is not None:
                 raw_mid, used_model, qa = best
             if raw_mid is None:
@@ -1280,6 +1301,53 @@ def quota_tick() -> int:
     return n
 
 
+# 15/12 Owner: "Lỗi tạo lại" caused by a generation hiccup (BOQ_NO_MEDIA_URL, captcha,
+# dead Flow tab, timeout) must retry by itself once the cause clears, not sit still.
+RETRY_MARKERS = ("NO_MEDIA_URL", "CAPTCHA", "TIMEOUT", "QUÁ THỜI GIAN", "EXTENSION_DISCONNECTED",
+                 "MẤT KẾT NỐI", "REF_SYNC", "NO_FLOW_TAB", "APP_NOT_READY", "NO_MEDIA_ID",
+                 " 502", " 503", "FETCH_", "RPC_13", "RPC_14", "DISPATCH_FAILED")
+RETRY_MAX = 3
+RETRY_BACKOFF_S = (600, 1200, 2400)
+
+
+def retry_tick() -> int:
+    """Re-queue ONE transiently-failed photo per tick (so same-account jobs stay spaced).
+    Up to RETRY_MAX automatic tries per photo with growing back-off; a photo that keeps
+    failing stays "failed" in "Đang tạo ảnh" for a human."""
+    from flowboard.services.flow_client import account_pool
+
+    if not account_pool.connected_clients():
+        return 0
+    now_ts = time.time()
+    pick: Optional[int] = None
+    with get_session() as s:
+        rows = s.exec(select(KanbanPhoto).where(KanbanPhoto.status == "failed")).all()
+        rows.sort(key=lambda p: ((p.reject or {}).get("auto_retry") or {}).get("at", 0))
+        for p in rows:
+            if p.is_reference or not p.media_id:
+                continue
+            rej = dict(p.reject or {})
+            err = str(rej.get("error") or "")
+            if kb.is_quota_text(err) or not any(m in err.upper() for m in RETRY_MARKERS):
+                continue
+            ar = dict(rej.get("auto_retry") or {})
+            n = int(ar.get("n") or 0)
+            if n >= RETRY_MAX or now_ts - float(ar.get("at") or 0) < RETRY_BACKOFF_S[min(n, len(RETRY_BACKOFF_S) - 1)]:
+                continue
+            ar.update(n=n + 1, at=now_ts)
+            rej["auto_retry"] = ar
+            rej.pop("error", None)
+            p.reject, p.status, p.request_id = rej, "regenerating", None
+            s.add(p)
+            pick = p.id
+            break
+        s.commit()
+    if pick is None:
+        return 0
+    asyncio.get_event_loop().create_task(kb.regenerate_photo(pick, None))
+    return 1
+
+
 async def quota_watch() -> None:
     while True:
         await asyncio.sleep(QUOTA_TICK_S)
@@ -1287,6 +1355,8 @@ async def quota_watch() -> None:
             n = quota_tick()
             if n:
                 logger.info("kanban quota watch: re-queued %d card(s)/photo(s)", n)
+            if retry_tick():
+                logger.info("kanban retry watch: auto-retried 1 failed photo")
         except Exception:  # noqa: BLE001
             logger.exception("kanban quota watch failed")
 
