@@ -41,7 +41,7 @@
           body: typeof body === 'string' ? body.slice(0, 200000) : null,
           status: status,
           head: String(text || '').slice(0, 4000),
-          hasMedia: String(text || '').indexOf('flow-content.google') !== -1,
+          hasMedia: /flow-content\.google|lh3\.googleusercontent\.com\/asb\//.test(String(text || '')),
           context: pageContext(),
         },
       }));
@@ -51,7 +51,7 @@
   function report(url, body, text, status) {
     trace(url, body, status, text);
     if (typeof body !== 'string' || !body) return;
-    if (String(text).indexOf('flow-content.google') === -1) return;
+    if (!/flow-content\.google|lh3\.googleusercontent\.com\/asb\//.test(String(text))) return;
     try {
       window.dispatchEvent(new CustomEvent('FLOWBOARD_BOQ_SAMPLE', {
         detail: { url: String(url), body: body },

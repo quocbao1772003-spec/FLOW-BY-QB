@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Flowboard Bridge",
-  "version": "0.2.15",
-  "description": "Local bridge for Google Flow — runs batchexecute RPCs inside a signed-in flow.google.com tab and mints reCAPTCHA for Flowboard.",
+  "version": "0.2.19",
+  "description": "Connects your own Flowboard workspace to Google Flow tabs you are signed in to, so Flowboard can run your image and video jobs.",
   "permissions": [
     "storage",
     "alarms",
@@ -21,8 +21,6 @@
     "https://www.flowmusic.app/*",
     "http://127.0.0.1:8101/*",
     "http://localhost:8101/*",
-    "http://127.0.0.1:8434/*",
-    "http://localhost:8434/*",
     "https://*.googleusercontent.com/*",
     "https://lh3.google.com/*",
     "https://flowboard.flowytb.app/*"

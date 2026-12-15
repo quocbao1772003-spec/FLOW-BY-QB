@@ -101,6 +101,18 @@ const boqGenerateInPage = eval("(" + extract("boqGenerateInPage") + ")");
   });
   check("recovers url from mangled envelope", r.url === URL_, r.error || r.url);
 
+
+  // 3b. 15/12/2026: Google serves lh3.googleusercontent.com/asb/<token> (no uuid in URL)
+  console.log("lh3 asb url");
+  const LH3 = "https://lh3.googleusercontent.com/asb/AEOJRHcujfIZ9D6KKJcm7W0_TEST=s0";
+  const inner3 = JSON.stringify([[["7b7cbf34-2869-4b43-a05b-07ff1cf357ba", null,
+    "fb591a80-292b-4026-b5d1-fba982b87c4c", null, null, [null, null, null, null, null, LH3, 1]]]]);
+  const frame3 = JSON.stringify([["wrb.fr", "ogiZ0b", inner3, null, null, null, "generic"]]);
+  global.fetch = async () => ({ ok: true, status: 200, text: async () => ")]}'\n\n" + bl(frame3) + "\n" + frame3 + "\n" });
+  r = await boqGenerateInPage({ projectId: "p", prompt: "x", mediaInputs: [], seed: 1, groupId: "G",
+    endpoint: "/x", rpcId: "ogiZ0b", siteKey: "k", modelTag: "NARWHAL", surfaceId: 22 });
+  check("lh3 url parsed", !r.error && r.url === LH3, r.error || r.url);
+  check("lh3 media id = first uuid of record", r.mediaId === "7b7cbf34-2869-4b43-a05b-07ff1cf357ba", r.mediaId);
   global.fetch = async (url, init) => {
     captured = { url, body: init.body };
     return { ok: true, status: 200, text: async () => reply };

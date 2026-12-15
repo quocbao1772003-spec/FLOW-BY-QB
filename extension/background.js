@@ -1520,24 +1520,35 @@ async function boqGenerateInPage(cfg) {
       try { frames.push(JSON.parse(b.slice(i, j))); } catch (e) { /* not a frame */ }
       i = (j > i) ? j : i + 1;
     }
+    // Google moved the image CDN (15/12/2026): the reply now carries
+    // https://lh3.googleusercontent.com/asb/<token> with NO media uuid in the
+    // URL. The record layout is unchanged: ["<mediaId>", null, "<generationId>",
+    // …, [… "<url>" …]] — so the media id is the first uuid of the nearest
+    // enclosing array that starts with one (docs/BOQ-MIGRATION.md).
+    const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
     const hits = [];
-    const walk = (node) => {
+    const walk = (node, ctxId) => {
       if (typeof node === 'string') {
-        if (node.indexOf('https://flow-content.google/') === 0) { hits.push(node); return; }
+        if (node.indexOf('https://flow-content.google/') === 0) { hits.push({ url: node, id: null }); return; }
+        if (/^https:\/\/lh3\.googleusercontent\.com\/asb\//.test(node)) { hits.push({ url: node, id: ctxId || null }); return; }
         if (node.length > 2 && (node[0] === '[' || node[0] === '{')) {
-          try { walk(JSON.parse(node)); } catch (e) { /* ordinary text */ }
+          try { walk(JSON.parse(node), ctxId); } catch (e) { /* ordinary text */ }
         }
         return;
       }
-      if (Array.isArray(node)) for (let k = 0; k < node.length; k++) walk(node[k]);
+      if (Array.isArray(node)) {
+        const here = (typeof node[0] === 'string' && UUID_RE.test(node[0])) ? node[0] : ctxId;
+        for (let k = 0; k < node.length; k++) walk(node[k], here);
+      }
     };
-    walk(frames);
+    walk(frames, null);
     return hits[0] || null;
   })();
 
   // Last-ditch: scan the raw text. Costs nothing, and keeps a generation that
   // actually succeeded from being thrown away if the tree walk ever misses.
-  let mediaUrl = found;
+  let mediaUrl = found ? found.url : null;
+  let ctxMediaId = found ? found.id : null;
   if (!mediaUrl) {
     const raw = String(text);
     const at0 = raw.indexOf('https://flow-content.google/');
@@ -1575,8 +1586,9 @@ async function boqGenerateInPage(cfg) {
              sentUrl: url, sentInner: inner, httpStatus: res.status, traceContext };
   }
   const m = mediaUrl.match(/\/image\/([0-9a-fA-F-]{36})/);
-  if (!m) return { error: 'NO_MEDIA_ID', head: mediaUrl.slice(0, 200) };
-  return { mediaId: m[1], url: mediaUrl, usedTemplate: !!cfg.template,
+  const resolvedId = m ? m[1] : ctxMediaId;
+  if (!resolvedId) return { error: 'NO_MEDIA_ID', head: mediaUrl.slice(0, 200) };
+  return { mediaId: resolvedId, url: mediaUrl, usedTemplate: !!cfg.template,
     sentUrl: url, sentInner: inner, httpStatus: res.status, traceContext };
 }
 
@@ -2421,6 +2433,44 @@ async function handleBoqRawViaBoq(msg) {
  * In: the old REST body. Out: the old REST response shape. Everything in
  * between now speaks boq.
  */
+/**
+ * Bytes of a lh3 …/asb/ image (Google CDN since 15/12/2026). The URL only opens
+ * with the profile's signed-in Google cookies, and the Flow page itself can't
+ * fetch() it (CORS), so first try from this service worker — host_permissions
+ * cover googleusercontent.com / lh3.google.com, which lifts CORS — and only
+ * then from the page. Returns {base64, mime} or {error}.
+ */
+async function boqFetchAsbBytes(url, tabId) {
+  const tried = [];
+  const toB64 = (buf) => {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  };
+  const variants = [url];
+  try { const u = new URL(url); u.hostname = 'lh3.google.com'; variants.push(u.toString()); } catch (e) { /* keep first */ }
+  for (const v of variants) {
+    try {
+      const res = await fetch(v, { credentials: 'include', redirect: 'follow' });
+      const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+      if (!res.ok || !/^image\//.test(type)) { tried.push('sw:' + new URL(v).hostname + ':' + res.status + ':' + type); continue; }
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength > 40 * 1024 * 1024) return { error: 'FETCH_TOO_LARGE' };
+      return { base64: toB64(buf), mime: type };
+    } catch (e) { tried.push('sw:' + ((e && e.message) || 'ERR')); }
+  }
+  try {
+    const [fo] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] }, world: 'MAIN', func: boqRawInPage, args: [{ fetchUrl: url }],
+    });
+    const fr = fo && fo.result;
+    if (fr && fr.base64) return { base64: fr.base64, mime: fr.mime || 'image/png' };
+    tried.push('page:' + String((fr && fr.error) || 'NO_RESULT').slice(0, 120));
+  } catch (e) { tried.push('page:' + ((e && e.message) || e)); }
+  return { error: tried.join(' | ').slice(0, 400) };
+}
+
 async function handleBatchGenerateImagesViaBoq(msg) {
   const { id, params } = msg;
   const { url, body } = params || {};
@@ -2533,7 +2583,16 @@ async function handleBatchGenerateImagesViaBoq(msg) {
         boqMarkFailure((r && r.error) || 'UNKNOWN');
         return fail(502, 'BOQ_' + ((r && r.error) || 'UNKNOWN') + detail);
       }
-      media.push({ name: r.mediaId, image: { generatedImage: { fifeUrl: r.url } },
+      // 15/12/2026: lh3 …/asb/ URLs need the signed-in Google session (the
+      // agent's plain GET gets 302 → 403), so pull the bytes here, in the Flow
+      // tab, and hand them to the agent inline (flow_sdk plants them in cache).
+      const gen = { fifeUrl: r.url };
+      if (/^https:\/\/lh3\.googleusercontent\.com\/asb\//.test(String(r.url))) {
+        const got = await boqFetchAsbBytes(r.url, tab.id);
+        if (got.base64) { gen.encodedImage = got.base64; gen.mimeType = got.mime; }
+        else gen.fetchError = got.error;
+      }
+      media.push({ name: r.mediaId, image: { generatedImage: gen },
                    modelUsed: r.modelUsed || null, modelLabel: boqModelLabel(r.modelUsed || '') || null });
       if (r.fallbackFrom && !fallbackNote) {
         fallbackNote = boqModelLabel(r.fallbackFrom) + (r.fallbackQuota ? ' đã hết lượt hôm nay' : ' chưa dùng được') + ' — ảnh này được tạo bằng '
