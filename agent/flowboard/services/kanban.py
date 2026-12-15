@@ -962,6 +962,9 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
             p.updated_at = now()
             s.add(p)
             s.commit()
+        if STAR_LEFT in note:
+            _star_left(photo_id, clean)
+            return
         try:
             await _auto_qa(photo_id, clean, ps)
         except Exception:  # noqa: BLE001
@@ -970,6 +973,71 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
 
 
 QA_RETRY_MAX = 2
+STAR_LEFT = "CÒN ✦"
+STAR_ERR = "STAR_LEFT: còn dấu ✦ sau khi làm sạch"
+
+
+def _star_left(photo_id: int, media_id: str) -> None:
+    """A photo that still carries the Nano Banana ✦ after clean-up must not reach the Owner:
+    fail it with a retry marker so retry_tick redraws it (max RETRY_MAX tries)."""
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+        if p is None or p.media_id != media_id:
+            return
+        rej = dict(p.reject or {})
+        rej["error"] = STAR_ERR
+        p.reject, p.status, p.updated_at = rej, "failed", now()
+        s.add(p)
+        s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True,
+                            text=f"Ảnh {p.label or p.id}: còn dấu ✦ sau khi làm sạch → không gửi duyệt, tự tạo lại."))
+        s.commit()
+
+
+def _needs_clean(p: KanbanPhoto) -> bool:
+    """The newest history entry is a raw model result (kind fresh/edit) that no clean-up note followed."""
+    h = list(p.history or [])
+    return bool(h) and h[-1].get("kind") in ("fresh", "edit") and h[-1].get("media_id") == p.media_id
+
+
+async def clean_tick() -> int:
+    """Safety net (16/12/2026): a regenerated photo whose _clean_result task died (server restart,
+    media not readable yet, race with the board sync) stayed raw with the ✦ on it. Clean up to
+    2 such photos per tick, then run the QA like the normal path."""
+    from flowboard.services import kanban_finish as fin
+    from flowboard.services import kanban_photoset as ps
+
+    cutoff = now() - timedelta(seconds=120)
+    with get_session() as s:
+        rows = [p for p in s.exec(select(KanbanPhoto).where(KanbanPhoto.status == "pending")).all()
+                if not p.is_reference and p.media_id and _needs_clean(p) and p.updated_at and p.updated_at < cutoff
+                and p.id not in _LADDER and p.id not in _ACTIVE_REGEN]
+        todo = [(p.id, p.media_id, p.label) for p in rows[:2]]
+    done = 0
+    for pid, raw_mid, label in todo:
+        try:
+            path = await ps._media_path(raw_mid)
+            if path is None:
+                continue
+            shot = _shot_for(label)
+            png, note = await asyncio.to_thread(fin.clean, path.read_bytes(), shot[5] if shot else 0.10)
+            clean = ps._save_local_media(png)
+            with get_session() as s:
+                p = s.get(KanbanPhoto, pid)
+                if p is None or p.media_id != raw_mid or p.status != "pending":
+                    continue
+                hist = list(p.history or [])
+                hist.append({"media_id": clean, "at": iso(now()), "note": "Đã làm sạch (bù): " + note})
+                p.history, p.media_id, p.updated_at = hist, clean, now()
+                s.add(p)
+                s.commit()
+            done += 1
+            if STAR_LEFT in note:
+                _star_left(pid, clean)
+            else:
+                await _auto_qa(pid, clean, ps)
+        except Exception:  # noqa: BLE001
+            logger.exception("clean_tick failed for photo %s", pid)
+    return done
 
 
 async def _auto_qa(photo_id: int, media_id: str, ps) -> None:

@@ -108,25 +108,44 @@ def _unstar(im, amin: float):
     return cv2.inpaint(out, full, 3, cv2.INPAINT_TELEA), a_
 
 
+def residual_star(im) -> float:
+    """>~10 = a Nano Banana ✦ is still at the fixed spot (same test as ``clean``)."""
+    cv2, _np = _cv()
+    m8 = cv2.imread(str(STAR_MASK), cv2.IMREAD_GRAYSCALE)
+    return _has_star(im, m8) if m8 is not None else 0.0
+
+
 def clean(raw: bytes, amin: float = 0.10) -> tuple[bytes, str]:
-    """-> (PNG bytes 2048x2048, note). Never raises on 'nothing to clean'."""
+    """-> (PNG bytes 2048x2048, note). Never raises on 'nothing to clean'.
+
+    16/12/2026: the grey-pill step used to return early, so a (false) "AI pill"
+    hit on the lipstick edge of the box shot skipped the ✦ test and the star
+    stayed in the photo. Pill and star are now handled independently and the
+    result is re-checked; a star that survives is reported in the note
+    ("CÒN ✦") so callers can refuse / flag it."""
     cv2, _np = _cv()
     im = _decode(raw)
+    notes = []
     rect = _badge(im)
     if rect is not None:
-        note = f"xoá nhãn AI {rect}"
-    else:
-        m8 = cv2.imread(str(STAR_MASK), cv2.IMREAD_GRAYSCALE)
-        d = _has_star(im, m8) if m8 is not None else 0.0
-        if m8 is not None and d > 10.0:
-            im, a_ = _unstar(im, amin)
-            note = f"xoá dấu ✦ (A={a_:.2f}, lệch sáng {d:.1f})"
-        else:
-            note = f"không thấy ✦/nhãn AI (lệch sáng {d:.1f})"
+        notes.append(f"xoá nhãn AI {rect}")
+    m8 = cv2.imread(str(STAR_MASK), cv2.IMREAD_GRAYSCALE)
+    d = _has_star(im, m8) if m8 is not None else 0.0
+    if m8 is not None and d > 10.0:
+        im, a_ = _unstar(im, amin)
+        notes.append(f"xoá dấu ✦ (A={a_:.2f}, lệch sáng {d:.1f})")
+    elif rect is None:
+        notes.append(f"không thấy ✦/nhãn AI (lệch sáng {d:.1f})")
+    left = residual_star(im) if m8 is not None else 0.0
+    if left > 10.0:
+        notes.append(f"{STAR_LEFT_NOTE} (lệch sáng {left:.1f})")
     ok, buf = cv2.imencode(".png", im)
     if not ok:
         raise ValueError("encode failed")
-    return buf.tobytes(), note
+    return buf.tobytes(), "; ".join(notes)
+
+
+STAR_LEFT_NOTE = "CÒN ✦"
 
 
 def to_jpg(raw: bytes, size: int, quality: int = 92) -> bytes:
