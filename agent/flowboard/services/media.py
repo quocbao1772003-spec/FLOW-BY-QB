@@ -35,6 +35,9 @@ _MEDIA_ID_RE = re.compile(r"^[0-9a-fA-F-]{1,64}$")
 # `data.media[].image.generatedImage.fifeUrl`.
 _ALLOWED_URL_PREFIXES: tuple[str, ...] = (
     "https://flow-content.google/",
+    # 15/12/2026: Google moved generated images to this CDN host (signed token
+    # in the path, no media uuid) - see docs/BOQ-MIGRATION.md.
+    "https://lh3.googleusercontent.com/asb/",
 )
 
 
