@@ -916,6 +916,7 @@ class FlowSDK:
         if inner_err:
             return {"raw": resp, "error": inner_err}
 
+        _plant_inline_images(resp)
         entries = extract_media_entries(resp)
         media_ids = [e["media_id"] for e in entries]
         return {"raw": resp, "media_ids": media_ids, "media_entries": entries}
@@ -985,6 +986,7 @@ class FlowSDK:
         if inner_err:
             return {"raw": resp, "error": inner_err}
 
+        _plant_inline_images(resp)
         entries = extract_media_entries(resp)
         media_ids = [e["media_id"] for e in entries]
         return {"raw": resp, "media_ids": media_ids, "media_entries": entries}
@@ -1300,6 +1302,37 @@ def extract_video_operations(
 
 def _extract_media_ids(resp: Any) -> list[str]:
     return [e["media_id"] for e in extract_media_entries(resp)]
+
+
+def _plant_inline_images(resp: Any) -> None:
+    """The extension may hand back generated image bytes inline
+    (``generatedImage.encodedImage`` base64) because Google's lh3 …/asb/ URLs
+    only open with the signed-in session. Cache them and drop the base64 so
+    it never lands in the request result / DB."""
+    if not isinstance(resp, dict):
+        return
+    data = resp.get("data")
+    media = data.get("media") if isinstance(data, dict) else None
+    if not isinstance(media, list):
+        return
+    import base64 as _b64
+
+    from flowboard.services import media as _media
+
+    for m in media:
+        image = m.get("image") if isinstance(m, dict) else None
+        gen = image.get("generatedImage") if isinstance(image, dict) else None
+        if not isinstance(gen, dict):
+            continue
+        enc = gen.pop("encodedImage", None)
+        mime = gen.pop("mimeType", None) or "image/png"
+        mid = m.get("name")
+        if not isinstance(enc, str) or not isinstance(mid, str):
+            continue
+        try:
+            _media.ingest_inline_bytes(mid, _b64.b64decode(enc, validate=False), kind="image", mime=mime)
+        except Exception:  # noqa: BLE001
+            logger.exception("inline image ingest failed for %s", mid)
 
 
 def extract_media_entries(resp: Any) -> list[dict[str, Any]]:
