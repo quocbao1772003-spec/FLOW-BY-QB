@@ -175,7 +175,7 @@ _BOX_SHAPE = {
 }
 
 
-def box_prompt(name: str, shape: str = "almond") -> str:
+def box_prompt(name: str, shape: str = "almond", extra: str = "") -> str:
     """Box shot, always generated FRESH (first pass and regeneration): Image 2 is only the box/props template,
     the nails are re-drawn from Image 1 (shape, length, designs) - never 'keep the old nails' (Owner 12/12:
     square/oval/coffin cards came out almond and too big, bottom row covering the Handora Nails text)."""
@@ -196,7 +196,8 @@ def box_prompt(name: str, shape: str = "almond") -> str:
         "Copy every design faithfully: same colours, motifs in the same places, same 3D elements, same amount of colour. "
         "Do not add, remove or mirror anything.\n"
         "Keep the box, lid, props, tray, background and lighting of Image 2 unchanged. "
-        "Natural, soft, not over-sharpened, not oversaturated. No added text, no watermark, no sparkle icon.")
+        "Natural, soft, not over-sharpened, not oversaturated. No added text, no watermark, no sparkle icon."
+        + (chr(10) + extra if extra else ""))
     return out[:1].upper() + out[1:].replace(". the photo", ". The photo")
 
 
@@ -278,6 +279,7 @@ _QA_SYSTEM = (
     "length from the free edge (e.g. French tip = 50% of the length, line in the middle of the nail) in Image 2 and in "
     "the photo. If the photo's line is more than 10% of the nail length away from the flat-lay's line (a French tip "
     "pushed up toward the cuticle, or a band that is much thicker/thinner), list that finger in band_wrong.\n"
+    "{boxrule}"
     'Reply JSON only: {{"flipped": [<names of fingers (thumb/index/middle/ring/pinky) whose design is upside down; '
     'empty if none>], "band_wrong": [<fingers whose dividing line sits >10% of nail length off the flat-lay; empty if '
     'none>], "ok": true|false, "issues_vi": "<ngắn, tiếng Việt; rỗng nếu ok>"}}'
@@ -288,16 +290,26 @@ _REF_TIP_UP = ("The flat-lay was turned to match upright fingers: on every flat-
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 
 
-async def qa_photo(photo_path: str, white_path: str, row: Optional[str], ref_turned: bool = False) -> dict:
+_BOX_RULE = ("BOX CHECK (Image 3 is the OFFICIAL reference box photo): compare the box in Image 1 with Image 3. Set box_off=true "
+             "when the box/tray/lid is tilted, rotated, skewed in perspective, cropped, scaled or shifted by more than ~5% of the "
+             "frame compared with Image 3 (it must sit straight and in the same position/size as in Image 3), or when the nails "
+             "touch/cover the \"Handora Nails\" text or overflow the tray. Otherwise box_off=false."
+             + chr(10))
+
+
+async def qa_photo(photo_path: str, white_path: str, row: Optional[str], ref_turned: bool = False,
+                   box_ref_path: Optional[str] = None) -> dict:
     """{ok, issues, flipped[]}; ``white_path`` is the reference AS SENT to that shot (turned or not)."""
     from flowboard.services.llm.registry import run_llm
 
     what = ("The photo is a box holding both rows (top row = Image 2 top row, cuticle end up)." if row is None
             else f"The hand must wear the {'TOP' if row == 'top' else 'BOTTOM'} row of Image 2, thumb to pinky.")
-    sysp = _QA_SYSTEM.format(what=what, ref_dir=_REF_TIP_UP if ref_turned else _REF_CUT_UP)
+    sysp = _QA_SYSTEM.format(what=what, ref_dir=_REF_TIP_UP if ref_turned else _REF_CUT_UP,
+                             boxrule=_BOX_RULE if (row is None and box_ref_path) else "")
     try:
         text = await run_llm("vision", "QA this photo.", system_prompt=sysp,
-                             attachments=[photo_path, white_path], timeout=150.0)
+                             attachments=[photo_path, white_path] + ([box_ref_path] if row is None and box_ref_path else []),
+                             timeout=150.0)
         m = re.search(r"\{.*\}", text or "", re.S)
         d = json.loads(m.group(0)) if m else {}
         fl = [str(x).lower() for x in (d.get("flipped") or []) if isinstance(x, (str, int))]
@@ -309,8 +321,11 @@ async def qa_photo(photo_path: str, white_path: str, row: Optional[str], ref_tur
         band_wrong = [f for f in FINGERS if any(f in x for x in bw)] if row else bw[:10]
         if band_wrong and "french" not in issues.lower():
             issues = (f"tỷ lệ french/đường chia lệch so với thumb: {', '.join(band_wrong)}. " + issues).strip()
-        return {"ok": bool(d.get("ok")) and not flipped and not band_wrong, "issues": issues,
-                "flipped": flipped, "band_wrong": band_wrong}
+        box_off = bool(d.get("box_off")) and row is None and bool(box_ref_path)
+        if box_off and "hộp" not in issues.lower():
+            issues = ("hộp bị nghiêng/lệch vị trí so với ảnh hộp chuẩn. " + issues).strip()
+        return {"ok": bool(d.get("ok")) and not flipped and not band_wrong and not box_off, "issues": issues,
+                "flipped": flipped, "band_wrong": band_wrong, "box_off": box_off}
     except Exception as exc:  # noqa: BLE001
         logger.warning("photoset QA failed: %s", exc)
         return {"ok": None, "issues": "", "flipped": []}
@@ -1104,7 +1119,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
             ref_path = await _media_path(ref_mid) or white_path
             extra, qa, raw_mid, last_err, best = "", {"ok": None}, None, "", None
             for qa_round in range(MAX_FLIP_RETRIES + 1):
-                prompt = box_prompt(name, shape) if row is None else hand_prompt(name, shape, design, ref, row,
+                prompt = box_prompt(name, shape, extra) if row is None else hand_prompt(name, shape, design, ref, row,
                                                                           ready=ref_turned, extra=extra)
                 raw_mid = None
                 attempt, hops = 0, 0
@@ -1144,10 +1159,14 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                         qa_path.write_bytes(png0)
                     except Exception:  # noqa: BLE001
                         qa_path = rp
-                qa = await qa_photo(str(qa_path.resolve()), str(ref_path.resolve()), row, ref_turned) if qa_path else {"ok": None}
+                box_ref = None
+                if row is None:
+                    _bp = await _media_path(src)
+                    box_ref = str(_bp.resolve()) if _bp else None
+                qa = await qa_photo(str(qa_path.resolve()), str(ref_path.resolve()), row, ref_turned, box_ref) if qa_path else {"ok": None}
                 if qa_path is not None and qa_path.name.startswith(".qa_"):
                     qa_path.unlink(missing_ok=True)
-                _nbad = lambda q: len(q.get("flipped") or []) + len(q.get("band_wrong") or [])  # noqa: E731
+                _nbad = lambda q: len(q.get("flipped") or []) + len(q.get("band_wrong") or []) + (2 if q.get("box_off") else 0)  # noqa: E731
                 if best is None or (_nbad(qa) < _nbad(best[2])):
                     best = (raw_mid, used_model, qa)
                 if not _nbad(qa):
@@ -1162,7 +1181,11 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                               + ", ".join(qa["band_wrong"]) + " nail(s) at the wrong height. Copy the exact position of "
                               "that line from the flat-lay nail: the same fraction of the nail length measured from the "
                               "free edge (a tip that ends mid-nail must end mid-nail, not near the cuticle).")
+                if qa.get("box_off"):
+                    extra += ("IMPORTANT: a previous attempt moved/tilted the box. Keep the box, tray and lid exactly as in "
+                              "Image 2: straight, same position, same size and same camera angle. ")
                 _comment(card_id, f"Ảnh {label}: AI soát thấy "
+                                  + ("hộp nghiêng/lệch so với ảnh chuẩn " if qa.get("box_off") else "")
                                   + ("ngược design móng (" + ", ".join(qa["flipped"]) + ") " if qa.get("flipped") else "")
                                   + ("lệch tỷ lệ french/đường chia (" + ", ".join(qa["band_wrong"]) + ") " if qa.get("band_wrong") else "")
                                   + f"→ tự tạo lại ({qa_round + 1}/{MAX_FLIP_RETRIES}).")
