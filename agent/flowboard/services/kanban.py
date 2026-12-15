@@ -962,7 +962,70 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
             p.updated_at = now()
             s.add(p)
             s.commit()
+        try:
+            await _auto_qa(photo_id, clean, ps)
+        except Exception:  # noqa: BLE001
+            logger.exception("auto QA after regenerate failed")
         return
+
+
+QA_RETRY_MAX = 2
+
+
+async def _auto_qa(photo_id: int, media_id: str, ps) -> None:
+    """Owner 15/12: the reject->regenerate path had NO grader. Check french/band ratio (>10% off the flat-lay)
+    and, for the box shot, tilt/offset vs the official box photo; bad -> regenerate again (max QA_RETRY_MAX)."""
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+        if p is None or p.media_id != media_id:
+            return
+        card = s.get(KanbanCard, p.card_id)
+        ref = s.exec(select(KanbanPhoto).where(KanbanPhoto.card_id == p.card_id,
+                                               KanbanPhoto.is_reference == True)).first()  # noqa: E712
+        white = ((card.photoset or {}) if card else {}).get("source_media") or (ref.media_id if ref else None)
+        label, rej, cid = p.label, dict(p.reject or {}), p.card_id
+    shot = _shot_for(label)
+    if not shot or not white:
+        return
+    row = shot[2]
+    if (rej.get("qa_n") or 0) >= QA_RETRY_MAX:
+        return
+    photo_path, white_path = await ps._media_path(media_id), await ps._media_path(white)
+    if photo_path is None or white_path is None:
+        return
+    box_ref = None
+    if row is None:
+        nid = ps.ref_nodes().get(shot[1])
+        bp = await ps._media_path(ps._node_media(nid)) if nid else None
+        box_ref = str(bp.resolve()) if bp else None
+    qa = await ps.qa_photo(str(photo_path.resolve()), str(white_path.resolve()), row, False, box_ref)
+    bad = []
+    if qa.get("band_wrong"):
+        bad.append("tỷ lệ french/đường chia lệch >10% (" + ", ".join(qa["band_wrong"]) + ")")
+    if qa.get("box_off"):
+        bad.append("hộp nghiêng/lệch so với ảnh hộp chuẩn")
+    if not bad:
+        return
+    n = (rej.get("qa_n") or 0) + 1
+    hint = ""
+    if qa.get("band_wrong"):
+        hint += ("Copy the exact position of every French tip / band / dividing line from the flat-lay nail image: "
+                 "a tip that ends mid-nail (about 50% of the length from the free edge) must end mid-nail, like the thumb. ")
+    if qa.get("box_off"):
+        hint += ("Keep the box, tray and lid straight, same position, size and camera angle as the official box photo. ")
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+        if p is None or p.media_id != media_id:
+            return
+        r2 = dict(p.reject or {})
+        r2["qa_n"] = n
+        r2["reason"] = ((r2.get("reason") or "") + " | AI soát: " + "; ".join(bad) + ". " + hint).strip()[:900]
+        p.reject, p.status, p.updated_at = r2, "regenerating", now()
+        s.add(p)
+        s.add(KanbanComment(card_id=cid, author="AI", is_agent=True,
+                            text=f"Ảnh {label}: AI soát thấy " + "; ".join(bad) + f" → tự tạo lại ({n}/{QA_RETRY_MAX})."))
+        s.commit()
+    start_regenerate(photo_id, None)
 
 
 async def regenerate_photo(photo_id: int, user_id: Optional[int], model: Optional[str] = None) -> None:
