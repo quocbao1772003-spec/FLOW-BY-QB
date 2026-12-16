@@ -13,7 +13,7 @@ import {
   type OmniFlashDuration,
 } from "../store/settings";
 import { useHasOpenAiKey, useOpenAiModels } from "../store/openaiKey";
-import { enhancePrompt, mediaUrl, patchEdge, patchNode, uploadImage, uploadImageFromUrl } from "../api/client";
+import { enhancePrompt, mediaUrl, thumbUrl, patchEdge, patchNode, uploadImage, uploadImageFromUrl } from "../api/client";
 import { useReferencesStore } from "../store/references";
 import { ChipSelect } from "../components/ChipSelect";
 import {
@@ -213,7 +213,7 @@ function CharacterBody({ rfId, data }: { rfId: string; data: FlowboardNodeData }
         >
           <img
             className="character-avatar__img"
-            src={mediaUrl(mediaId)}
+            src={thumbUrl(mediaId, 480)}
             alt={data.title}
           />
           {uploading && <span className="character-drop__overlay">…</span>}
@@ -450,7 +450,7 @@ function ImageTile({
   }
 
   const givenUp = attempt >= MAX_IMG_RETRIES;
-  const src = attempt > 0 ? `${mediaUrl(mediaId)}?retry=${attempt}` : mediaUrl(mediaId);
+  const src = attempt > 0 ? `${thumbUrl(mediaId, 800)}&retry=${attempt}` : thumbUrl(mediaId, 800);
   const cls =
     `thumbnail-tile thumbnail-tile--filled` +
     (onClick ? " thumbnail-tile--clickable" : "");
@@ -1085,7 +1085,7 @@ function VideoTile({
         <img
           key={`poster-${attempt}`}
           className="video-tile__poster"
-          src={mediaUrl(posterMediaId)}
+          src={thumbUrl(posterMediaId, 800)}
           alt={alt}
           onLoad={() => setLoaded(true)}
           onError={() => {
@@ -1458,7 +1458,7 @@ function VisualAssetBody({ rfId, data }: { rfId: string; data: FlowboardNodeData
       <div className="visual-asset__media">
         <img
           className="visual-asset__image"
-          src={mediaUrl(mediaId)}
+          src={thumbUrl(mediaId, 800)}
           alt={data.title}
         />
         {!isProcessing && (
