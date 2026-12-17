@@ -962,8 +962,8 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
             p.updated_at = now()
             s.add(p)
             s.commit()
-        if STAR_LEFT in note:
-            _star_left(photo_id, clean)
+        if STAR_LEFT in note or LOW_RES in note:
+            _star_left(photo_id, clean, low=LOW_RES in note)
             return
         try:
             await _auto_qa(photo_id, clean, ps)
@@ -975,9 +975,11 @@ async def _clean_result_inner(photo_id: int, rid: int, amin: float, fin, ps) -> 
 QA_RETRY_MAX = 2
 STAR_LEFT = "CÒN ✦"
 STAR_ERR = "STAR_LEFT: còn dấu ✦ sau khi làm sạch"
+LOW_RES = "ẢNH THÔ NHỎ"
+LOW_ERR = "LOW_RES: ảnh thô Flow < 1024px (bản xem trước 512 nhiễu) - không phóng 2048, tự tạo lại"
 
 
-def _star_left(photo_id: int, media_id: str) -> None:
+def _star_left(photo_id: int, media_id: str, low: bool = False) -> None:
     """A photo that still carries the Nano Banana ✦ after clean-up must not reach the Owner:
     fail it with a retry marker so retry_tick redraws it (max RETRY_MAX tries)."""
     with get_session() as s:
@@ -985,11 +987,12 @@ def _star_left(photo_id: int, media_id: str) -> None:
         if p is None or p.media_id != media_id:
             return
         rej = dict(p.reject or {})
-        rej["error"] = STAR_ERR
+        rej["error"] = LOW_ERR if low else STAR_ERR
         p.reject, p.status, p.updated_at = rej, "failed", now()
         s.add(p)
         s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True,
-                            text=f"Ảnh {p.label or p.id}: còn dấu ✦ sau khi làm sạch → không gửi duyệt, tự tạo lại."))
+                            text=(f"Ảnh {p.label or p.id}: ảnh thô Flow chỉ <1024px (bản xem trước nhiễu) → không phóng 2048, không gửi duyệt, tự tạo lại."
+                                  if low else f"Ảnh {p.label or p.id}: còn dấu ✦ sau khi làm sạch → không gửi duyệt, tự tạo lại.")))
         s.commit()
 
 
@@ -1031,8 +1034,8 @@ async def clean_tick() -> int:
                 s.add(p)
                 s.commit()
             done += 1
-            if STAR_LEFT in note:
-                _star_left(pid, clean)
+            if STAR_LEFT in note or LOW_RES in note:
+                _star_left(pid, clean, low=LOW_RES in note)
             else:
                 await _auto_qa(pid, clean, ps)
         except Exception:  # noqa: BLE001

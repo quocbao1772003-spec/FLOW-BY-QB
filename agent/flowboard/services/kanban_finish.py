@@ -124,6 +124,11 @@ def clean(raw: bytes, amin: float = 0.10) -> tuple[bytes, str]:
     result is re-checked; a star that survives is reported in the note
     ("CÒN ✦") so callers can refuse / flag it."""
     cv2, _np = _cv()
+    dims = _raw_dims(raw)
+    if dims is not None and max(dims) < MIN_RAW_EDGE:
+        # 17/12/2026: a <1024px raw is Flow's noisy 512 preview (old extension, bare lh3 URL).
+        # Upscaling it to 2048 only bakes the noise in -> hand it back untouched, flagged.
+        return raw, f"{LOWRES_NOTE} ({dims[0]}x{dims[1]} < {MIN_RAW_EDGE}) - không làm sạch/phóng 2048"
     im = _decode(raw)
     notes = []
     rect = _badge(im)
@@ -146,6 +151,20 @@ def clean(raw: bytes, amin: float = 0.10) -> tuple[bytes, str]:
 
 
 STAR_LEFT_NOTE = "CÒN ✦"
+LOWRES_NOTE = "ẢNH THÔ NHỎ"
+MIN_RAW_EDGE = 1024
+
+
+def _raw_dims(raw: bytes):
+    try:
+        import io
+
+        from PIL import Image
+
+        with Image.open(io.BytesIO(raw)) as im:
+            return im.size
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def to_jpg(raw: bytes, size: int, quality: int = 92) -> bytes:
