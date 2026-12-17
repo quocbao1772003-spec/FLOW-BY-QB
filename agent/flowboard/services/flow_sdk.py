@@ -1330,9 +1330,26 @@ def _plant_inline_images(resp: Any) -> None:
         if not isinstance(enc, str) or not isinstance(mid, str):
             continue
         try:
-            _media.ingest_inline_bytes(mid, _b64.b64decode(enc, validate=False), kind="image", mime=mime)
+            raw_bytes = _b64.b64decode(enc, validate=False)
+            _media.ingest_inline_bytes(mid, raw_bytes, kind="image", mime=mime)
         except Exception:  # noqa: BLE001
             logger.exception("inline image ingest failed for %s", mid)
+            continue
+        # 17/12/2026: since the lh3 CDN move the bare URL can return a 512px
+        # noisy preview. Flag it (long edge < 1024) so callers do not run the
+        # clean/upscale-to-2048 step on it (that bakes the noise in).
+        dims = _media.image_dims(raw_bytes)
+        if dims:
+            m["_dims"] = list(dims)
+            if max(dims) < _media.MIN_RAW_LONG_EDGE:
+                m["_low_res"] = True
+                logger.warning(
+                    "media %s: raw image only %dx%d (<%d) — flagged low_res, fetch probe=%s picked=%s",
+                    mid, dims[0], dims[1], _media.MIN_RAW_LONG_EDGE,
+                    gen.get("fetchProbe"), gen.get("fetchPicked"),
+                )
+            else:
+                logger.info("media %s: raw image %dx%d (lh3 pick=%s)", mid, dims[0], dims[1], gen.get("fetchPicked"))
 
 
 def extract_media_entries(resp: Any) -> list[dict[str, Any]]:
@@ -1379,6 +1396,10 @@ def extract_media_entries(resp: Any) -> list[dict[str, Any]]:
         if m.get("modelUsed"):  # extension >= 0.2.11: the model tag that really rendered it
             e["model_used"] = m.get("modelUsed")
             e["model_label"] = m.get("modelLabel") or m.get("modelUsed")
+        if isinstance(m.get("_dims"), list):
+            e["width"], e["height"] = m["_dims"][0], m["_dims"][1]
+        if m.get("_low_res"):
+            e["low_res"] = True
         out.append(e)
     return out
 

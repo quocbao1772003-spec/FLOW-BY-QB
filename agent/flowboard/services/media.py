@@ -255,6 +255,23 @@ async def fetch_and_cache(media_id: str) -> Optional[tuple[bytes, str, Path]]:
     return resp.content, mime, path
 
 
+# Raw generations below this long edge are noisy previews (lh3 bare URL, 17/12/2026).
+MIN_RAW_LONG_EDGE = 1024
+
+
+def image_dims(data: bytes) -> Optional[tuple[int, int]]:
+    """(width, height) of image bytes, or None if unreadable."""
+    try:
+        import io
+
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as im:
+            return im.size
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def status(media_id: str) -> dict:
     """Read-only status for polling from the frontend."""
     if not is_valid_media_id(media_id):
@@ -262,7 +279,16 @@ def status(media_id: str) -> dict:
     cached = _cache_glob(media_id)
     if cached is not None:
         mime = _mime_from_ext(cached.suffix)
-        return {"available": True, "has_url": True, "mime": mime}
+        out = {"available": True, "has_url": True, "mime": mime}
+        if mime.startswith("image/"):
+            try:
+                dims = image_dims(cached.read_bytes())
+            except OSError:
+                dims = None
+            if dims:
+                out["width"], out["height"] = dims
+                out["low_res"] = max(dims) < MIN_RAW_LONG_EDGE
+        return out
     with get_session() as s:
         row = s.exec(
             select(Asset).where(Asset.uuid_media_id == media_id)

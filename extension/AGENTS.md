@@ -16,3 +16,6 @@ When modifying this extension, increment the version in manifest.json for each d
 - `fbDedupeAll`: lúc init + mỗi 3 phút đóng tab Flow/Flow Music trùng (giữ tab có job / đang active).
 - Server: project "Flowboard Session" lưu ở `storage/image_session_projects.json` theo tài khoản, dùng lại qua các lần restart.
 - Test: `node extension/test/project-tab.test.js`.
+
+## 0.2.20 — ảnh lh3 asb tải bản gốc (Owner 17/12)
+- `boqFetchAsbBytes` thử hậu tố kích thước (`=s0`, `=s2048`, `=d`, `=w2048-h2048`) trên URL asb và chọn bản lớn nhất; URL trần chỉ cho bản xem trước 512px nhiễu. `fetchProbe`/`fetchPicked` ghi vào kết quả.

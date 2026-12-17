@@ -2448,18 +2448,36 @@ async function boqFetchAsbBytes(url, tabId) {
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(bin);
   };
-  const variants = [url];
-  try { const u = new URL(url); u.hostname = 'lh3.google.com'; variants.push(u.toString()); } catch (e) { /* keep first */ }
-  for (const v of variants) {
-    try {
-      const res = await fetch(v, { credentials: 'include', redirect: 'follow' });
-      const type = (res.headers.get('content-type') || '').split(';')[0].trim();
-      if (!res.ok || !/^image\//.test(type)) { tried.push('sw:' + new URL(v).hostname + ':' + res.status + ':' + type); continue; }
-      const buf = await res.arrayBuffer();
-      if (buf.byteLength > 40 * 1024 * 1024) return { error: 'FETCH_TOO_LARGE' };
-      return { base64: toB64(buf), mime: type };
-    } catch (e) { tried.push('sw:' + ((e && e.message) || 'ERR')); }
+  // 17/12/2026: the bare asb URL returns a 512px, noisy preview (Idea's "nhiễu viền").
+  // lh3 honours a size suffix (=s0 original, =s2048, =d download, =w2048-h2048), so
+  // probe them and keep the biggest; the bare URL stays as the fallback. `probe`
+  // records bytes/size per variant so the real winner shows up in the logs.
+  const base = String(url).replace(/=[A-Za-z0-9_-]+$/, '');
+  const suffixes = ['=s0', '=s2048', '=d', '=w2048-h2048', ''];
+  const hosts = [null];
+  try { const u = new URL(url); if (u.hostname !== 'lh3.google.com') hosts.push('lh3.google.com'); } catch (e) { /* keep first */ }
+  let best = null;
+  const probe = [];
+  for (const host of hosts) {
+    for (const suf of suffixes) {
+      let v = base + suf;
+      try { if (host) { const u = new URL(v); u.hostname = host; v = u.toString(); } } catch (e) { /* keep v */ }
+      try {
+        const res = await fetch(v, { credentials: 'include', redirect: 'follow' });
+        const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+        if (!res.ok || !/^image\//.test(type)) { tried.push('sw:' + new URL(v).hostname + suf + ':' + res.status + ':' + type); probe.push((suf || 'bare') + ':' + res.status); continue; }
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength > 40 * 1024 * 1024) { probe.push((suf || 'bare') + ':TOO_LARGE'); continue; }
+        let dim = '';
+        try { const bmp = await createImageBitmap(new Blob([buf], { type })); dim = bmp.width + 'x' + bmp.height; bmp.close(); } catch (e) { /* size unknown */ }
+        probe.push((suf || 'bare') + ':' + buf.byteLength + (dim ? ':' + dim : ''));
+        if (!best || buf.byteLength > best.len) best = { buf, type, len: buf.byteLength, dim, suf: suf || 'bare' };
+      } catch (e) { tried.push('sw:' + ((e && e.message) || 'ERR')); }
+    }
+    if (best) break;
   }
+  console.log('[boq] asb probe', probe.join(' | '), '->', best ? best.suf + ' ' + best.dim : 'none');
+  if (best) return { base64: toB64(best.buf), mime: best.type, probe: probe.join(' | '), picked: best.suf + ' ' + best.dim };
   try {
     const [fo] = await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] }, world: 'MAIN', func: boqRawInPage, args: [{ fetchUrl: url }],
@@ -2589,7 +2607,7 @@ async function handleBatchGenerateImagesViaBoq(msg) {
       const gen = { fifeUrl: r.url };
       if (/^https:\/\/lh3\.googleusercontent\.com\/asb\//.test(String(r.url))) {
         const got = await boqFetchAsbBytes(r.url, tab.id);
-        if (got.base64) { gen.encodedImage = got.base64; gen.mimeType = got.mime; }
+        if (got.base64) { gen.encodedImage = got.base64; gen.mimeType = got.mime; gen.fetchProbe = got.probe; gen.fetchPicked = got.picked; }
         else gen.fetchError = got.error;
       }
       media.push({ name: r.mediaId, image: { generatedImage: gen },

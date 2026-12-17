@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flowboard Bridge",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "description": "Connects your own Flowboard workspace to Google Flow tabs you are signed in to, so Flowboard can run your image and video jobs.",
   "permissions": [
     "storage",
