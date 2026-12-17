@@ -1220,7 +1220,7 @@ async def _run(card_id: int, user_id: Optional[int]) -> None:
                     p.updated_at = kb.now()
                     s.add(p)
                     s.commit()
-                _comment(card_id, f"Ảnh {label}: ảnh thô Flow chỉ <1024px (bản xem trước nhiễu) → không phóng 2048, không gửi duyệt, tự tạo lại."
+                _comment(card_id, f"Ảnh {label}: ảnh thô Flow chỉ <1024px (bản xem trước nhiễu) → không phóng 2048, không gửi duyệt, KHÔNG tự tạo lại; bấm Tạo lại nếu muốn (cập nhật extension 0.2.20 trước)."
                          if low else f"Ảnh {label}: còn dấu ✦ sau khi làm sạch → không gửi duyệt, tự tạo lại.")
                 continue
             with get_session() as s:
@@ -1340,7 +1340,7 @@ def quota_tick() -> int:
 # dead Flow tab, timeout) must retry by itself once the cause clears, not sit still.
 RETRY_MARKERS = ("NO_MEDIA_URL", "CAPTCHA", "TIMEOUT", "QUÁ THỜI GIAN", "EXTENSION_DISCONNECTED",
                  "MẤT KẾT NỐI", "REF_SYNC", "NO_FLOW_TAB", "APP_NOT_READY", "NO_MEDIA_ID",
-                 " 502", " 503", "FETCH_", "RPC_13", "RPC_14", "DISPATCH_FAILED", "STAR_LEFT", "LOW_RES")
+                 " 502", " 503", "FETCH_", "RPC_13", "RPC_14", "DISPATCH_FAILED", "STAR_LEFT")
 RETRY_MAX = 3
 RETRY_BACKOFF_S = (600, 1200, 2400)
 

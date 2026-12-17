@@ -38,3 +38,24 @@ def test_star_removed_even_when_pill_detected():
 def test_clean_frame_untouched():
     out, note = fin.clean(_frame_with_star(alpha=0.0))
     assert "không thấy" in note
+
+
+def test_low_res_raw_flagged_not_upscaled():
+    import io
+
+    from PIL import Image
+
+    b = io.BytesIO()
+    Image.new("RGB", (512, 512), "white").save(b, "PNG")
+    raw = b.getvalue()
+    out, note = fin.clean(raw)
+    assert fin.LOWRES_NOTE in note and out == raw
+
+
+def test_low_res_never_auto_retried():
+    """Owner rule 17/12: one generation per image; LOW_RES must not be an auto-retry marker."""
+    from flowboard.services import kanban as kb
+    from flowboard.services import kanban_photoset as ps
+
+    err = kb.LOW_ERR.upper()
+    assert not any(m in err for m in ps.RETRY_MARKERS)

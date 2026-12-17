@@ -976,7 +976,7 @@ QA_RETRY_MAX = 2
 STAR_LEFT = "CÒN ✦"
 STAR_ERR = "STAR_LEFT: còn dấu ✦ sau khi làm sạch"
 LOW_RES = "ẢNH THÔ NHỎ"
-LOW_ERR = "LOW_RES: ảnh thô Flow < 1024px (bản xem trước 512 nhiễu) - không phóng 2048, tự tạo lại"
+LOW_ERR = "LOW_RES: ảnh thô Flow < 1024px (bản xem trước 512 nhiễu) - không phóng 2048, không tự tạo lại"
 
 
 def _star_left(photo_id: int, media_id: str, low: bool = False) -> None:
@@ -991,7 +991,7 @@ def _star_left(photo_id: int, media_id: str, low: bool = False) -> None:
         p.reject, p.status, p.updated_at = rej, "failed", now()
         s.add(p)
         s.add(KanbanComment(card_id=p.card_id, author="AI", is_agent=True,
-                            text=(f"Ảnh {p.label or p.id}: ảnh thô Flow chỉ <1024px (bản xem trước nhiễu) → không phóng 2048, không gửi duyệt, tự tạo lại."
+                            text=(f"Ảnh {p.label or p.id}: ảnh thô Flow chỉ <1024px (bản xem trước nhiễu) → không phóng 2048, không gửi duyệt, KHÔNG tự tạo lại; bấm Tạo lại nếu muốn (cập nhật extension 0.2.20 trước)."
                                   if low else f"Ảnh {p.label or p.id}: còn dấu ✦ sau khi làm sạch → không gửi duyệt, tự tạo lại.")))
         s.commit()
 
