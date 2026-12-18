@@ -876,6 +876,7 @@ async def reject_photo(photo_id: int, body: RejectBody):
         raise HTTPException(409, "Ảnh chưa có file để tạo lại")
     if p0.status == "regenerating":
         raise HTTPException(409, "Ảnh này đang được tạo lại, chờ kết quả rồi duyệt tiếp")
+    toe_ref = _toe_regen_ref(p0) if body.regenerate else None
     with get_session() as s:
         p = s.get(KanbanPhoto, photo_id)
         p.reject = {"reason": body.reason.strip(), "chips": body.chips, "by": kb.actor_name(),
@@ -883,7 +884,7 @@ async def reject_photo(photo_id: int, body: RejectBody):
         card0 = s.get(KanbanCard, p.card_id)
         kb.log(card0, f"từ chối ảnh {p.label or p.id}")
         s.add(card0)
-        p.status = "regenerating" if body.regenerate else "rejected"
+        p.status = "regenerating" if body.regenerate and not toe_ref else "rejected"
         p.request_id = None
         p.updated_at = kb.now()
         s.add(p)
@@ -892,18 +893,42 @@ async def reject_photo(photo_id: int, body: RejectBody):
         s.commit()
         s.refresh(p)
         out = kb.photo_out(p)
-    if body.regenerate:
+    if body.regenerate and toe_ref:
+        from flowboard.services import kanban_toe_photos as ktp
+
+        ktp.start(p.card_id, [toe_ref], body.reason.strip())
+    elif body.regenerate:
         kb.start_regenerate(photo_id, body.model)
     return out
+
+
+def _toe_regen_ref(p0) -> Optional[str]:
+    """Photo of a toe card: regenerate goes to kanban_toe_photos (GPT), never the NB3 hand pipeline."""
+    from flowboard.services import kanban_toe_photos as ktp
+
+    is_toe, ref = ktp.toe_photo_ref(p0.id)
+    if not is_toe:
+        return None
+    if ref is None:
+        raise HTTPException(400, "Ảnh nền trắng móng chân không tạo lại ở đây — tạo lại bằng chế độ C · Móng chân matching")
+    if p0.card_id in ps._RUNNING:
+        raise HTTPException(409, "Bộ ảnh chân đang chạy")
+    return ref
 
 
 @router.post("/photos/{photo_id}/regenerate")
 async def regenerate_photo(photo_id: int, body: Optional[ModelBody] = None):
     p0 = _photo(photo_id)
+    toe_ref = _toe_regen_ref(p0)
     if p0.status != "failed" and not (p0.reject or {}).get("reason") and not (p0.reject or {}).get("chips"):
         raise HTTPException(409, "Chưa có lý do từ chối")  # failed = job died: retry needs no reason
     if p0.status == "regenerating":
         raise HTTPException(409, "Ảnh này đang được tạo lại")
+    if toe_ref:
+        from flowboard.services import kanban_toe_photos as ktp
+
+        ktp.start(p0.card_id, [toe_ref], str((p0.reject or {}).get("reason") or "").strip())
+        return kb.photo_out(p0)
     with get_session() as s:
         p = s.get(KanbanPhoto, photo_id)
         p.status = "regenerating"

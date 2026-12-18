@@ -332,7 +332,7 @@ async def _edit(prompt: str, mock_mid: str, tray_mid: str) -> tuple[str, str]:
 
 
 async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_path: Path, tray_rot: Optional[str],
-                     step) -> dict:
+                     step, note: str = "") -> dict:
     """One foot photo with the QA / retry loop. -> {mid, raw, model, qa, error}; mid None when no attempt produced one."""
     d = load_ref(ref)
     mock = ref_media(ref)
@@ -340,7 +340,7 @@ async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_pa
     tray = tray_rot if rotated else white_mid
     tray_path = (await ps._media_path(tray)) or white_path
     white_png = white_path.read_bytes()
-    best, fix, last_err = None, "", ""
+    best, fix, last_err = None, note, ""
     for k in range(MAX_RETRY + 1):
         step(f" (tạo lại {k}/{MAX_RETRY})" if k else "")
         try:
@@ -391,7 +391,7 @@ def _attach(card_id: int, ref: str, res: dict, uid: Optional[int]) -> int:
         return p.id
 
 
-async def _run(card_id: int, user_id: Optional[int], refs: list[str]) -> None:
+async def _run(card_id: int, user_id: Optional[int], refs: list[str], note: str = "") -> None:
     with get_session() as s:
         c = s.get(KanbanCard, card_id)
         meta = dict(c.photoset or {})
@@ -404,25 +404,25 @@ async def _run(card_id: int, user_id: Optional[int], refs: list[str]) -> None:
     ps._set_meta(card_id, status=STATUS_RUN, step=f"Đang xếp hàng · bộ ảnh chân ({len(refs)} ảnh)", toe_refs=refs)
     manual: list[str] = []
     done = 0
-    async with ps._lock().acquire(ps._card_key(card_id)):
-        tray_rot = await _rotated_tray(card_id, white_mid, white_path) if any(needs_rotation(r) for r in refs) else None
-        for i, ref in enumerate(refs, 1):
-            def step(extra: str = "", i=i, ref=ref) -> None:
-                ps._set_meta(card_id, status=STATUS_RUN, step=f"Tạo ảnh chân {i}/{len(refs)} · {LABELS[ref]}{extra}")
-            step()
-            res = await make_photo(card_id, ref, name, white_mid, white_path, tray_rot, step)
-            if not res.get("mid"):
-                ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: lỗi sau {MAX_RETRY + 1} lần thử ({res.get('error')}) → {MANUAL}.")
-                manual.append(ref)
-                continue
-            _attach(card_id, ref, res, user_id)
-            ps._note_model(card_id, photo_key(ref), res["model"])
-            done += 1
-            qa = res["qa"]
-            if not qa.get("pass"):
-                manual.append(ref)
-            ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: xong bằng {res['model']} ({qa_note(qa)})"
-                                 + (f" → {MANUAL}." if not qa.get("pass") else "."))
+    # no ps._lock(): a toe job waits hours in the Codex queue (which already serialises) and would starve hand photosets
+    tray_rot = await _rotated_tray(card_id, white_mid, white_path) if any(needs_rotation(r) for r in refs) else None
+    for i, ref in enumerate(refs, 1):
+        def step(extra: str = "", i=i, ref=ref) -> None:
+            ps._set_meta(card_id, status=STATUS_RUN, step=f"Tạo ảnh chân {i}/{len(refs)} · {LABELS[ref]}{extra}")
+        step()
+        res = await make_photo(card_id, ref, name, white_mid, white_path, tray_rot, step, note)
+        if not res.get("mid"):
+            ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: lỗi sau {MAX_RETRY + 1} lần thử ({res.get('error')}) → {MANUAL}.")
+            manual.append(ref)
+            continue
+        _attach(card_id, ref, res, user_id)
+        ps._note_model(card_id, photo_key(ref), res["model"])
+        done += 1
+        qa = res["qa"]
+        if not qa.get("pass"):
+            manual.append(ref)
+        ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: xong bằng {res['model']} ({qa_note(qa)})"
+                             + (f" → {MANUAL}." if not qa.get("pass") else "."))
     step_txt = f"Chờ duyệt · bộ ảnh chân {done}/{len(refs)}" + (f" · {MANUAL}: {', '.join(manual)}" if manual else "")
     ps._set_meta(card_id, status="done", step=step_txt, toe_manual=manual, toe_error=None, toe_refs=None)
     ps._move(card_id, "done")
@@ -430,14 +430,14 @@ async def _run(card_id: int, user_id: Optional[int], refs: list[str]) -> None:
                          + (f" Cần xem tay: {', '.join(manual)}." if manual else ""))
 
 
-async def run(card_id: int, user_id: Optional[int] = None, refs: Optional[list[str]] = None) -> None:
+async def run(card_id: int, user_id: Optional[int] = None, refs: Optional[list[str]] = None, note: str = "") -> None:
     if card_id in ps._RUNNING:
         return
     ps._RUNNING.add(card_id)
     token = users.current_user_id.set(user_id)
     try:
         todo = [r for r in (refs or []) if r in REF_KEYS] or chosen_refs(card_id)  # body refs override the stored pick
-        await _run(card_id, user_id, todo)
+        await _run(card_id, user_id, todo, note)
     except Exception as exc:  # noqa: BLE001
         logger.exception("toe photos failed")
         ps._set_meta(card_id, status="done", step=f"Lỗi bộ ảnh chân: {str(exc)[:160]} · bấm Tạo bộ ảnh chân để chạy lại",
@@ -448,10 +448,24 @@ async def run(card_id: int, user_id: Optional[int] = None, refs: Optional[list[s
         ps._RUNNING.discard(card_id)
 
 
-def start(card_id: int, refs: Optional[list[str]] = None) -> None:
+def toe_photo_ref(photo_id: int) -> tuple[bool, Optional[str]]:
+    """(card is a toe card, ref of that photo or None for the white / unknown photo)."""
+    with get_session() as s:
+        p = s.get(KanbanPhoto, photo_id)
+        c = s.get(KanbanCard, p.card_id) if p is not None else None
+        meta = dict((c.photoset or {}) if c is not None else {})
+    if meta.get("kind") != "toe":
+        return False, None
+    for ref in REF_KEYS:
+        if (meta.get("photos") or {}).get(photo_key(ref)) == photo_id:
+            return True, ref
+    return True, None
+
+
+def start(card_id: int, refs: Optional[list[str]] = None, note: str = "") -> None:
     """Background task (needs a running loop, like kanban_photoset.start)."""
     uid = users.current_user_id.get()
-    asyncio.get_event_loop().create_task(run(card_id, uid, refs))
+    asyncio.get_event_loop().create_task(run(card_id, uid, refs, note))
 
 
 def resume_all() -> int:

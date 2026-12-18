@@ -105,3 +105,35 @@ def test_chosen_refs_random_pair_then_05_and_stored(monkeypatch):
     assert ktp.chosen_refs(1) == a  # reused, not re-rolled
     assert ktp.photo_pos("01") < ktp.photo_pos("04") < ktp.photo_pos("05")
     assert ktp.photo_pos("05") > ktp.photo_pos("04")
+
+
+def test_toe_photo_regenerate_goes_to_toe_photos_not_nb3(client, monkeypatch):
+    from flowboard.db import get_session
+    from flowboard.db.models import KanbanCard, KanbanPhoto
+    from flowboard.services import kanban as kb
+    from flowboard.services import kanban_photoset as ps
+
+    monkeypatch.setattr(ps, "start", lambda *a, **k: None)
+    monkeypatch.setattr(ktp, "start", lambda cid, refs=None, note="": calls.append((cid, refs, note)))
+    monkeypatch.setattr(kb, "start_regenerate", lambda *a, **k: (_ for _ in ()).throw(AssertionError("NB3 hand pipeline")))
+    calls = []
+    b = client.post("/api/kanban/boards", json={"name": "XM27"}).json()
+    img = ps._save_local_media(_png((64, 64), (255, 255, 255)))
+    cid = ps._create_toe_card(board_id=b["id"], list_id=None, code="QB_XM27_90", name="T", collection_key="XM27",
+                              collection_name="Xmas", white_media=img)
+    with get_session() as s:
+        c = s.get(KanbanCard, cid)
+        white = c.photoset["photos"]["white"]
+        p = KanbanPhoto(card_id=cid, pos=3.0, label="x", media_id=img, status="pending")
+        s.add(p); s.commit(); s.refresh(p)
+        c.photoset = {**c.photoset, "photos": {**c.photoset["photos"], "toe_02": p.id}}
+        s.add(c); s.commit()
+        pid = p.id
+    # reject + regenerate: toe ref -> kanban_toe_photos.start(card, [ref], reason)
+    r = client.post(f"/api/kanban/photos/{pid}/reject", json={"reason": "móng nhỏ có chấm", "chips": [], "regenerate": True})
+    assert r.status_code == 200, r.text
+    assert calls == [(cid, ["02"], "móng nhỏ có chấm")]
+    assert client.post(f"/api/kanban/photos/{pid}/regenerate").status_code in (200, 409)
+    # the white photo: 400 in Vietnamese
+    r = client.post(f"/api/kanban/photos/{white}/reject", json={"reason": "x", "chips": [], "regenerate": True})
+    assert r.status_code == 400 and "móng chân" in r.json()["detail"]
