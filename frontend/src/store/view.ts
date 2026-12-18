@@ -13,7 +13,8 @@ import { create } from "zustand";
 //   designlib — Thư viện thiết kế nails (tra cứu DNA mẫu móng, element)
 //   kanban   — bảng Kanban kiểu Trello, thẻ gắn luồng tạo ảnh
 //   adslib   — Thư viện Ads (creative Meta thắng/thua, concept, insight)
-export type AppView = "canvas" | "flows" | "imagegen" | "music" | "video" | "library" | "accounts" | "templates" | "team" | "designlib" | "kanban" | "adslib";
+//   maillib  — Thư viện mail (mail đối thủ từ Milled: lưới, lịch gửi, khuôn)
+export type AppView = "canvas" | "flows" | "imagegen" | "music" | "video" | "library" | "accounts" | "templates" | "team" | "designlib" | "kanban" | "adslib" | "maillib";
 
 interface ViewState {
   view: AppView;
@@ -26,6 +27,7 @@ function initialView(): AppView {
   if (h.startsWith("#dl")) return "designlib";
   if (h.startsWith("#kanban")) return "kanban";
   if (h.startsWith("#al")) return "adslib";
+  if (h.startsWith("#ml")) return "maillib";
   return "canvas";
 }
 

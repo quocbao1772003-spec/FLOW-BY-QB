@@ -84,7 +84,7 @@ def _where(f: dict, skip: Optional[str] = None):
         if v is None or v == "" or k == skip:
             continue
         cl.append(f"{col} = ?")
-        p.append(str(v))
+        p.append("" if v == "_none" else str(v))  # "_none" = chưa gắn thẻ (cột rỗng)
     if f.get("d0") and skip != "d":
         cl.append("m.sent_date >= ?")
         p.append(f["d0"])
@@ -131,8 +131,9 @@ def facets(brand: Optional[str] = None, template: Optional[str] = None, occasion
     out: dict = {"missing": False, "note": None}
     for k, col in _DIMS.items():
         w, p = _where(f, skip=k)  # đếm bỏ qua nhóm của chính nó → lọc chéo
-        rows = db.execute(f"select {col} k, count(*) n from mails m{w} group by k order by n desc, k", p).fetchall()
-        items = [{"key": r["k"], "n": r["n"]} for r in rows]
+        nm = "max(m.template_vi)" if k == "template" else "null"
+        rows = db.execute(f"select {col} k, count(*) n, {nm} name from mails m{w} group by k order by n desc, k", p).fetchall()
+        items = [{"key": r["k"], "n": r["n"], "name": r["name"]} for r in rows]
         if k == "month":
             items.sort(key=lambda x: x["key"], reverse=True)
         out[k] = items

@@ -23,6 +23,15 @@ import {
 // (Flows / Image Gen / Library), account pinned to the bottom. The
 // panel-toggle collapses it to an icon-only rail (persisted).
 
+function IconMailLib() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3 7 9 6 9-6" />
+    </svg>
+  );
+}
+
 const ITEMS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
   { view: "flows", label: "Flows", icon: <IconFrame size={15} /> },
   { view: "imagegen", label: "Image Gen", icon: <IconImage size={15} /> },
@@ -32,6 +41,7 @@ const ITEMS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
   { view: "templates", label: "Thư viện mẫu", icon: <IconLayers size={15} /> },
   { view: "designlib", label: "Thư viện thiết kế", icon: <IconSearch size={15} /> },
   { view: "adslib", label: "Thư viện Ads", icon: <IconList size={15} /> },
+  { view: "maillib", label: "Thư viện mail", icon: <IconMailLib /> },
   { view: "library", label: "Library", icon: <IconGridLayout size={15} /> },
   { view: "accounts", label: "Tài khoản", icon: <IconUser size={15} /> },
 ];
