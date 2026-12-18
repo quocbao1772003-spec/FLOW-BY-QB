@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconSearch, IconClose } from "../../canvas/icons";
 import { DOW_VI, fmtDay, fmtShort, mlApi, mlMedia, modelLabel, occColor, occLabel, offerLabel, type MlCalendar, type MlCard, type MlDetail, type MlFacetItem, type MlFacets, type MlMeta, type MlQuery, type MlTemplate } from "./api";
 import { MailLightbox } from "./Lightbox";
-import { HandoraMails, Metrics, USED_BY, type Ch } from "./DashViews";
+import { HandoraMails, Metrics, USED_BY, useDash, type Ch } from "./DashViews";
 import "../design-library/design-library.css";
 import "../ads-shared/ads-tokens.css";
 import "./mail-library.css";
@@ -81,6 +81,7 @@ function FacetGroup({ title, items, on, onPick, label }: { title: string; items:
 }
 
 export function MailLibraryPage() {
+  useDash();
   const [st, setSt] = useState<St>(() => readHash());
   const [meta, setMeta] = useState<MlMeta | null>(null);
   const [facets, setFacets] = useState<MlFacets | null>(null);

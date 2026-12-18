@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { IconClose } from "../../canvas/icons";
+import { api } from "../../api/client";
 import dash from "./mock/dash.json";
 
-// MOCKUP Phase 0 — dữ liệu tĩnh (mock/dash.json) dựng từ flow_perf_90d + inventory của phòng Email. KHÔNG gọi Klaviyo.
-export const MOCK_NOTE = "Dữ liệu mẫu 17/12 — chưa đồng bộ Klaviyo";
+// Dữ liệu: GET /api/ml/dash (do sync_klaviyo_dash.py ghi); lỗi/404 thì dùng mock/dash.json (dữ liệu mẫu 17/12).
 
 interface Stat { recipients: number; delivered: number; opens: number; clicks: number; orders: number; revenue: number; unsubs: number; open: number; click: number; ctor: number; cr: number; rpr: number; unsub: number; aov: number; delivery: number; bounce: number; spam: number | null }
 interface Hist { at: string; note: string; backup: string | null }
 interface HMail { id: string; kind: "camp" | "flow"; name: string; subject: string | null; preheader: string | null; status: string; status_note: string; used: { type: string; name: string; when: string }[]; tpl: string; img: string | null; ref: { key: string; label: string }; audience: string[]; exclude: string[]; stat: Stat | null; history: Hist[] }
 interface FlowMsg { id: string; name: string; tpl: string | null; stat: Stat }
 interface Flow { id: string; name: string; status: string; stat: Stat; messages: FlowMsg[] }
-const D = dash as unknown as { avg: Stat & { orders: number; revenue: number }; flows: Flow[]; mails: HMail[]; segments: { id: string; name: string; role: string; camps: string[] }[]; period: { label: string } };
-const AVG = D.avg;
+type DashData = { avg: Stat & { orders: number; revenue: number }; flows: Flow[]; mails: HMail[]; segments: { id: string; name: string; role: string; camps: string[] }[]; period: { label: string }; note?: string; source?: string; pulled?: string; used_by: Record<string, { template: string; mails: { id: string; name: string; rpr: number | null; n: number | null }[] }> };
+let D = dash as unknown as DashData;
+let AVG = D.avg;
 
 const pct = (x: number | null | undefined, d = 1) => (x == null ? "—" : (x * 100).toFixed(d) + "%");
 const usd = (x: number | null | undefined, d = 0) => (x == null ? "—" : "$" + x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -55,7 +56,20 @@ function MetricCells({ stat, pending }: { stat: Stat | null; pending?: boolean }
 }
 
 const STATUS: Record<string, string> = { draft: "Nháp", approved: "Owner duyệt", running: "Đang chạy", keep: "Giữ bản cũ hiệu quả" };
-export const Mock = () => <p className="hd-mock">● {MOCK_NOTE}</p>;
+export const Mock = () => <p className="hd-mock">● {D.note || "Dữ liệu mẫu 17/12 — chưa đồng bộ Klaviyo"}{D.pulled ? ` · đồng bộ ${D.pulled.slice(0, 16).replace("T", " ")}` : ""}</p>;
+
+/** Nạp dash đã đồng bộ từ backend (1 lần); lỗi/404 giữ mock. Gọi ở trang cha để render lại sau khi có dữ liệu. */
+export function useDash() {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    let off = false;
+    api<DashData>("/api/ml/dash").then((r) => {
+      if (off || !r || !Array.isArray(r.mails) || !r.avg) return;
+      D = r; AVG = r.avg; USED_BY = r.used_by || {}; bump((n) => n + 1);
+    }).catch(() => {});
+    return () => { off = true; };
+  }, []);
+}
 
 // ───────────────────────── Mail Handora ─────────────────────────
 export function HandoraMails({ onRef }: { onRef(glamKey: string): void }) {
@@ -294,5 +308,5 @@ function FlowRows({ f, g, open, toggle }: { f: Flow; g: (typeof GROUPS)[number];
   );
 }
 
-export const USED_BY = (dash as unknown as { used_by: Record<string, { template: string; mails: { id: string; name: string; rpr: number | null; n: number | null }[] }> }).used_by;
+export let USED_BY: DashData["used_by"] = D.used_by;
 export type { Ch };

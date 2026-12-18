@@ -11,6 +11,7 @@ GET /api/ml/mails?...&sort=new|old&page=&per=
 GET /api/ml/mails/{key:path}        (key = "<brand>/<post_slug>")
 GET /api/ml/calendar?brand=&d0=&d1=
 GET /api/ml/templates?brand=
+GET /api/ml/dash                    (dash.json do sync_klaviyo_dash.py ghi; 404 nếu chưa có)
 GET /api/ml/media/{path}            (shot|thumb|html/<brand>/<file>)
 """
 from __future__ import annotations
@@ -21,7 +22,7 @@ import threading
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from flowboard.config import STORAGE_DIR
 from flowboard.services import r2_store
@@ -207,6 +208,19 @@ def templates(brand: Optional[str] = None):
             p + ([] if g["k"] is None else [g["k"]])).fetchall()
         items.append({"key": g["k"] or "", "name": g["vi"] or g["k"] or "Chưa gắn khuôn", "n": g["n"], "last": g["last"], "examples": [dict(r) for r in ex]})
     return {"missing": False, "note": None, "items": items}
+
+
+@router.get("/dash")
+def dash():
+    """Số liệu tab Mail Handora / Số liệu — file dash.json do Phòng Email đồng bộ (đặt ở ML_DIR/dash.json)."""
+    f = ML_DIR / "dash.json"
+    if not f.is_file():
+        raise HTTPException(status_code=404, detail="dash_missing")
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise HTTPException(status_code=404, detail="dash_unreadable")
+    return JSONResponse(data, headers={"Cache-Control": "no-cache"})
 
 
 # html mail của đối thủ: chặn script/form/iframe; ảnh/CSS từ CDN của họ vẫn xem được.
