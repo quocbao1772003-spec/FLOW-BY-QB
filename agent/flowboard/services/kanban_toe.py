@@ -166,8 +166,7 @@ _QA = (
     "text_ok: the text '@Handoranails.com' is still there, unchanged.\n"
     "clean_ok: no new object, no other text, no hand / foot, no drop shadow, no 3D charm (unless photo 1 has one, "
     "max 1 small on the big nail), looks hand-painted (not vector-crisp).\n"
-    "ai_mark: true when a star / sparkle mark (the Nano Banana four-point star, usually near the bottom-right corner) or any AI watermark / label is still visible anywhere.
-"
+    "ai_mark: true when a star / sparkle mark (the Nano Banana four-point star, usually near the bottom-right corner) or any AI watermark / label is still visible anywhere.\n"
     "Reply JSON only: {{\"score\": 0-10, \"layout_ok\": bool, \"colors_ok\": bool, \"motif_ok\": bool, "
     "\"small_ok\": bool, \"text_ok\": bool, \"clean_ok\": bool, \"ai_mark\": bool, "
     "\"issues\": [\"<short English fix instruction>\", ...]}}"
