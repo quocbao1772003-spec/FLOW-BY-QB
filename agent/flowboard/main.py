@@ -31,6 +31,7 @@ from flowboard.routes import kanban as kanban_route
 from flowboard.routes import kanban_design as kanban_design_route
 from flowboard.routes import kanban_batch as kanban_batch_route
 from flowboard.routes import ads_library as ads_library_route
+from flowboard.routes import mail_library as mail_library_route
 from flowboard.routes import kw_trend as kw_trend_route
 from flowboard.routes import ads_scale as ads_scale_route
 from flowboard.routes import ads_feed as ads_feed_route
@@ -346,6 +347,7 @@ app.include_router(kanban_route.router)
 app.include_router(kanban_design_route.router)
 app.include_router(kanban_batch_route.router)
 app.include_router(ads_library_route.router)
+app.include_router(mail_library_route.router)
 app.include_router(kw_trend_route.router)
 app.include_router(ads_scale_route.router)
 app.include_router(ads_feed_route.router)
