@@ -10,7 +10,10 @@ interface Hist { at: string; note: string; backup: string | null }
 interface HMail { id: string; kind: "camp" | "flow"; name: string; subject: string | null; preheader: string | null; status: string; status_note: string; used: { type: string; name: string; when: string }[]; tpl: string; img: string | null; ref: { key: string; label: string }; audience: string[]; exclude: string[]; stat: Stat | null; history: Hist[] }
 interface FlowMsg { id: string; name: string; tpl: string | null; stat: Stat }
 interface Flow { id: string; name: string; status: string; stat: Stat; messages: FlowMsg[] }
-type DashData = { avg: Stat & { orders: number; revenue: number }; flows: Flow[]; mails: HMail[]; segments: { id: string; name: string; role: string; camps: string[] }[]; period: { label: string }; note?: string; source?: string; pulled?: string; used_by: Record<string, { template: string; mails: { id: string; name: string; rpr: number | null; n: number | null }[] }> };
+type Kpi = Stat & { orders: number; revenue: number };
+type FlowSeries = { interval: string; dates: string[]; revenue: number[]; recipients: number[]; orders: number[] };
+type Periods = { d30?: Kpi; d60?: Kpi; d90?: Kpi; prev90?: Kpi };
+type DashData = { flow_series?: FlowSeries; periods?: Periods; avg: Stat & { orders: number; revenue: number }; flows: Flow[]; mails: HMail[]; segments: { id: string; name: string; role: string; camps: string[] }[]; period: { label: string }; note?: string; source?: string; pulled?: string; used_by: Record<string, { template: string; mails: { id: string; name: string; rpr: number | null; n: number | null }[] }> };
 let D = dash as unknown as DashData;
 let AVG = D.avg;
 
@@ -181,16 +184,16 @@ function NotConnected({ name }: { name: string }) {
   );
 }
 
-function Spark({ series, label }: { series: number[]; label: string }) {
+function Spark({ series, label, dates }: { series: number[]; label: string; dates?: string[] }) {
   const max = Math.max(...series, 1);
   return (
     <div className="ml-scroll">
       <div className="ml-bars hd-bars" style={{ ["--cols" as string]: series.length, ["--minw" as string]: "34px" }}>
         {series.map((v, i) => (
-          <div key={i} className="ml-bar" title={`Tuần ${i + 1}: ${label.includes("$") ? usd(v) : num(v)}`}>
+          <div key={i} className="ml-bar" title={`${dates ? "Tuần " + dates[i] : "Tuần " + (i + 1)}: ${label.includes("$") ? usd(v) : num(v)}`}>
             <b>{v >= 1000 ? (v / 1000).toFixed(1) + "k" : Math.round(v)}</b>
             <i style={{ height: `${Math.max(4, (v / max) * 100)}%` }} />
-            <span>T{i + 1}</span>
+            <span>{dates ? dates[i].slice(5).replace("-", "/") : `T${i + 1}`}</span>
           </div>
         ))}
       </div>
@@ -210,8 +213,14 @@ export function Metrics({ ch, onCh }: { ch: Ch; onCh(c: Ch): void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [chartM, setChartM] = useState<"revenue" | "recipients" | "orders">("revenue");
   const g = GROUPS.find((x) => x.k === grp)!;
+  const [pd, setPd] = useState<"30" | "60" | "90">("90");
+  const [cmp, setCmp] = useState(false);
   const total = { revenue: AVG.revenue, recipients: AVG.recipients, orders: AVG.orders }[chartM];
-  const series = useMemo(() => illustrative(total, chartM === "revenue" ? 7 : chartM === "orders" ? 3 : 5), [total, chartM]);
+  const FS = D.flow_series;
+  const series = useMemo(() => (FS ? FS[chartM] : illustrative(total, chartM === "revenue" ? 7 : chartM === "orders" ? 3 : 5)), [total, chartM, FS]);
+  const P = D.periods;
+  const cur: Kpi = (pd === "30" ? P?.d30 : pd === "60" ? P?.d60 : P?.d90) || (AVG as Kpi);
+  const prev = pd === "90" && cmp ? P?.prev90 : undefined;
   const msgs = D.flows.flatMap((f) => f.messages.map((m) => ({ ...m, flow: f.name })));
   const ok = msgs.filter((m) => m.stat.recipients >= 300);
   const topRpr = [...ok].sort((a, b) => b.stat.rpr - a.stat.rpr)[0];
@@ -245,18 +254,21 @@ export function Metrics({ ch, onCh }: { ch: Ch; onCh(c: Ch): void }) {
       {ch === "flow" && (
         <>
           <div className="hd-bar">
-            <select className="dl-sort" aria-label="Kỳ" defaultValue="90"><option value="30" disabled>30 ngày (chờ đồng bộ)</option><option value="60" disabled>60 ngày (chờ đồng bộ)</option><option value="90">{per}</option></select>
-            <label className="hd-sw"><input type="checkbox" disabled /> So cùng kỳ cùng độ dài (90 ngày trước) — chờ đồng bộ</label>
+            <select className="dl-sort" aria-label="Kỳ" value={pd} onChange={(e) => { setPd(e.target.value as typeof pd); if (e.target.value !== "90") setCmp(false); }}><option value="30" disabled={!P?.d30}>30 ngày{P?.d30 ? "" : " (chờ đồng bộ)"}</option><option value="60" disabled={!P?.d60}>60 ngày{P?.d60 ? "" : " (chờ đồng bộ)"}</option><option value="90">{per}</option></select>
+            <label className="hd-sw"><input type="checkbox" checked={cmp && pd === "90"} disabled={!P?.prev90 || pd !== "90"} onChange={(e) => setCmp(e.target.checked)} /> So cùng kỳ cùng độ dài (90 ngày trước){P?.prev90 ? "" : " — chờ đồng bộ"}</label>
           </div>
           <div className="hd-kpis">
-            {[["Người nhận", num(AVG.recipients)], ["Open", pct(AVG.open)], ["Click", pct(AVG.click, 2)], ["CR", pct(AVG.cr, 2)], ["Doanh thu", usd(AVG.revenue)], ["RPR", usd(AVG.rpr, 2)], ["Unsub", pct(AVG.unsub, 2)]].map(([l, v]) => <div key={l} className="hd-kpi"><span>{l}</span><b>{v}</b><em>tổng tất cả flow</em></div>)}
+            {([["Người nhận", num(cur.recipients), "recipients", false], ["Open", pct(cur.open), "open", false], ["Click", pct(cur.click, 2), "click", false], ["CR", pct(cur.cr, 2), "cr", false], ["Doanh thu", usd(cur.revenue), "revenue", false], ["RPR", usd(cur.rpr, 2), "rpr", false], ["Unsub", pct(cur.unsub, 2), "unsub", true]] as [string, string, keyof Kpi, boolean][]).map(([l, v, k, lb]) => {
+              const pv = prev ? (prev[k] as number) : 0, cv = cur[k] as number, d = prev && pv ? (cv - pv) / pv : null;
+              return <div key={l} className="hd-kpi"><span>{l}</span><b>{v}</b><em>tổng tất cả flow</em>{d != null && (Math.abs(d) < 0.005 ? <em className="hd-d hd-d--0">≈ kỳ trước</em> : <em className={`hd-d ${(lb ? d < 0 : d > 0) ? "hd-d--g" : "hd-d--r"}`} title="So với 90 ngày liền trước">{d > 0 ? "▲" : "▼"} {Math.abs(d * 100).toFixed(0)}% vs kỳ trước</em>)}</div>;
+            })}
           </div>
           <div className="ml-chart hd-chartc">
             <div className="dl-sec-h"><h3>Theo thời gian (tuần)</h3>
               <select className="dl-sort" value={chartM} onChange={(e) => setChartM(e.target.value as typeof chartM)} aria-label="Chỉ số"><option value="revenue">Doanh thu ($)</option><option value="recipients">Người nhận</option><option value="orders">Đơn</option></select>
             </div>
-            <Spark series={series} label={chartM === "revenue" ? "$" : ""} />
-            <p className="hd-warn">Biểu đồ minh hoạ: tổng 13 tuần = số thật 90 ngày, nhưng phân bố theo tuần là mẫu (flow-series chưa đồng bộ).</p>
+            <Spark series={series} label={chartM === "revenue" ? "$" : ""} dates={FS?.dates} />
+            {!FS && <p className="hd-warn">Biểu đồ minh hoạ: tổng 13 tuần = số thật 90 ngày, nhưng phân bố theo tuần là mẫu (flow-series chưa đồng bộ).</p>}
           </div>
           <div className="dl-sec-h hd-sh"><h3>Bảng đầy đủ theo flow → message</h3></div>
           <div className="hd-gtabs">{GROUPS.map((x) => <button key={x.k} type="button" className={grp === x.k ? "on" : ""} onClick={() => setGrp(x.k)}>{x.l}</button>)}</div>

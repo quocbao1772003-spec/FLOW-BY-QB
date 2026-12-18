@@ -12,3 +12,8 @@
 - Key Klaviyo read-only (scopes campaigns:read, flows:read, metrics:read, templates:read) -> secrets/klaviyo.env. Nhanh `klaviyo` cua sync CHUA chay thu that (chua co key): kiem lai shape response (campaign-messages included, flow-actions, group_by) khi co key.
 - Mail flow moi (khong co trong inventory local) chua tu them, thieu anh render; campaign moi them voi img null.
 - Deploy: chep dash.json vao STORAGE_DIR/mail_library/ tren server (chua deploy).
+
+## FLOW (MLDASH-1218-FLOW)
+- Da lam: sync them `flow_series` (flow-series-reports weekly 90 ngay: interval, dates[], revenue[], recipients[], orders[]) + `periods` ({d30,d60,d90,prev90}: KPI tong flow = rates + recipients/orders/revenue) chi o nhanh co key; loi rieng -> bo truong do. Nhanh local khong co 2 truong nay.
+- Frontend Flow: Spark dung so that + nhan ngay tuan, an canh bao "minh hoa" khi co flow_series; select ky 30/60/90 bat khi co periods; checkbox "So cung ky" (chi ky 90, can prev90) hien Δ% KPI (unsub tang = do). Thieu -> giu minh hoa/disabled "cho dong bo".
+- Con cho key: shape flow-series-reports (date_times, results[].statistics list) + custom timeframe {start,end} chua kiem voi Klaviyo that.
