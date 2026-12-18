@@ -92,3 +92,49 @@ def test_toe_card_skips_hand_pipeline(client, monkeypatch):
     # job không phải toe -> 422
     body2 = dict(body, code="QB_XM27_78", design_job="nope")
     assert client.post("/api/kanban/cards/photoset", json=body2).status_code == 422
+
+
+def _two_colour_png() -> bytes:
+    from PIL import ImageDraw
+
+    im = Image.new("RGB", (200, 200), (255, 255, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle((40, 40, 160, 130), fill=(240, 200, 205))   # milky pink = biggest
+    d.rectangle((40, 135, 160, 160), fill=(150, 20, 30))    # cherry red = small
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
+
+
+def test_hand_palette_two_colours():
+    pal = kto.hand_palette(_two_colour_png(), k=2)
+    assert len(pal) == 2 and pal[0]["ratio"] > pal[1]["ratio"]
+    base = tuple(int(pal[0]["hex"][i:i + 2], 16) for i in (1, 3, 5))
+    assert kto.delta_e00(base, (240, 200, 205)) < 3
+    red = tuple(int(pal[1]["hex"][i:i + 2], 16) for i in (1, 3, 5))
+    assert kto.delta_e00(red, (150, 20, 30)) < 3
+    assert abs(sum(c["ratio"] for c in pal) - 1) < 0.01
+    assert "#" in kto.colour_rule(pal) and "nail base" in kto.colour_rule(pal)
+    assert kto.delta_e00((10, 20, 30), (10, 20, 30)) == 0
+
+
+def test_colour_issues_flags_off_nail():
+    pal = [{"hex": "#F0C8CD", "ratio": 0.8}, {"hex": "#96141E", "ratio": 0.2}]
+    ok = Image.new("RGB", (1080, 1080), (240, 200, 205))
+    b = io.BytesIO(); ok.save(b, "PNG")
+    assert kto.colour_issues(b.getvalue(), pal) == []
+    off = Image.new("RGB", (1080, 1080), (30, 90, 200))
+    b = io.BytesIO(); off.save(b, "PNG")
+    iss = kto.colour_issues(b.getvalue(), pal)
+    assert iss and "off by dE" in iss[0]
+
+
+def test_generate_rejects_nb3(client):
+    mid = ps._save_local_media(_png())
+    j = client.post("/api/kanban/design/toe/jobs", json={"media_id": mid, "collection_key": "XM27"}).json()
+    r = client.post(f"/api/kanban/design/toe/jobs/{j['id']}/generate", json={"variants": ["nb3"]})
+    assert r.status_code == 422
+    r = client.post(f"/api/kanban/design/toe/jobs/{j['id']}/generate", json={"variants": ["gpt", "nb3"]})
+    assert r.status_code == 422
+    assert kto.VARIANTS == ("gpt",) and "palette" in kd.load(j["id"])
+    assert "Photos 3-4" in kto.toe_prompt({}, examples=True)

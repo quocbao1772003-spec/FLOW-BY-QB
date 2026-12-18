@@ -9,12 +9,11 @@ import "./design.css";
 
 // Tạo ảnh mẫu · chế độ C "Móng chân matching" (Owner 18/12/2026): 1 ảnh nền trắng bộ MÓNG TAY gốc → AI vẽ bộ
 // MÓNG CHÂN matching lên ảnh base móng chân cố định (ngón cái = motif 2D đơn giản hoá, 4 ngón nhỏ trơn)
-// → 2 bản (ChatGPT · Nano Banana 3) → chọn 1 → thẻ "Móng chân".
+// → 1 bản ChatGPT → chọn 1 → thẻ "Móng chân".
 
-type V = "gpt" | "nb3";
+type V = "gpt";  // Owner 18/12 v2: móng chân CHỈ tạo bằng ChatGPT (Nano Banana vẽ sai màu/hoạ tiết)
 const CARDS: { v: V; t: string; sub: string }[] = [
   { v: "gpt", t: "ChatGPT", sub: "GPT Image · hàng đợi Codex (gói ChatGPT)" },
-  { v: "nb3", t: "Nano Banana 3", sub: "Google Flow · tự đổi tài khoản khi hết lượt" },
 ];
 
 export function ToeMode({ collection, disabled, onChoice }: {
@@ -132,18 +131,18 @@ export function ToeMode({ collection, disabled, onChoice }: {
             onChange={(e) => setNote(e.target.value)} disabled={lock} /></label>
         <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} hidden onChange={(e) => { addFile(e.target.files); e.target.value = ""; }} />
         <div className="kd-row">
-          <button type="button" className="page__cta kd-btn" onClick={() => void gen(["gpt", "nb3"])}
+          <button type="button" className="page__cta kd-btn" onClick={() => void gen(["gpt"])}
             disabled={lock || !photo?.mediaId || photo.busy || running}>
-            {busy === "gen" ? <><span className="kb-spin" aria-hidden="true" />Đang gửi…</> : anyResult ? "Tạo lại cả 2 bản" : "Tạo 2 bản"}
+            {busy === "gen" ? <><span className="kb-spin" aria-hidden="true" />Đang gửi…</> : anyResult ? "Tạo lại bản ChatGPT" : "Tạo bản ChatGPT"}
           </button>
           <ModelPicker />
-          <span className="kb-new__hint">{!photo ? "Thả ảnh bộ móng tay" : "Sẵn sàng"} · vẽ lên base móng chân, giữ nguyên bố cục 2 hàng (1 móng cái + 4 móng nhỏ), AI tự chấm tối đa 2 lần tạo lại.</span>
+          <span className="kb-new__hint">{!photo ? "Thả ảnh bộ móng tay" : "Sẵn sàng"} · vẽ lên base móng chân, giữ nguyên bố cục 2 hàng (1 móng cái + 4 móng nhỏ), AI chép đúng màu + hoạ tiết móng cái tay, tự chấm (kể cả ΔE màu) tối đa 2 lần tạo lại.</span>
         </div>
       </section>
 
       {job && anyResult && (
         <section className="kd-sec">
-          <div className="kd-sec__h"><b>2 · Kết quả — chọn 1 ảnh làm ảnh nền trắng móng chân</b></div>
+          <div className="kd-sec__h"><b>2 · Kết quả ChatGPT — chọn ảnh làm ảnh nền trắng móng chân</b></div>
           <div className="kd-res kt-res">
             {CARDS.map((c) => {
               const v: TVariant = job.variants[c.v] || {};

@@ -198,7 +198,7 @@ async def create_toe_job(body: ToeJobIn):
 
 
 class ToeGenIn(BaseModel):
-    variants: List[str] = ["gpt", "nb3"]
+    variants: List[str] = ["gpt"]  # Owner 18/12 v2: ChatGPT only
     model: str | None = Field(default=None, max_length=40)
 
 

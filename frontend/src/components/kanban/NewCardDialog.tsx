@@ -362,7 +362,7 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
                 <b>B · Redesign theo chủ đề</b><small>1 ảnh 5 móng + chủ đề/màu + form móng → giữ bố cục, đổi màu &amp; hoạ tiết → 2 bản (ChatGPT · Nano Banana 3)</small>
               </button>
               <button type="button" aria-pressed={sub === "C"} disabled={!!busy} onClick={() => { setSub("C"); setChoice(null); }}>
-                <b>C · Móng chân matching</b><small>Ảnh tay nền trắng → bộ móng chân matching (ngón cái vẽ 2D motif, 4 ngón trơn) → 2 bản</small>
+                <b>C · Móng chân matching</b><small>Ảnh tay nền trắng → bộ móng chân matching (ngón cái chép đúng móng cái tay, 4 ngón trơn) → 1 bản ChatGPT</small>
               </button>
             </div>
             {sub === "A"
