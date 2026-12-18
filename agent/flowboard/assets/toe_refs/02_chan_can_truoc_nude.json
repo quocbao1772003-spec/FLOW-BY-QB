@@ -1,0 +1,135 @@
+{
+ "size": 896,
+ "feet": [
+  {
+   "foot": "left",
+   "tray_row": "top",
+   "nails": [
+    {
+     "n": 1,
+     "toe": "big",
+     "cuticle": [
+      150,
+      560
+     ],
+     "tip": [
+      165,
+      755
+     ],
+     "w": 185,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      58,
+      553,
+      199,
+      209
+     ],
+     "axis_deg": 86,
+     "tip_points": "down"
+    },
+    {
+     "n": 2,
+     "toe": "second",
+     "cuticle": [
+      432,
+      555
+     ],
+     "tip": [
+      442,
+      685
+     ],
+     "w": 130,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      367,
+      550,
+      140,
+      140
+     ],
+     "axis_deg": 86,
+     "tip_points": "down"
+    },
+    {
+     "n": 3,
+     "toe": "third",
+     "cuticle": [
+      597,
+      452
+     ],
+     "tip": [
+      606,
+      555
+     ],
+     "w": 105,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      545,
+      447,
+      114,
+      112
+     ],
+     "axis_deg": 85,
+     "tip_points": "down"
+    },
+    {
+     "n": 4,
+     "toe": "fourth",
+     "cuticle": [
+      735,
+      305
+     ],
+     "tip": [
+      742,
+      395
+     ],
+     "w": 100,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      685,
+      301,
+      107,
+      98
+     ],
+     "axis_deg": 86,
+     "tip_points": "down"
+    },
+    {
+     "n": 5,
+     "toe": "little",
+     "cuticle": [
+      815,
+      170
+     ],
+     "tip": [
+      823,
+      247
+     ],
+     "w": 75,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      778,
+      166,
+      83,
+      85
+     ],
+     "axis_deg": 84,
+     "tip_points": "down"
+    }
+   ]
+  }
+ ],
+ "view": "macro close-up of toes seen from the front/above the foot, toes point DOWN toward the camera",
+ "skin": "light peach, visible skin texture",
+ "bg": "white textured towel",
+ "light": "soft daylight, small sharp glossy highlights",
+ "jewelry": "none",
+ "readout": "Only one foot. The big toenail is the large one at the lower left; the four smaller toenails climb to the upper right: second, third, fourth, little toe (top right, smallest).",
+ "orient": "The toes point DOWN, same as Image 1: keep the same up/down orientation as Image 1 (free edge at the bottom).",
+ "file": "clean/02_chan_can_truoc_nude.png",
+ "type": "foot"
+}

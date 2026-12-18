@@ -1278,7 +1278,9 @@ def resume_all() -> int:
                 todo.append((c.id, (c.photoset or {}).get("user_id"), b))
     for cid, uid, _b in todo:
         asyncio.get_event_loop().create_task(run(cid, uid))
-    return len(todo)
+    from flowboard.services import kanban_toe_photos as ktp  # toe cards: bộ ảnh chân đang dở
+
+    return len(todo) + ktp.resume_all()
 
 
 QUOTA_TICK_S = 60
@@ -1490,7 +1492,7 @@ def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, 
 
 TOE_LABEL = "Móng chân"
 TOE_WHITE_LABEL = "1 Nền trắng móng chân"
-TOE_NOTE = "Bộ ảnh chân (foot photos) làm ở phase sau."
+TOE_NOTE = "Bộ ảnh chân (3 ảnh từ mockup chân) tự tạo sau ảnh nền trắng."
 
 
 def _create_toe_card(*, board_id: int, list_id: Optional[int], code: str, name: str, collection_key: str,
@@ -1511,7 +1513,7 @@ def _create_toe_card(*, board_id: int, list_id: Optional[int], code: str, name: 
                        created_by_user_id=uid, description=desc, labels=labels, created_by=kb.actor_name(),
                        auto_key="done",
                        checklist=[{"text": "Owner duyệt ảnh nền trắng móng chân", "done": False},
-                                  {"text": "Bộ ảnh chân (phase sau)", "done": False}, {"text": "Up Shopify", "done": False}])
+                                  {"text": "Bộ ảnh chân (3 ảnh)", "done": False}, {"text": "Up Shopify", "done": False}])
         s.add(c)
         s.commit()
         s.refresh(c)
@@ -1534,6 +1536,10 @@ def finish_toe_card(card_id: int, hand_media: str) -> None:
     """Toe card: remember the original hand photo (meta.hand_media_id) and leave a note - NO pipeline is started."""
     _set_meta(card_id, hand_media_id=hand_media, toe_note=TOE_NOTE)
     _comment(card_id, f"Thẻ móng chân (chế độ C): nền trắng móng chân matching bộ tay gốc. {TOE_NOTE}")
+    if os.environ.get("FLOWBOARD_TOE_PHOTOS_AUTO", "1") != "0":
+        from flowboard.services import kanban_toe_photos as ktp
+
+        ktp.start(card_id)  # background task, takes the parallel-cards semaphore _lock()
 
 
 def retry_failed(card_id: int) -> int:

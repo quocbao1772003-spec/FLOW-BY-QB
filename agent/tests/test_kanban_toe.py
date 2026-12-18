@@ -66,6 +66,10 @@ def test_toe_card_skips_hand_pipeline(client, monkeypatch):
         raise AssertionError("luồng ảnh tay không được chạy cho thẻ móng chân")
     monkeypatch.setattr(ps, "start", boom)
     monkeypatch.setattr(ps, "run", boom)
+    from flowboard.services import kanban_toe_photos as ktp
+
+    started = []
+    monkeypatch.setattr(ktp, "start", lambda cid, refs=None: started.append(cid))  # bộ ảnh chân tự chạy sau finish_toe_card
     b = client.post("/api/kanban/boards", json={"name": "XM27"}).json()
     hand = ps._save_local_media(_png())
     white = ps._save_local_media(_png())
@@ -85,6 +89,7 @@ def test_toe_card_skips_hand_pipeline(client, monkeypatch):
         m = s.get(KanbanCard, c["id"]).photoset
     assert m["kind"] == "toe" and m["shape"] == "square" and m["hand_media_id"] == hand and "thumb" not in m
     assert m["status"] == "done"
+    assert started == [c["id"]]
     assert not ps.thumb_jobs()
     # list "Chờ duyệt"
     done = next(l["id"] for l in b["lists"] if l["name"] == "Chờ duyệt")

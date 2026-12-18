@@ -1,0 +1,464 @@
+"""Kanban toe card · bộ ảnh chân (Owner 18/12/2026): 3 foot photos = mockup 05 + 2 random of 01..04.
+
+For a toe card (photoset.kind == "toe") with its white toenail-tray photo: each mockup 01..05
+(``assets/toe_refs/0X_*.png`` + ``.json`` with view / readout / orient / nail boxes) is EDITED by GPT Image
+(ChatGPT plan via the Codex queue, like kanban_toe) so the foot wears the tray's designs: big toe = the big tray nail,
+the other four toes = the four small tray nails. Same idea as the hand photoset (kanban_photoset.hand_prompt).
+
+Per photo: edit -> ``kd._clean_star`` -> QA (vision: big_ok / small_ok / count_ok / scene_ok + code check: CIEDE2000 of
+the big-toe nail vs the tray's big nail <= DE_MAX) -> fail: retry with a fix note (max 2), still failing: keep the
+best attempt and comment "cần xem tay". Photos follow the white photo: the 2 random refs, then 05 last.
+
+Card state: photoset.status stays "done" except "toe_running" while it works (never "queued"/"running"/"failed":
+kanban_photoset.resume_all / retry_tick / kanban.sync_board would start the hand pipeline on a toe card).
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import logging
+import os
+import random
+import re
+from pathlib import Path
+from typing import Optional
+
+from sqlmodel import select
+
+from flowboard.config import STORAGE_DIR
+from flowboard.db import get_session
+from flowboard.db.models import KanbanCard, KanbanPhoto
+from flowboard.services import kanban as kb
+from flowboard.services import kanban_design as kd
+from flowboard.services import kanban_photoset as ps
+from flowboard.services import kanban_toe as kto
+from flowboard.services import users
+
+logger = logging.getLogger(__name__)
+
+REFS_DIR = Path(__file__).resolve().parents[1] / "assets" / "toe_refs"
+REFS_CACHE = STORAGE_DIR / "kanban_design" / "_toe_refs.json"
+REF_KEYS = ("01", "02", "03", "04", "05")
+ROTATE_REFS = ("01", "03", "05")  # toes point UP: the tray (cuticle up, free edge down) is turned 180 deg first
+TWO_FEET = ("03",)
+LABELS = {"01": "Chân từ trên", "02": "Chân cận trước", "03": "Hai bàn chân", "04": "Chân nghiêng",
+          "05": "Infographic chân"}
+ALWAYS = "05"  # Owner 18/12: 3 ảnh chân/thẻ = infographic 05 (luôn có, xếp cuối) + 2 mockup ngẫu nhiên trong 01..04
+RANDOM_POOL = ("01", "02", "03", "04")
+N_RANDOM = 2
+MAX_RETRY = 2
+DE_MAX = 12.0
+STATUS_RUN = "toe_running"
+MANUAL = "cần xem tay"
+
+
+def chosen_refs(card_id: int) -> list[str]:
+    """The card's 3 refs: 2 random of 01..04 (random.sample, stored in meta.toe_pick so re-runs reuse them), then 05."""
+    with get_session() as s:
+        pick = list(((s.get(KanbanCard, card_id).photoset or {}).get("toe_pick")) or [])
+    if len(pick) != N_RANDOM or any(r not in RANDOM_POOL for r in pick):
+        pick = sorted(random.sample(RANDOM_POOL, N_RANDOM))
+        ps._set_meta(card_id, toe_pick=pick)
+    return pick + [ALWAYS]
+
+
+def photo_pos(ref: str) -> float:
+    """Card order: white (1.0), the random refs by number, 05 last."""
+    return 9.0 if ref == ALWAYS else 1.0 + int(ref)
+
+
+def photo_key(ref: str) -> str:
+    return f"toe_{ref}"
+
+
+def needs_rotation(ref: str) -> bool:
+    return ref in ROTATE_REFS
+
+
+# ── refs (mockups + json) ─────────────────────────────────────────────────
+
+def load_ref(ref: str) -> dict:
+    """The ref's json (+ ``png_path``)."""
+    js = sorted(REFS_DIR.glob(f"{ref}_*.json"))
+    if not js:
+        raise FileNotFoundError(f"thiếu mockup chân {ref} trong {REFS_DIR}")
+    d = json.loads(js[0].read_text(encoding="utf-8"))
+    d["ref"] = ref
+    d["png_path"] = js[0].with_suffix(".png")
+    return d
+
+
+def ref_media(ref: str) -> str:
+    """Local media id of the foot mockup (saved once, re-saved when the cache file is gone)."""
+    from flowboard.services import media as media_service
+
+    try:
+        cache = json.loads(REFS_CACHE.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        cache = {}
+    mid = cache.get(ref)
+    if mid and media_service.cached_path(mid) is not None:
+        return mid
+    mid = ps._save_local_media(load_ref(ref)["png_path"].read_bytes(), "image/png")
+    cache[ref] = mid
+    REFS_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    REFS_CACHE.write_text(json.dumps(cache), encoding="utf-8")
+    return mid
+
+
+# ── prompt ────────────────────────────────────────────────────────────────
+
+def renumber(text: str) -> str:
+    """The ref json texts say 'Image 1' = tray, 'Image 2' = mockup; the Codex worker attaches the EDIT source first,
+    so here photo 1 = foot photo, photo 2 = toe tray."""
+    return re.sub(r"Image ([12])", lambda m: "photo 2" if m.group(1) == "1" else "photo 1", text or "")
+
+
+def orient_text(d: dict, rotated: bool) -> str:
+    o = renumber(d.get("orient") or "")
+    if not rotated:
+        return o
+    m = re.search(r"free edge is at (.+?)[:;,]", o)
+    end = m.group(1) if m else "the tip end of the toes"
+    return ("Photo 2 was already turned 180 degrees to match the toes: on every nail of photo 2 the pointed free edge "
+            f"is at {end} and the cuticle end at the opposite end, exactly like the toes. Copy each nail exactly as "
+            "it appears in photo 2 - what is at the free-edge end of a nail in photo 2 goes at the tip end of the "
+            "toenail, what is at its cuticle end goes where the nail meets the skin. Do not rotate, flip or mirror "
+            "any design.")
+
+
+_COMMON = (
+    "BIG TOE: copy the big nail of photo 2 exactly - same base colour, same hand-drawn motif in the same place and "
+    "size, same finish. Do not flip it end-to-end.\n"
+    "SMALL TOES: copy each small nail exactly (solid colour, cat-eye shimmer or french tip as in photo 2). Do not add "
+    "charms, pearls, rhinestones, dots or motifs that are not in photo 2.\n"
+    "Do not redesign, simplify, mirror or swap designs between toes. Keep every nail's colour as saturated as in "
+    "photo 2.\n"
+    "Keep the foot, toes, pose, skin, toe rings, fabric, background, framing and lighting of photo 1 unchanged; keep "
+    "the short square shape and the length of photo 1's toenails.\n"
+    "Photorealism: real glossy gel top coat, nails sit flush on the nail bed with a clean cuticle line, natural skin "
+    "texture and toe creases.\n"
+)
+
+
+def toe_photo_prompt(name: str, d: dict, ref: str, rotated: Optional[bool] = None, fix: str = "") -> str:
+    """Prompt of PROMPTS.md (P-TOE / P-TOE-2), numbered for the Codex worker: photo 1 = foot photo (edit source),
+    photo 2 = toenail tray. ``rotated`` = the tray sent with it was turned 180 degrees (toes point up)."""
+    rotated = needs_rotation(ref) if rotated is None else rotated
+    two = ref in TWO_FEET or len(d.get("feet") or []) > 1
+    head = f"Photo 1 (the image to EDIT) is the foot photo: {renumber(d.get('view') or '')}. "
+    if two:
+        head += (f'Photo 2 shows the target press-on toenails "{name}" on a white background: two identical rows, each '
+                 "with one big toenail and four small toenails.\n"
+                 "Only change the toenails of BOTH feet in photo 1: on each foot, big toe = the big nail of photo 2; "
+                 "second, third, fourth and little toe = the four small nails of photo 2 in order from big to small.\n")
+    else:
+        head += (f'Photo 2 shows the target press-on toenails "{name}" on a white background: two identical rows, each '
+                 "with one big toenail and four small toenails.\n"
+                 "Only change the toenails in photo 1 so they wear ONE row of photo 2 (the rows are identical): big "
+                 "toe = the big nail of photo 2; second, third, fourth and little toe = the four small nails of "
+                 "photo 2 in order from big to small.\n")
+    keep = renumber(d.get("keep_text") or "")
+    jewel = (d.get("jewelry") or "").lower()
+    tail = ""
+    if two and "ring" in jewel:
+        tail += "Keep both gold toe rings exactly as they are.\n"
+    if keep:
+        tail += keep + "\n"
+    out = (head + renumber(d.get("readout") or "") + "\n" + orient_text(d, rotated) + "\n" + _COMMON + tail
+           + "No added text, no watermark, no sparkle icon.")
+    if fix:
+        out += "\nIMPORTANT - a previous attempt had these problems, fix them: " + fix
+    return out
+
+
+# ── boxes + colour (code) ─────────────────────────────────────────────────
+
+def scale_bbox(bbox: list, src_size: int, out_wh: tuple[int, int]) -> tuple[int, int, int, int]:
+    """[x, y, w, h] in ref-json pixels (size ``src_size``) -> pixels of an output image (w, h), clamped inside."""
+    ow, oh = out_wh
+    sx, sy = ow / float(src_size), oh / float(src_size)
+    x, y, w, h = (float(v) for v in bbox[:4])
+    x0, y0 = max(0, min(ow - 1, round(x * sx))), max(0, min(oh - 1, round(y * sy)))
+    x1, y1 = max(x0 + 1, min(ow, round((x + w) * sx))), max(y0 + 1, min(oh, round((y + h) * sy)))
+    return x0, y0, x1 - x0, y1 - y0
+
+
+def box_colour(png: bytes, bbox: tuple[int, int, int, int], keep: float = 0.5) -> tuple[int, int, int]:
+    """Median RGB of the centre ``keep`` fraction of a box (skips the nail rim / skin)."""
+    import numpy as np
+    from PIL import Image
+
+    a = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
+    x, y, w, h = bbox
+    mx, my = int(w * (1 - keep) / 2), int(h * (1 - keep) / 2)
+    patch = a[y + my:y + h - my or None, x + mx:x + w - mx or None].reshape(-1, 3)
+    if not len(patch):
+        patch = a[y:y + h, x:x + w].reshape(-1, 3)
+    return tuple(int(v) for v in np.median(patch, axis=0))
+
+
+def big_nail_checks(out_png: bytes, d: dict, white_png: bytes) -> list[dict]:
+    """[{foot, row, de, rgb, tray_rgb}] - ΔE00 of each foot's big-toe nail (box of the ref json, scaled to the output)
+    vs the big nail of the matching tray row."""
+    from PIL import Image
+
+    trays = dict(kto.toe_nail_colours(white_png))
+    ow, oh = Image.open(io.BytesIO(out_png)).size
+    res = []
+    for foot in d.get("feet") or []:
+        big = next((n for n in foot.get("nails") or [] if n.get("toe") == "big" and not n.get("occluded")), None)
+        if big is None or not big.get("bbox"):
+            continue
+        row = 2 if foot.get("tray_row") == "bottom" else 1
+        tray = trays.get(f"row{row} big") or trays.get("row1 big")
+        rgb = box_colour(out_png, scale_bbox(big["bbox"], int(d.get("size") or ow), (ow, oh)))
+        res.append({"foot": foot.get("foot", ""), "row": row, "rgb": rgb, "tray_rgb": tray,
+                    "de": float(kto.delta_e00(rgb, tray))})
+    return res
+
+
+def de_issues(checks: list[dict]) -> list[str]:
+    return [f"the big toenail colour #{c['rgb'][0]:02X}{c['rgb'][1]:02X}{c['rgb'][2]:02X} is off by dE {c['de']:.0f} "
+            f"from the big nail of photo 2; repaint it with exactly #{c['tray_rgb'][0]:02X}{c['tray_rgb'][1]:02X}"
+            f"{c['tray_rgb'][2]:02X}" for c in checks if c["de"] > DE_MAX][:3]
+
+
+# ── QA ────────────────────────────────────────────────────────────────────
+
+_QA = (
+    "You are the strict QA of a press-on nail shop. Photo 1 is a generated foot photo. Photo 2 is the foot mockup it "
+    "was edited from (scene to keep). Photo 3 is the toenail tray with the designs to copy: two identical rows, each = "
+    "1 big toenail + 4 small toenails (cuticle end at the top, free edge at the bottom).\n"
+    "big_ok: the BIG toe of every foot in photo 1 wears the big nail of photo 3: same base colour and finish, same "
+    "motif, and the motif sits at the right end (what is at the free edge of the tray nail is at the TIP end of the toe, "
+    "what is at the cuticle end is next to the skin).\n"
+    "small_ok: the other 4 toes wear ONLY the small tray nails (solid colour / cat-eye shimmer / french tip) in the "
+    "right colours - false if any has a pearl, dome, rhinestone, charm, dot or drawn motif that photo 3 does not have.\n"
+    "count_ok: the same number of toenails as photo 2 ({count}), each on its own toe, none added, missing or deformed.\n"
+    "scene_ok: skin, background, toe rings, fabric, pose and framing match photo 2; no AI star / watermark / stray "
+    "text{keep}.\n"
+    "Reply JSON only: {{\"big_ok\": bool, \"small_ok\": bool, \"count_ok\": bool, \"scene_ok\": bool, "
+    "\"issues\": [\"<short English fix instruction>\", ...]}}"
+)
+_OKS = ("big_ok", "small_ok", "count_ok", "scene_ok")
+
+
+def parse_qa(text: str) -> dict:
+    m = re.search(r"\{.*\}", text or "", re.S)
+    d = json.loads(m.group(0)) if m else {}
+    oks = {k: bool(d.get(k, True)) for k in _OKS}
+    issues = [str(x)[:200] for x in (d.get("issues") or []) if str(x).strip()][:6]
+    return {"pass": all(oks.values()), **oks, "issues": issues}
+
+
+async def qa_check(out_mid: str, ref: str, d: dict, white_png: bytes, tray_path: Path) -> dict:
+    """Vision flags + code ΔE. Never raises: a QA that cannot run is 'skipped' (counts as pass)."""
+    from flowboard.services import llm_queue
+    from flowboard.services.llm.registry import run_llm
+
+    qa: dict = {"pass": True, "issues": []}
+    p = await ps._media_path(out_mid)
+    if p is None:
+        return {"pass": True, "skipped": "no image", "issues": []}
+    n = sum(len(f.get("nails") or []) for f in d.get("feet") or [])
+    keep = "; the text callouts of photo 2 are unchanged" if d.get("keep_text") else ""
+    try:
+        text = await run_llm("vision", "Check photo 1 against photos 2 and 3.", system_prompt=_QA.format(count=n, keep=keep),
+                             attachments=[str(p.resolve()), str(load_ref(ref)["png_path"].resolve()), str(tray_path.resolve())],
+                             timeout=180.0)
+        qa = parse_qa(text)
+        qa["source"] = llm_queue.SOURCE.get()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("toe photos QA failed: %s", exc)
+        qa["skipped"] = str(exc)[:120]
+    try:
+        checks = await asyncio.to_thread(big_nail_checks, p.read_bytes(), d, white_png)
+        qa["de"] = [round(c["de"], 1) for c in checks]
+        bad = de_issues(checks)
+        qa["de_ok"] = not bad
+        if bad:
+            qa["pass"] = False
+            qa["issues"] = (bad + qa["issues"])[:8]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("toe photos dE failed: %s", exc)
+        qa["de_ok"] = True
+    return qa
+
+
+def n_bad(qa: dict) -> int:
+    return sum(1 for k in _OKS if qa.get(k) is False) + (0 if qa.get("de_ok", True) else 1)
+
+
+def qa_note(qa: dict) -> str:
+    if qa.get("skipped") and "de" not in qa:
+        return "chưa tự chấm được"
+    names = (("big_ok", "móng ngón cái"), ("small_ok", "4 móng nhỏ"), ("count_ok", "số móng"), ("scene_ok", "cảnh"),
+             ("de_ok", "lệch màu ΔE"))
+    bad = [lbl for k, lbl in names if qa.get(k) is False]
+    de = f" · ΔE {max(qa['de'])}" if qa.get("de") else ""
+    return "tự chấm đạt" + de if not bad else f"tự chấm lỗi: {', '.join(bad)}{de}"
+
+
+# ── job ───────────────────────────────────────────────────────────────────
+
+def _backend() -> str:
+    return (os.environ.get("FLOWBOARD_TOE_GPT_BACKEND") or "codex").strip().lower()
+
+
+async def _rotated_tray(card_id: int, white_mid: str, white_path: Path) -> str:
+    """Media of the tray turned 180 deg (cached per card on the white media id)."""
+    from PIL import Image
+
+    with get_session() as s:
+        cur = dict((s.get(KanbanCard, card_id).photoset or {}).get("toe_rot") or {})
+    if cur.get("src") == white_mid and cur.get("mid") and await ps._media_path(cur["mid"]) is not None:
+        return cur["mid"]
+    im = Image.open(white_path).convert("RGB").rotate(180)
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    mid = ps._save_local_media(buf.getvalue())
+    ps._set_meta(card_id, toe_rot={"src": white_mid, "mid": mid})
+    return mid
+
+
+async def _edit(prompt: str, mock_mid: str, tray_mid: str) -> tuple[str, str]:
+    params = {"prompt": prompt, "source_media_id": mock_mid, "ref_media_ids": [tray_mid],
+              "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": kd.GPT_MODEL, "quality": "high",
+              "background": "opaque", "openai_backend": _backend(), "openai_sub_only": _backend() == "codex"}
+    raw, used = await kd._request("edit_image", params, timeout_s=(6 * 3600 if _backend() == "codex" else 3600))
+    return raw, kd.gpt_label(used)
+
+
+async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_path: Path, tray_rot: Optional[str],
+                     step) -> dict:
+    """One foot photo with the QA / retry loop. -> {mid, raw, model, qa, error}; mid None when no attempt produced one."""
+    d = load_ref(ref)
+    mock = ref_media(ref)
+    rotated = needs_rotation(ref) and tray_rot is not None
+    tray = tray_rot if rotated else white_mid
+    tray_path = (await ps._media_path(tray)) or white_path
+    white_png = white_path.read_bytes()
+    best, fix, last_err = None, "", ""
+    for k in range(MAX_RETRY + 1):
+        step(f" (tạo lại {k}/{MAX_RETRY})" if k else "")
+        try:
+            raw, used = await _edit(toe_photo_prompt(name, d, ref, rotated, fix), mock, tray)
+        except Exception as exc:  # noqa: BLE001
+            last_err = str(exc)[:200]
+            logger.warning("toe photos %s try %d: %s", ref, k + 1, exc)
+            if k < MAX_RETRY:
+                await asyncio.sleep(ps.RETRY_GAPS[min(k, len(ps.RETRY_GAPS) - 1)])
+            continue
+        mid = await kd._clean_star(raw)
+        qa = await qa_check(mid, ref, d, white_png, tray_path)
+        if best is None or n_bad(qa) < n_bad(best["qa"]):
+            best = {"mid": mid, "raw": raw, "model": used, "qa": qa}
+        if qa.get("pass"):
+            break
+        fix = " ".join(qa.get("issues") or []) or "match photo 2's designs on every toe more exactly."
+        ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: AI soát thấy lỗi ({qa_note(qa)}) → "
+                             + ("tự tạo lại." if k < MAX_RETRY else "hết lượt tạo lại."))
+    return best or {"mid": None, "error": last_err}
+
+
+def _attach(card_id: int, ref: str, res: dict, uid: Optional[int]) -> int:
+    """Create / update the card photo of ``ref`` with the result; position after the white photo, random refs by number, 05 last."""
+    key = photo_key(ref)
+    hist = [{"media_id": res["raw"], "at": kb.iso(kb.now()), "note": f"Ảnh thô {res['model']}", "model": res["model"],
+             "kind": "fresh"}]
+    if res["mid"] != res["raw"]:
+        hist.append({"media_id": res["mid"], "at": kb.iso(kb.now()), "note": "Đã làm sạch ✦/nhãn AI"})
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        meta = dict(c.photoset or {})
+        ids = dict(meta.get("photos") or {})
+        p = s.get(KanbanPhoto, ids[key]) if ids.get(key) else None
+        if p is None:
+            p = KanbanPhoto(card_id=card_id, created_by_user_id=uid, pos=photo_pos(ref),
+                            label=LABELS[ref])
+        p.history = list(p.history or []) + hist
+        p.media_id, p.status, p.reject, p.updated_at = res["mid"], "pending", {}, kb.now()
+        s.add(p)
+        s.flush()
+        ids[key] = p.id
+        meta["photos"] = ids
+        c.photoset = meta
+        c.updated_at = kb.now()
+        s.add(c)
+        s.commit()
+        return p.id
+
+
+async def _run(card_id: int, user_id: Optional[int], refs: list[str]) -> None:
+    with get_session() as s:
+        c = s.get(KanbanCard, card_id)
+        meta = dict(c.photoset or {})
+        name = meta.get("name") or c.title or c.code
+        wp = s.get(KanbanPhoto, (meta.get("photos") or {}).get("white"))
+        white_mid = wp.media_id if wp is not None else None
+    white_path = await ps._media_path(white_mid) if white_mid else None
+    if white_path is None:
+        raise RuntimeError("thiếu ảnh nền trắng móng chân")
+    ps._set_meta(card_id, status=STATUS_RUN, step=f"Đang xếp hàng · bộ ảnh chân ({len(refs)} ảnh)", toe_refs=refs)
+    manual: list[str] = []
+    done = 0
+    async with ps._lock().acquire(ps._card_key(card_id)):
+        tray_rot = await _rotated_tray(card_id, white_mid, white_path) if any(needs_rotation(r) for r in refs) else None
+        for i, ref in enumerate(refs, 1):
+            def step(extra: str = "", i=i, ref=ref) -> None:
+                ps._set_meta(card_id, status=STATUS_RUN, step=f"Tạo ảnh chân {i}/{len(refs)} · {LABELS[ref]}{extra}")
+            step()
+            res = await make_photo(card_id, ref, name, white_mid, white_path, tray_rot, step)
+            if not res.get("mid"):
+                ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: lỗi sau {MAX_RETRY + 1} lần thử ({res.get('error')}) → {MANUAL}.")
+                manual.append(ref)
+                continue
+            _attach(card_id, ref, res, user_id)
+            ps._note_model(card_id, photo_key(ref), res["model"])
+            done += 1
+            qa = res["qa"]
+            if not qa.get("pass"):
+                manual.append(ref)
+            ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: xong bằng {res['model']} ({qa_note(qa)})"
+                                 + (f" → {MANUAL}." if not qa.get("pass") else "."))
+    step_txt = f"Chờ duyệt · bộ ảnh chân {done}/{len(refs)}" + (f" · {MANUAL}: {', '.join(manual)}" if manual else "")
+    ps._set_meta(card_id, status="done", step=step_txt, toe_manual=manual, toe_error=None, toe_refs=None)
+    ps._move(card_id, "done")
+    ps._comment(card_id, f"Bộ ảnh chân xong {done}/{len(refs)} → cột Chờ duyệt."
+                         + (f" Cần xem tay: {', '.join(manual)}." if manual else ""))
+
+
+async def run(card_id: int, user_id: Optional[int] = None, refs: Optional[list[str]] = None) -> None:
+    if card_id in ps._RUNNING:
+        return
+    ps._RUNNING.add(card_id)
+    token = users.current_user_id.set(user_id)
+    try:
+        todo = [r for r in (refs or []) if r in REF_KEYS] or chosen_refs(card_id)  # body refs override the stored pick
+        await _run(card_id, user_id, todo)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("toe photos failed")
+        ps._set_meta(card_id, status="done", step=f"Lỗi bộ ảnh chân: {str(exc)[:160]} · bấm Tạo bộ ảnh chân để chạy lại",
+                     toe_error=str(exc)[:300], toe_refs=None)
+        ps._comment(card_id, f"Bộ ảnh chân dừng vì lỗi: {str(exc)[:300]}")
+    finally:
+        users.current_user_id.reset(token)
+        ps._RUNNING.discard(card_id)
+
+
+def start(card_id: int, refs: Optional[list[str]] = None) -> None:
+    """Background task (needs a running loop, like kanban_photoset.start)."""
+    uid = users.current_user_id.get()
+    asyncio.get_event_loop().create_task(run(card_id, uid, refs))
+
+
+def resume_all() -> int:
+    """After a restart: continue toe-photo jobs that were running."""
+    with get_session() as s:
+        todo = [(c.id, (c.photoset or {}).get("user_id"), (c.photoset or {}).get("toe_refs"))
+                for c in s.exec(select(KanbanCard)).all() if (c.photoset or {}).get("status") == STATUS_RUN]
+    for cid, uid, refs in todo:
+        asyncio.get_event_loop().create_task(run(cid, uid, refs))
+    return len(todo)

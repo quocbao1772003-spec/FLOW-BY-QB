@@ -1,0 +1,136 @@
+{
+ "size": 2048,
+ "feet": [
+  {
+   "foot": "right",
+   "tray_row": "top",
+   "nails": [
+    {
+     "n": 1,
+     "toe": "big",
+     "cuticle": [
+      700,
+      912
+     ],
+     "tip": [
+      703,
+      595
+     ],
+     "w": 330,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      535,
+      593,
+      333,
+      320
+     ],
+     "axis_deg": 271,
+     "tip_points": "up"
+    },
+    {
+     "n": 2,
+     "toe": "second",
+     "cuticle": [
+      1003,
+      632
+     ],
+     "tip": [
+      1003,
+      462
+     ],
+     "w": 175,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      916,
+      462,
+      175,
+      170
+     ],
+     "axis_deg": 270,
+     "tip_points": "up"
+    },
+    {
+     "n": 3,
+     "toe": "third",
+     "cuticle": [
+      1248,
+      712
+     ],
+     "tip": [
+      1245,
+      545
+     ],
+     "w": 160,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      1165,
+      544,
+      163,
+      170
+     ],
+     "axis_deg": 269,
+     "tip_points": "up"
+    },
+    {
+     "n": 4,
+     "toe": "fourth",
+     "cuticle": [
+      1422,
+      838
+     ],
+     "tip": [
+      1420,
+      700
+     ],
+     "w": 120,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      1360,
+      699,
+      122,
+      140
+     ],
+     "axis_deg": 269,
+     "tip_points": "up"
+    },
+    {
+     "n": 5,
+     "toe": "little",
+     "cuticle": [
+      1585,
+      928
+     ],
+     "tip": [
+      1582,
+      808
+     ],
+     "w": 95,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      1535,
+      807,
+      98,
+      122
+     ],
+     "axis_deg": 269,
+     "tip_points": "up"
+    }
+   ]
+  }
+ ],
+ "view": "front close-up of one foot, toes point UP, with text callouts",
+ "skin": "warm tan",
+ "bg": "light lilac-grey seamless",
+ "light": "soft studio",
+ "jewelry": "none",
+ "readout": "Only one foot. The big toenail is the large one on the left; the four smaller toenails go to the right: second, third, fourth, little toe (far right, smallest).",
+ "orient": "The toes point UP, so each nail's free edge is at the TOP: rotate each design 180 degrees along the nail axis (do not mirror) so the free-edge part of the design sits at the top.",
+ "keep_text": "Keep every text callout, line and circle exactly as in Image 2 (UP TO 2 WEEKS WEAR, CHIP-RESISTANT DURABILITY, HIGH-END SALON FINISHES, BREAKAWAY TABS FOR EASY APPLICATION, Salon-Quality Pedi in 5 Minutes).",
+ "file": "clean/05_infographic_trang.png",
+ "type": "foot"
+}

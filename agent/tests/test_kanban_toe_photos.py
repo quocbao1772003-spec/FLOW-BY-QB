@@ -1,0 +1,107 @@
+"""Bộ ảnh chân của thẻ móng chân (services/kanban_toe_photos): prompt, xoay khay, bbox, ΔE. Không gọi mạng."""
+import io
+
+import pytest
+from PIL import Image
+
+from flowboard.services import kanban_toe as kto
+from flowboard.services import kanban_toe_photos as ktp
+
+
+def test_refs_present_and_rotation_flags():
+    for r in ktp.REF_KEYS:
+        d = ktp.load_ref(r)
+        assert d["png_path"].exists() and Image.open(d["png_path"]).size == (1024, 1024)
+    assert [r for r in ktp.REF_KEYS if ktp.needs_rotation(r)] == ["01", "03", "05"]
+
+
+def test_renumber_swaps_photo_numbers():
+    assert ktp.renumber("same as Image 1; keep Image 2") == "same as photo 2; keep photo 1"
+
+
+def test_prompt_orientation_and_rotation():
+    p1 = ktp.toe_photo_prompt("Reindeer", ktp.load_ref("01"), "01")
+    assert "Photo 1 (the image to EDIT)" in p1 and "photo 2" in p1 and "Image " not in p1
+    assert "already turned 180 degrees" in p1 and "upper-right end" in p1 and "Do not rotate" in p1
+    p2 = ktp.toe_photo_prompt("Reindeer", ktp.load_ref("02"), "02")
+    assert "already turned" not in p2 and "photo 2" in p2 and "toes point DOWN" in p2
+    # rotated flag can be forced off (tray not turned): the json orient (rotate 180) is used instead
+    p1b = ktp.toe_photo_prompt("Reindeer", ktp.load_ref("01"), "01", rotated=False)
+    assert "rotate each design 180 degrees" in p1b and "already turned" not in p1b
+
+
+def test_keep_text_only_for_05_and_two_feet_for_03():
+    for r in ktp.REF_KEYS:
+        p = ktp.toe_photo_prompt("X", ktp.load_ref(r), r)
+        assert ("UP TO 2 WEEKS WEAR" in p) == (r == "05")
+        assert ("BOTH feet" in p) == (r == "03")
+        assert ("gold toe rings" in p) == (r == "03")
+    assert "ONE row" in ktp.toe_photo_prompt("X", ktp.load_ref("02"), "02")
+
+
+def test_fix_note_appended():
+    p = ktp.toe_photo_prompt("X", ktp.load_ref("04"), "04", fix="small toes have dots")
+    assert p.endswith("small toes have dots") and "previous attempt" in p
+
+
+def test_scale_bbox():
+    assert ktp.scale_bbox([100, 200, 50, 40], 1024, (2048, 2048)) == (200, 400, 100, 80)
+    assert ktp.scale_bbox([100, 200, 50, 40], 2048, (1024, 1024)) == (50, 100, 25, 20)
+    x, y, w, h = ktp.scale_bbox([1000, 1000, 500, 500], 1024, (512, 512))  # clamped inside the image
+    assert x + w <= 512 and y + h <= 512 and w >= 1 and h >= 1
+
+
+def _png(size, fill, box=None, box_fill=None) -> bytes:
+    im = Image.new("RGB", size, fill)
+    if box:
+        im.paste(box_fill, (box[0], box[1], box[0] + box[2], box[1] + box[3]))
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
+
+
+def test_big_nail_de_uses_scaled_bbox():
+    d = ktp.load_ref("02")  # json size 896, one foot, tray row top
+    nail = next(n for n in d["feet"][0]["nails"] if n["toe"] == "big")
+    x, y, w, h = ktp.scale_bbox(nail["bbox"], d["size"], (1024, 1024))
+    pink = (230, 150, 170)
+    tray = _png((1080, 1080), (255, 255, 255), (300, 380, 135, 100), pink)  # kto._BIG x _ROWS[0]
+    same = _png((1024, 1024), (200, 180, 160), (x, y, w, h), pink)
+    off = _png((1024, 1024), (200, 180, 160), (x, y, w, h), (40, 90, 200))
+    ok = ktp.big_nail_checks(same, d, tray)
+    assert len(ok) == 1 and ok[0]["de"] < 3 and not ktp.de_issues(ok)
+    bad = ktp.big_nail_checks(off, d, tray)
+    assert bad[0]["de"] > ktp.DE_MAX and "repaint it with exactly #E696AA" in ktp.de_issues(bad)[0]
+
+
+def test_two_feet_checks_both_rows():
+    d = ktp.load_ref("03")
+    assert [f["tray_row"] for f in d["feet"]] == ["top", "bottom"]
+    out = ktp.big_nail_checks(_png((1024, 1024), (255, 255, 255)), d, _png((1080, 1080), (255, 255, 255)))
+    assert [c["row"] for c in out] == [1, 2]
+
+
+def test_parse_qa():
+    q = ktp.parse_qa('x {"big_ok": true, "small_ok": false, "count_ok": true, "scene_ok": true, "issues": ["no dots"]}')
+    assert q["pass"] is False and q["small_ok"] is False and q["issues"] == ["no dots"]
+    assert ktp.n_bad(q) == 1 and ktp.parse_qa("{}")["pass"] is True
+    assert ktp.n_bad({"big_ok": True, "de_ok": False}) == 1
+
+
+def test_chosen_refs_random_pair_then_05_and_stored(monkeypatch):
+    from flowboard.services import kanban_photoset as ps
+    stored = {"v": None}
+
+    class S:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def get(self, model, cid):
+            class C: photoset = {"toe_pick": stored["v"]} if stored["v"] else {}
+            return C
+    monkeypatch.setattr(ktp, "get_session", lambda: S())
+    monkeypatch.setattr(ps, "_set_meta", lambda cid, **kw: stored.update(v=kw["toe_pick"]))
+    a = ktp.chosen_refs(1)
+    assert len(a) == 3 and a[-1] == "05" and a[0] < a[1] and set(a[:2]) <= {"01", "02", "03", "04"}
+    assert ktp.chosen_refs(1) == a  # reused, not re-rolled
+    assert ktp.photo_pos("01") < ktp.photo_pos("04") < ktp.photo_pos("05")
+    assert ktp.photo_pos("05") > ktp.photo_pos("04")

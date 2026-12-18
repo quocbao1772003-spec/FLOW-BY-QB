@@ -1,0 +1,135 @@
+{
+ "size": 2048,
+ "feet": [
+  {
+   "foot": "right",
+   "tray_row": "top",
+   "nails": [
+    {
+     "n": 1,
+     "toe": "big",
+     "cuticle": [
+      930,
+      565
+     ],
+     "tip": [
+      1085,
+      180
+     ],
+     "w": 330,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      777,
+      118,
+      461,
+      508
+     ],
+     "axis_deg": 292,
+     "tip_points": "up"
+    },
+    {
+     "n": 2,
+     "toe": "second",
+     "cuticle": [
+      1290,
+      680
+     ],
+     "tip": [
+      1435,
+      505
+     ],
+     "w": 165,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      1226,
+      452,
+      272,
+      280
+     ],
+     "axis_deg": 310,
+     "tip_points": "up-right"
+    },
+    {
+     "n": 3,
+     "toe": "third",
+     "cuticle": [
+      1430,
+      950
+     ],
+     "tip": [
+      1565,
+      785
+     ],
+     "w": 165,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      1366,
+      733,
+      263,
+      269
+     ],
+     "axis_deg": 309,
+     "tip_points": "up-right"
+    },
+    {
+     "n": 4,
+     "toe": "fourth",
+     "cuticle": [
+      1525,
+      1215
+     ],
+     "tip": [
+      1655,
+      1060
+     ],
+     "w": 155,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      1466,
+      1010,
+      249,
+      255
+     ],
+     "axis_deg": 310,
+     "tip_points": "up-right"
+    },
+    {
+     "n": 5,
+     "toe": "little",
+     "cuticle": [
+      1585,
+      1615
+     ],
+     "tip": [
+      1690,
+      1470
+     ],
+     "w": 130,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      1532,
+      1432,
+      210,
+      221
+     ],
+     "axis_deg": 306,
+     "tip_points": "up-right"
+    }
+   ]
+  }
+ ],
+ "view": "close top-down view of one bare foot, toes fanning diagonally, toes point UP-RIGHT",
+ "skin": "light warm beige, soft texture",
+ "bg": "white textured paper",
+ "light": "soft studio, glossy highlight bars",
+ "jewelry": "none",
+ "readout": "Only one foot. The big toenail is the large one at the top; the four smaller toenails run diagonally down to the lower right: second, third, fourth, little toe (lowest).",
+ "orient": "The toes point UP-RIGHT, so each nail's free edge is at its upper-right end: rotate each design 180 degrees along the nail axis (do not mirror) so the free-edge part of the design sits at the upper-right end.",
+ "file": "clean/01_chan_tren_xuong_nude.png",
+ "type": "foot"
+}

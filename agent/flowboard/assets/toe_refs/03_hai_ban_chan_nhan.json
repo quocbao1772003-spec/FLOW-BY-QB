@@ -1,0 +1,256 @@
+{
+ "size": 1024,
+ "feet": [
+  {
+   "foot": "left (upper-left foot)",
+   "tray_row": "top",
+   "nails": [
+    {
+     "n": 1,
+     "toe": "big",
+     "cuticle": [
+      528,
+      355
+     ],
+     "tip": [
+      530,
+      252
+     ],
+     "w": 120,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      468,
+      251,
+      122,
+      105
+     ],
+     "axis_deg": 271,
+     "tip_points": "up"
+    },
+    {
+     "n": 2,
+     "toe": "second",
+     "cuticle": [
+      408,
+      296
+     ],
+     "tip": [
+      410,
+      228
+     ],
+     "w": 72,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      372,
+      227,
+      74,
+      70
+     ],
+     "axis_deg": 272,
+     "tip_points": "up"
+    },
+    {
+     "n": 3,
+     "toe": "third",
+     "cuticle": [
+      305,
+      286
+     ],
+     "tip": [
+      305,
+      234
+     ],
+     "w": 60,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      275,
+      234,
+      60,
+      52
+     ],
+     "axis_deg": 270,
+     "tip_points": "up"
+    },
+    {
+     "n": 4,
+     "toe": "fourth",
+     "cuticle": [
+      220,
+      298
+     ],
+     "tip": [
+      218,
+      254
+     ],
+     "w": 50,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      193,
+      253,
+      52,
+      46
+     ],
+     "axis_deg": 267,
+     "tip_points": "up"
+    },
+    {
+     "n": 5,
+     "toe": "little",
+     "cuticle": [
+      133,
+      338
+     ],
+     "tip": [
+      126,
+      305
+     ],
+     "w": 38,
+     "occluded": false,
+     "tilt": "medium",
+     "bbox": [
+      107,
+      301,
+      44,
+      41
+     ],
+     "axis_deg": 258,
+     "tip_points": "up"
+    }
+   ]
+  },
+  {
+   "foot": "right (lower-right foot)",
+   "tray_row": "bottom",
+   "nails": [
+    {
+     "n": 1,
+     "toe": "big",
+     "cuticle": [
+      600,
+      690
+     ],
+     "tip": [
+      596,
+      588
+     ],
+     "w": 100,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      546,
+      586,
+      104,
+      106
+     ],
+     "axis_deg": 268,
+     "tip_points": "up"
+    },
+    {
+     "n": 2,
+     "toe": "second",
+     "cuticle": [
+      726,
+      650
+     ],
+     "tip": [
+      727,
+      598
+     ],
+     "w": 82,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      685,
+      597,
+      83,
+      54
+     ],
+     "axis_deg": 271,
+     "tip_points": "up"
+    },
+    {
+     "n": 3,
+     "toe": "third",
+     "cuticle": [
+      830,
+      694
+     ],
+     "tip": [
+      830,
+      648
+     ],
+     "w": 68,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      796,
+      648,
+      68,
+      46
+     ],
+     "axis_deg": 270,
+     "tip_points": "up"
+    },
+    {
+     "n": 4,
+     "toe": "fourth",
+     "cuticle": [
+      898,
+      742
+     ],
+     "tip": [
+      900,
+      698
+     ],
+     "w": 55,
+     "occluded": false,
+     "tilt": "low",
+     "bbox": [
+      871,
+      697,
+      57,
+      46
+     ],
+     "axis_deg": 273,
+     "tip_points": "up"
+    },
+    {
+     "n": 5,
+     "toe": "little",
+     "cuticle": [
+      956,
+      800
+     ],
+     "tip": [
+      962,
+      762
+     ],
+     "w": 42,
+     "occluded": false,
+     "tilt": "medium",
+     "bbox": [
+      935,
+      759,
+      47,
+      45
+     ],
+     "axis_deg": 279,
+     "tip_points": "up"
+    }
+   ]
+  }
+ ],
+ "view": "top-down view of two bare feet side by side on white bedding, toes point UP, lower half of both feet covered by a cream knit sleeve/fabric",
+ "skin": "fair, pink undertone",
+ "bg": "white quilted bedding",
+ "light": "soft window light",
+ "jewelry": "gold twisted toe ring on the second toe of each foot (keep)",
+ "readout": "Two feet. Upper-left foot: big toenail is the large one on its right side (x~530), then second, third, fourth, little toe going LEFT. Lower-right foot: big toenail is the large one on its left side (x~600), then second, third, fourth, little toe going RIGHT.",
+ "orient": "The toes point UP, so each nail's free edge is at the TOP: rotate each design 180 degrees along the nail axis (do not mirror) so the free-edge part of the design sits at the top.",
+ "file": "clean/03_hai_ban_chan_nhan.png",
+ "type": "foot"
+}

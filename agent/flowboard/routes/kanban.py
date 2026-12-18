@@ -623,9 +623,35 @@ async def retry_photoset(ref: str):
         raise HTTPException(409, "Thẻ này không tạo từ popup bộ ảnh SP")
     if c0.id in ps._RUNNING:
         raise HTTPException(409, "Bộ ảnh đang chạy")
+    if (c0.photoset or {}).get("kind") == "toe":  # toe card: never the hand pipeline
+        from flowboard.services import kanban_toe_photos as ktp
+
+        ktp.start(c0.id)
+        return {"ok": True, "retry": 0}
     n = ps.retry_failed(c0.id)
     ps.start(c0.id)
     return {"ok": True, "retry": n}
+
+
+class ToePhotosIn(BaseModel):
+    refs: Optional[List[str]] = None
+
+
+@router.post("/photoset/{card_id}/toe-photos")
+async def toe_photos(card_id: int, body: Optional[ToePhotosIn] = None):
+    """(Re)run the 3 foot photos of a toe card (stored random pick + 05); optional ``refs`` overrides, e.g. ["02", "05"]."""
+    from flowboard.services import kanban_toe_photos as ktp
+
+    c0 = kb.find_card(str(card_id))
+    if (c0.photoset or {}).get("kind") != "toe":
+        raise HTTPException(409, "Chỉ thẻ móng chân mới có bộ ảnh chân")
+    if c0.id in ps._RUNNING:
+        raise HTTPException(409, "Bộ ảnh đang chạy")
+    refs = [r for r in ((body.refs if body else None) or []) if r in ktp.REF_KEYS]
+    if body and body.refs and not refs:
+        raise HTTPException(422, f"refs phải thuộc {list(ktp.REF_KEYS)}")
+    ktp.start(c0.id, refs or None)
+    return {"ok": True, "refs": refs or ktp.chosen_refs(c0.id)}
 
 
 @router.get("/thumb-jobs")

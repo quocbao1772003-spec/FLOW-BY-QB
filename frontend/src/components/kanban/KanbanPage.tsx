@@ -706,6 +706,9 @@ function CardDetail({ cardId, board, onClose, onChanged }: {
                   {(c.photoset.status === "partial" || c.photoset.status === "failed") && (
                     <button type="button" className="accounts-btn" onClick={async () => { await kb.retryPhotoset(c.id); void load(); onChanged(); }}>Chạy lại ảnh lỗi</button>
                   )}
+                  {c.photoset.kind === "toe" && (
+                    <button type="button" className="accounts-btn" disabled={c.photoset.status === "toe_running"} onClick={async () => { await kb.toePhotos(c.id); void load(); onChanged(); }}>Tạo bộ ảnh chân</button>
+                  )}
                   {(c.photoset.files?.length ?? 0) > 0 && (
                     <a className="accounts-btn" href={kb.photosetZipUrl(c.id)} download>Tải bộ ảnh (.zip)</a>
                   )}

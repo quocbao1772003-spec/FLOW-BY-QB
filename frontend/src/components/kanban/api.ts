@@ -71,7 +71,7 @@ export interface KbCard {
   activity?: KbActivity[];
 }
 export interface KbPhotoset {
-  status: "queued" | "running" | "done" | "partial" | "failed" | "waiting_quota";
+  status: "queued" | "running" | "toe_running" | "done" | "partial" | "failed" | "waiting_quota";
   retry_at?: number | null;
   step: string | null;
   name: string | null;
@@ -85,6 +85,7 @@ export interface KbPhotoset {
   error: string | null;
   thumb?: KbThumb | null;
   ai_guessed?: string[] | null;
+  kind?: string;
 }
 export interface KbSuggest {
   name: string; collection_key: string; collection_name: string; collection_new: boolean;
@@ -159,6 +160,7 @@ export const kb = {
   createPhotoset: (body: { board_id: number; name: string; code: string; collection_key: string; collection_name: string; shape: string; white_media_id: string; ai_guessed?: string[];
     palette?: { hex: string; name: string }[]; design_job?: string; design_variant?: string; kind?: "toe" }) =>
     call<KbCard>("POST", "/cards/photoset", body),
+  toePhotos: (id: number, refs?: string[]) => call<{ ok: boolean; refs: string[] }>("POST", `/photoset/${id}/toe-photos`, refs ? { refs } : {}),
   retryPhotoset: (id: number) => call<{ ok: boolean; retry: number }>("POST", `/cards/${id}/photoset/retry`),
   retryThumb: (id: number) => call<KbThumb>("POST", `/cards/${id}/thumb/retry`),
   photosetZipUrl: (id: number) => `/api/kanban/cards/${id}/photoset.zip`,
