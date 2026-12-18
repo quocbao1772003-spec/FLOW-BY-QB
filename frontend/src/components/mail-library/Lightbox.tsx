@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { IconClose } from "../../canvas/icons";
 import { fmtDay, mlMedia, modelLabel, occLabel, offerLabel, type MlDetail } from "./api";
 
-export function MailLightbox({ d, onClose, onFilter }: { d: MlDetail | null; onClose(): void; onFilter(f: "template" | "occasion" | "offer_type", v: string): void }) {
+export function MailLightbox({ d, onClose, onFilter, usedBy }: { d: MlDetail | null; onClose(): void; onFilter(f: "template" | "occasion" | "offer_type", v: string): void; usedBy?: { template: string; mails: { id: string; name: string; rpr: number | null }[] } | null }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -44,6 +44,13 @@ export function MailLightbox({ d, onClose, onFilter }: { d: MlDetail | null; onC
                 <dt>Người mẫu</dt><dd>{d.has_model == null ? <span className="ml-dim">Chưa gắn</span> : modelLabel(String(d.has_model))}</dd>
                 <dt>Số CTA</dt><dd>{d.cta_count ?? <span className="ml-dim">—</span>}</dd>
               </dl>
+              {usedBy && (
+                <div className="ml-blk ml-used">
+                  <div className="ml-blk__h">Đã dùng cho mail Handora</div>
+                  <p className="ml-notes">Khuôn “{usedBy.template}”: {usedBy.mails.slice(0, 3).map((m) => `${m.name}${m.rpr != null ? ` (RPR $${m.rpr.toFixed(2)})` : " (RPR chờ đồng bộ)"}`).join(" · ")}{usedBy.mails.length > 3 ? ` · +${usedBy.mails.length - 3} mail nữa` : ""}</p>
+                  <p className="ml-dim ml-small">Dữ liệu mẫu 17/12 — chưa đồng bộ Klaviyo</p>
+                </div>
+              )}
               {d.sections.length > 0 && (
                 <div className="ml-blk">
                   <div className="ml-blk__h">Các khối</div>

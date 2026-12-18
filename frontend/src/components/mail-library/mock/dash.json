@@ -1,0 +1,3444 @@
+{
+ "note": "Dữ liệu mẫu 17/12 — chưa đồng bộ Klaviyo",
+ "pulled": "2026-12-17",
+ "period": {
+  "label": "90 ngày tới 17/12/2026",
+  "days": 90
+ },
+ "avg": {
+  "open": 0.38989499315172726,
+  "click": 0.01637498097702024,
+  "ctor": 0.041998438719750196,
+  "cr": 0.007030893319129508,
+  "rpr": 0.5835848313074055,
+  "unsub": 0.0034089179729112767,
+  "aov": 83.34147186147185,
+  "delivery": 0.9959380399527115,
+  "recipients": 32989.0,
+  "orders": 231.0,
+  "revenue": 19251.879999999997
+ },
+ "flows": [
+  {
+   "id": "VLkdNP",
+   "name": "Welcome Series v4 (Chào mừng khách mới đăng ký)",
+   "status": "live",
+   "stat": {
+    "open": 0.3241469816272966,
+    "click": 0.007874015748031496,
+    "ctor": 0.024291497975708502,
+    "cr": 0.007144940215806358,
+    "rpr": 0.6589952083635836,
+    "unsub": 0.003499562554680665,
+    "aov": 92.62244897959184,
+    "delivery": 0.9957891679976768,
+    "recipients": 6887.0,
+    "delivered": 6858.0,
+    "opens": 2223.0,
+    "clicks": 54.0,
+    "orders": 49.0,
+    "revenue": 4538.5,
+    "unsubs": 24.0,
+    "bounce": 0.004210832002323195,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "XyL7ji",
+     "name": "Email #1 v6 Reminder after 1 day (E1 nhắc mã sau 1 ngày, chỉ người chưa mua)",
+     "tpl": "VzySip",
+     "stat": {
+      "open": 0.3926111458985598,
+      "click": 0.017532874139010644,
+      "ctor": 0.044657097288676235,
+      "cr": 0.022542266750156543,
+      "rpr": 2.162442659640422,
+      "unsub": 0.004383218534752661,
+      "aov": 96.88944472222222,
+      "delivery": 0.9900805951642901,
+      "recipients": 1613.0,
+      "delivered": 1597.0,
+      "opens": 627.0,
+      "clicks": 28.0,
+      "orders": 36.0,
+      "revenue": 3488.02001,
+      "unsubs": 7.0,
+      "bounce": 0.009919404835709855,
+      "spam": null
+     }
+    },
+    {
+     "id": "WiJ264",
+     "name": "Email 4 — Day 6 — Wearers / Social proof",
+     "tpl": "Y79TAx",
+     "stat": {
+      "open": 0.26892573900504685,
+      "click": 0.006488824801730353,
+      "ctor": 0.024128686327077747,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.003604902667627974,
+      "aov": 0,
+      "delivery": 0.9971243709561467,
+      "recipients": 1391.0,
+      "delivered": 1387.0,
+      "opens": 373.0,
+      "clicks": 9.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 5.0,
+      "bounce": 0.0028756290438533005,
+      "spam": null
+     }
+    },
+    {
+     "id": "S6Rcst",
+     "name": "Email 5 — Day 10 — Last call",
+     "tpl": "TTh5WW",
+     "stat": {
+      "open": 0.2990936555891239,
+      "click": 0.0030211480362537764,
+      "ctor": 0.010101010101010102,
+      "cr": 0.0007552870090634441,
+      "rpr": 0.05457013574660633,
+      "unsub": 0.0037764350453172208,
+      "aov": 72.36,
+      "delivery": 0.9984917043740573,
+      "recipients": 1326.0,
+      "delivered": 1324.0,
+      "opens": 396.0,
+      "clicks": 4.0,
+      "orders": 1.0,
+      "revenue": 72.36,
+      "unsubs": 5.0,
+      "bounce": 0.0015082956259426794,
+      "spam": null
+     }
+    },
+    {
+     "id": "WVK4GF",
+     "name": "Email 2 — Day 1 — How to apply",
+     "tpl": "WSNZga",
+     "stat": {
+      "open": 0.354863813229572,
+      "click": 0.005447470817120622,
+      "ctor": 0.015350877192982455,
+      "cr": 0.005447470817120622,
+      "rpr": 0.3831652521334368,
+      "unsub": 0.0031128404669260703,
+      "aov": 70.55714428571429,
+      "delivery": 0.9968968192397207,
+      "recipients": 1289.0,
+      "delivered": 1285.0,
+      "opens": 456.0,
+      "clicks": 7.0,
+      "orders": 7.0,
+      "revenue": 493.90001,
+      "unsubs": 4.0,
+      "bounce": 0.003103180760279267,
+      "spam": null
+     }
+    },
+    {
+     "id": "SHSf56",
+     "name": "Email 3 — Day 3 — Brand craft",
+     "tpl": "Uwi8zz",
+     "stat": {
+      "open": 0.2932806324110672,
+      "click": 0.0047430830039525695,
+      "ctor": 0.016172506738544475,
+      "cr": 0.003952569169960474,
+      "rpr": 0.3818769637223975,
+      "unsub": 0.0023715415019762848,
+      "aov": 96.843998,
+      "delivery": 0.9976340694006309,
+      "recipients": 1268.0,
+      "delivered": 1265.0,
+      "opens": 371.0,
+      "clicks": 6.0,
+      "orders": 5.0,
+      "revenue": 484.21999,
+      "unsubs": 3.0,
+      "bounce": 0.0023659305993690705,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "VDRRzV",
+   "name": "Abandoned Cart v2 (Bỏ giỏ hàng)",
+   "status": "live",
+   "stat": {
+    "open": 0.32474600870827286,
+    "click": 0.019593613933236574,
+    "ctor": 0.060335195530726256,
+    "cr": 0.01741654571843251,
+    "rpr": 1.4535580389329488,
+    "unsub": 0.0021770682148040637,
+    "aov": 84.00354166666666,
+    "delivery": 0.9935111751982696,
+    "recipients": 2774.0,
+    "delivered": 2756.0,
+    "opens": 895.0,
+    "clicks": 54.0,
+    "orders": 48.0,
+    "revenue": 4032.17,
+    "unsubs": 6.0,
+    "bounce": 0.006488824801730408,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "V2QNXi",
+     "name": "AC A2 10% (T+23h)",
+     "tpl": "WPgGtM",
+     "stat": {
+      "open": 0.3313782991202346,
+      "click": 0.015640273704789834,
+      "ctor": 0.0471976401179941,
+      "cr": 0.011730205278592375,
+      "rpr": 0.9350048496605238,
+      "unsub": 0.002932551319648094,
+      "aov": 80.3325,
+      "delivery": 0.9922405431619786,
+      "recipients": 1031.0,
+      "delivered": 1023.0,
+      "opens": 339.0,
+      "clicks": 16.0,
+      "orders": 12.0,
+      "revenue": 963.99,
+      "unsubs": 3.0,
+      "bounce": 0.007759456838021372,
+      "spam": null
+     }
+    },
+    {
+     "id": "XshK6q",
+     "name": "AC A1 reminder (T+1h)",
+     "tpl": "RrZ3Wk",
+     "stat": {
+      "open": 0.3131991051454139,
+      "click": 0.02796420581655481,
+      "ctor": 0.08928571428571429,
+      "cr": 0.02348993288590604,
+      "rpr": 1.9679623366555925,
+      "unsub": 0.0022371364653243847,
+      "aov": 84.62238047619047,
+      "delivery": 0.9900332225913622,
+      "recipients": 903.0,
+      "delivered": 894.0,
+      "opens": 280.0,
+      "clicks": 25.0,
+      "orders": 21.0,
+      "revenue": 1777.06999,
+      "unsubs": 2.0,
+      "bounce": 0.009966777408637828,
+      "spam": null
+     }
+    },
+    {
+     "id": "QNXZjH",
+     "name": "AC A3 15% final (T+71h)",
+     "tpl": "SBpSQc",
+     "stat": {
+      "open": 0.3289630512514899,
+      "click": 0.015494636471990465,
+      "ctor": 0.04710144927536232,
+      "cr": 0.017878426698450536,
+      "rpr": 1.537035714285714,
+      "unsub": 0.0011918951132300357,
+      "aov": 86.074,
+      "delivery": 0.9988095238095238,
+      "recipients": 840.0,
+      "delivered": 839.0,
+      "opens": 276.0,
+      "clicks": 13.0,
+      "orders": 15.0,
+      "revenue": 1291.11,
+      "unsubs": 1.0,
+      "bounce": 0.0011904761904761862,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "SLeJ87",
+   "name": "Browse Abandonment v1 (Xem sản phẩm rồi rời đi)",
+   "status": "live",
+   "stat": {
+    "open": 0.3354998452491489,
+    "click": 0.016094088517486844,
+    "ctor": 0.04797047970479705,
+    "cr": 0.006809037449705973,
+    "rpr": 0.7404370575561711,
+    "unsub": 0.0030950170225936243,
+    "aov": 109.3490909090909,
+    "delivery": 0.9944598337950139,
+    "recipients": 3249.0,
+    "delivered": 3231.0,
+    "opens": 1084.0,
+    "clicks": 52.0,
+    "orders": 22.0,
+    "revenue": 2405.68,
+    "unsubs": 10.0,
+    "bounce": 0.005540166204986097,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "Xwvk2V",
+     "name": "B2",
+     "tpl": "Xab7NB",
+     "stat": {
+      "open": 0.3084610259826782,
+      "click": 0.019320453031312457,
+      "ctor": 0.06263498920086392,
+      "cr": 0.004663557628247834,
+      "rpr": 0.3768924369189907,
+      "unsub": 0.003997335109926716,
+      "aov": 81.08571571428571,
+      "delivery": 0.9966799468791501,
+      "recipients": 1506.0,
+      "delivered": 1501.0,
+      "opens": 463.0,
+      "clicks": 29.0,
+      "orders": 7.0,
+      "revenue": 567.60001,
+      "unsubs": 6.0,
+      "bounce": 0.0033200531208499307,
+      "spam": null
+     }
+    },
+    {
+     "id": "TiCwpk",
+     "name": "B3",
+     "tpl": "RGgcVL",
+     "stat": {
+      "open": 0.37177121771217714,
+      "click": 0.011992619926199263,
+      "ctor": 0.03225806451612903,
+      "cr": 0.007380073800738007,
+      "rpr": 0.8266117216117216,
+      "unsub": 0.0009225092250922509,
+      "aov": 112.8325,
+      "delivery": 0.9926739926739927,
+      "recipients": 1092.0,
+      "delivered": 1084.0,
+      "opens": 403.0,
+      "clicks": 13.0,
+      "orders": 8.0,
+      "revenue": 902.66,
+      "unsubs": 1.0,
+      "bounce": 0.0073260073260073,
+      "spam": null
+     }
+    },
+    {
+     "id": "S9dFvu",
+     "name": "B1",
+     "tpl": "XRPqLC",
+     "stat": {
+      "open": 0.33746130030959753,
+      "click": 0.015479876160990712,
+      "ctor": 0.045871559633027525,
+      "cr": 0.010835913312693499,
+      "rpr": 1.4368971121351768,
+      "unsub": 0.0046439628482972135,
+      "aov": 133.63143142857143,
+      "delivery": 0.9923195084485407,
+      "recipients": 651.0,
+      "delivered": 646.0,
+      "opens": 218.0,
+      "clicks": 10.0,
+      "orders": 7.0,
+      "revenue": 935.42002,
+      "unsubs": 3.0,
+      "bounce": 0.007680491551459334,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "RGtP5p",
+   "name": "Abandoned Checkout v2 (Bỏ dở thanh toán)",
+   "status": "live",
+   "stat": {
+    "open": 0.44212962962962965,
+    "click": 0.023148148148148147,
+    "ctor": 0.05235602094240838,
+    "cr": 0.037037037037037035,
+    "rpr": 2.5505895691609974,
+    "unsub": 0.0023148148148148147,
+    "aov": 70.300625,
+    "delivery": 0.9795918367346939,
+    "recipients": 441.0,
+    "delivered": 432.0,
+    "opens": 191.0,
+    "clicks": 10.0,
+    "orders": 16.0,
+    "revenue": 1124.81,
+    "unsubs": 1.0,
+    "bounce": 0.020408163265306145,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "R5sLsL",
+     "name": "CO E1 reminder (T+1h)",
+     "tpl": "SRSDXf",
+     "stat": {
+      "open": 0.4175257731958763,
+      "click": 0.020618556701030927,
+      "ctor": 0.04938271604938271,
+      "cr": 0.041237113402061855,
+      "rpr": 2.8995544059405938,
+      "unsub": 0.005154639175257732,
+      "aov": 73.21374875,
+      "delivery": 0.9603960396039604,
+      "recipients": 202.0,
+      "delivered": 194.0,
+      "opens": 81.0,
+      "clicks": 4.0,
+      "orders": 8.0,
+      "revenue": 585.70999,
+      "unsubs": 1.0,
+      "bounce": 0.03960396039603964,
+      "spam": null
+     }
+    },
+    {
+     "id": "VPHnmA",
+     "name": "CO E3 15% final (T+48h)",
+     "tpl": "XC9fS5",
+     "stat": {
+      "open": 0.45180722891566266,
+      "click": 0.024096385542168676,
+      "ctor": 0.05333333333333334,
+      "cr": 0.018072289156626505,
+      "rpr": 1.2978443113772455,
+      "unsub": 0.0,
+      "aov": 72.24666666666667,
+      "delivery": 0.9940119760479041,
+      "recipients": 167.0,
+      "delivered": 166.0,
+      "opens": 75.0,
+      "clicks": 4.0,
+      "orders": 3.0,
+      "revenue": 216.74,
+      "unsubs": 0.0,
+      "bounce": 0.005988023952095856,
+      "spam": null
+     }
+    },
+    {
+     "id": "SeRBkC",
+     "name": "CO E2 10% (T+12h)",
+     "tpl": "U3huR7",
+     "stat": {
+      "open": 0.4861111111111111,
+      "click": 0.027777777777777776,
+      "ctor": 0.05714285714285714,
+      "cr": 0.06944444444444445,
+      "rpr": 4.477222361111111,
+      "unsub": 0.0,
+      "aov": 64.472002,
+      "delivery": 1.0,
+      "recipients": 72.0,
+      "delivered": 72.0,
+      "opens": 35.0,
+      "clicks": 2.0,
+      "orders": 5.0,
+      "revenue": 322.36001,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "TncTfH",
+   "name": "Second Purchase v1 (Thúc mua đơn thứ hai)",
+   "status": "live",
+   "stat": {
+    "open": 0.4271692186886533,
+    "click": 0.013349038084020416,
+    "ctor": 0.03125,
+    "cr": 0.0035335689045936395,
+    "rpr": 0.38012161632012553,
+    "unsub": 0.0027483313702394976,
+    "aov": 107.65888888888888,
+    "delivery": 0.9992153785798352,
+    "recipients": 2549.0,
+    "delivered": 2547.0,
+    "opens": 1088.0,
+    "clicks": 34.0,
+    "orders": 9.0,
+    "revenue": 968.93,
+    "unsubs": 7.0,
+    "bounce": 0.0007846214201647772,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "QTMWSi",
+     "name": "Email #1",
+     "tpl": "T78S6i",
+     "stat": {
+      "open": 0.43037974683544306,
+      "click": 0.010710808179162609,
+      "ctor": 0.024886877828054297,
+      "cr": 0.0038948393378773127,
+      "rpr": 0.4567735762876579,
+      "unsub": 0.0019474196689386564,
+      "aov": 117.5050025,
+      "delivery": 0.9980563654033042,
+      "recipients": 1029.0,
+      "delivered": 1027.0,
+      "opens": 442.0,
+      "clicks": 11.0,
+      "orders": 4.0,
+      "revenue": 470.02001,
+      "unsubs": 2.0,
+      "bounce": 0.0019436345966957758,
+      "spam": null
+     }
+    },
+    {
+     "id": "VLtPd5",
+     "name": "Email #2",
+     "tpl": "VShzDb",
+     "stat": {
+      "open": 0.4373522458628842,
+      "click": 0.018912529550827423,
+      "ctor": 0.043243243243243246,
+      "cr": 0.0035460992907801418,
+      "rpr": 0.3731560283687943,
+      "unsub": 0.001182033096926714,
+      "aov": 105.23,
+      "delivery": 1.0,
+      "recipients": 846.0,
+      "delivered": 846.0,
+      "opens": 370.0,
+      "clicks": 16.0,
+      "orders": 3.0,
+      "revenue": 315.69,
+      "unsubs": 1.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "S4C3CL",
+     "name": "Email #3",
+     "tpl": "YmLL2N",
+     "stat": {
+      "open": 0.4094955489614243,
+      "click": 0.010385756676557863,
+      "ctor": 0.025362318840579712,
+      "cr": 0.002967359050445104,
+      "rpr": 0.27183976261127596,
+      "unsub": 0.005934718100890208,
+      "aov": 91.61,
+      "delivery": 1.0,
+      "recipients": 674.0,
+      "delivered": 674.0,
+      "opens": 276.0,
+      "clicks": 7.0,
+      "orders": 2.0,
+      "revenue": 183.22,
+      "unsubs": 4.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "WFRgt4",
+   "name": "Sunset Re-engagement v2 (Đánh thức khách không tương tác)",
+   "status": "manual",
+   "stat": {
+    "open": 0.3801148600143575,
+    "click": 0.015793251974156496,
+    "ctor": 0.04154863078375826,
+    "cr": 0.003948312993539124,
+    "rpr": 0.28489672364672364,
+    "unsub": 0.007178750897343862,
+    "aov": 72.72636363636364,
+    "delivery": 0.9921652421652422,
+    "recipients": 2808.0,
+    "delivered": 2786.0,
+    "opens": 1059.0,
+    "clicks": 44.0,
+    "orders": 11.0,
+    "revenue": 799.99,
+    "unsubs": 20.0,
+    "bounce": 0.007834757834757844,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "RQXqcQ",
+     "name": "G2",
+     "tpl": "VrPbdN",
+     "stat": {
+      "open": 0.3132530120481928,
+      "click": 0.012048192771084338,
+      "ctor": 0.038461538461538464,
+      "cr": 0.0015060240963855422,
+      "rpr": 0.06496257485029941,
+      "unsub": 0.0007530120481927711,
+      "aov": 43.395,
+      "delivery": 0.9940119760479041,
+      "recipients": 1336.0,
+      "delivered": 1328.0,
+      "opens": 416.0,
+      "clicks": 16.0,
+      "orders": 2.0,
+      "revenue": 86.79,
+      "unsubs": 1.0,
+      "bounce": 0.005988023952095856,
+      "spam": null
+     }
+    },
+    {
+     "id": "Xef4Jh",
+     "name": "G3",
+     "tpl": "RdWmAd",
+     "stat": {
+      "open": 0.432,
+      "click": 0.021333333333333333,
+      "ctor": 0.04938271604938271,
+      "cr": 0.0026666666666666666,
+      "rpr": 0.12838410596026492,
+      "unsub": 0.005333333333333333,
+      "aov": 48.465,
+      "delivery": 0.9933774834437086,
+      "recipients": 755.0,
+      "delivered": 750.0,
+      "opens": 324.0,
+      "clicks": 16.0,
+      "orders": 2.0,
+      "revenue": 96.93,
+      "unsubs": 4.0,
+      "bounce": 0.0066225165562914245,
+      "spam": null
+     }
+    },
+    {
+     "id": "StYsPt",
+     "name": "G1",
+     "tpl": "W4QdQr",
+     "stat": {
+      "open": 0.4505649717514124,
+      "click": 0.01694915254237288,
+      "ctor": 0.03761755485893417,
+      "cr": 0.009887005649717515,
+      "rpr": 0.8595118549511854,
+      "unsub": 0.0211864406779661,
+      "aov": 88.03857142857143,
+      "delivery": 0.9874476987447699,
+      "recipients": 717.0,
+      "delivered": 708.0,
+      "opens": 319.0,
+      "clicks": 12.0,
+      "orders": 7.0,
+      "revenue": 616.27,
+      "unsubs": 15.0,
+      "bounce": 0.012552301255230103,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "SCfJ33",
+   "name": "Handora Holiday Giveaway | Ticket delivery (Worker metric TC5P72)",
+   "status": "draft",
+   "stat": {
+    "open": 0.4523979957050823,
+    "click": 0.05511811023622047,
+    "ctor": 0.12183544303797468,
+    "cr": 0.007874015748031496,
+    "rpr": 0.5614285714285714,
+    "unsub": 0.0071581961345740875,
+    "aov": 71.81181818181818,
+    "delivery": 0.9928926794598436,
+    "recipients": 1407.0,
+    "delivered": 1397.0,
+    "opens": 632.0,
+    "clicks": 77.0,
+    "orders": 11.0,
+    "revenue": 789.93,
+    "unsubs": 10.0,
+    "bounce": 0.007107320540156392,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "TMEyUT",
+     "name": "Your Handora giveaway tickets are here",
+     "tpl": null,
+     "stat": {
+      "open": 0.4523979957050823,
+      "click": 0.05511811023622047,
+      "ctor": 0.12183544303797468,
+      "cr": 0.007874015748031496,
+      "rpr": 0.5614285714285714,
+      "unsub": 0.0071581961345740875,
+      "aov": 71.81181818181818,
+      "delivery": 0.9928926794598436,
+      "recipients": 1407.0,
+      "delivered": 1397.0,
+      "opens": 632.0,
+      "clicks": 77.0,
+      "orders": 11.0,
+      "revenue": 789.93,
+      "unsubs": 10.0,
+      "bounce": 0.007107320540156392,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "Rj8Rmk",
+   "name": "Abandoned Collection v1 (Xem bộ sưu tập rồi rời đi)",
+   "status": "live",
+   "stat": {
+    "open": 0.2857142857142857,
+    "click": 0.008724100327153763,
+    "ctor": 0.030534351145038167,
+    "cr": 0.013086150490730643,
+    "rpr": 0.8513834422657952,
+    "unsub": 0.007633587786259542,
+    "aov": 65.13083333333334,
+    "delivery": 0.9989106753812637,
+    "recipients": 918.0,
+    "delivered": 917.0,
+    "opens": 262.0,
+    "clicks": 8.0,
+    "orders": 12.0,
+    "revenue": 781.57,
+    "unsubs": 7.0,
+    "bounce": 0.0010893246187363426,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "VDsV4J",
+     "name": "Abandoned Collection E1",
+     "tpl": "Wu7uxz",
+     "stat": {
+      "open": 0.2857142857142857,
+      "click": 0.008724100327153763,
+      "ctor": 0.030534351145038167,
+      "cr": 0.013086150490730643,
+      "rpr": 0.851383431372549,
+      "unsub": 0.007633587786259542,
+      "aov": 65.1308325,
+      "delivery": 0.9989106753812637,
+      "recipients": 918.0,
+      "delivered": 917.0,
+      "opens": 262.0,
+      "clicks": 8.0,
+      "orders": 12.0,
+      "revenue": 781.56999,
+      "unsubs": 7.0,
+      "bounce": 0.0010893246187363426,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "XMjsQM",
+   "name": "Post-Delivery How-To + UGC v1 (Hướng dẫn sau khi nhận hàng)",
+   "status": "live",
+   "stat": {
+    "open": 0.40668419076229817,
+    "click": 0.010514457378895982,
+    "ctor": 0.02585410895660203,
+    "cr": 0.003755163349605708,
+    "rpr": 0.2536721680420105,
+    "unsub": 0.0022530980097634247,
+    "aov": 67.62899999999999,
+    "delivery": 0.9988747186796699,
+    "recipients": 2666.0,
+    "delivered": 2663.0,
+    "opens": 1083.0,
+    "clicks": 28.0,
+    "orders": 10.0,
+    "revenue": 676.29,
+    "unsubs": 6.0,
+    "bounce": 0.0011252813203300738,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "Th77DY",
+     "name": "Email #2",
+     "tpl": "SLfPun",
+     "stat": {
+      "open": 0.38450398262128893,
+      "click": 0.007965242577842143,
+      "ctor": 0.02071563088512241,
+      "cr": 0.004344677769732078,
+      "rpr": 0.33376267004341537,
+      "unsub": 0.002172338884866039,
+      "aov": 76.87666833333334,
+      "delivery": 0.9992764109985528,
+      "recipients": 1382.0,
+      "delivered": 1381.0,
+      "opens": 531.0,
+      "clicks": 11.0,
+      "orders": 6.0,
+      "revenue": 461.26001,
+      "unsubs": 3.0,
+      "bounce": 0.0007235890014472002,
+      "spam": null
+     }
+    },
+    {
+     "id": "ReKHqW",
+     "name": "Email #1",
+     "tpl": "V5RfuZ",
+     "stat": {
+      "open": 0.43057722308892354,
+      "click": 0.01326053042121685,
+      "ctor": 0.030797101449275364,
+      "cr": 0.0031201248049922,
+      "rpr": 0.1674688473520249,
+      "unsub": 0.00234009360374415,
+      "aov": 53.7575,
+      "delivery": 0.9984423676012462,
+      "recipients": 1284.0,
+      "delivered": 1282.0,
+      "opens": 552.0,
+      "clicks": 17.0,
+      "orders": 4.0,
+      "revenue": 215.03,
+      "unsubs": 3.0,
+      "bounce": 0.0015576323987538387,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "UhiKKc",
+   "name": "Loyalty Points Earned v1 (Báo điểm vừa nhận)",
+   "status": "live",
+   "stat": {
+    "open": 0.6197666437886067,
+    "click": 0.05422100205902539,
+    "ctor": 0.08748615725359911,
+    "cr": 0.0061770761839396015,
+    "rpr": 0.3760616438356164,
+    "unsub": 0.004804392587508579,
+    "aov": 61.00555555555555,
+    "delivery": 0.9979452054794521,
+    "recipients": 1460.0,
+    "delivered": 1457.0,
+    "opens": 903.0,
+    "clicks": 79.0,
+    "orders": 9.0,
+    "revenue": 549.05,
+    "unsubs": 7.0,
+    "bounce": 0.002054794520547909,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "UPGy2r",
+     "name": "Points Earned email",
+     "tpl": "WC8rwU",
+     "stat": {
+      "open": 0.6197666437886067,
+      "click": 0.05422100205902539,
+      "ctor": 0.08748615725359911,
+      "cr": 0.0061770761839396015,
+      "rpr": 0.3760616506849315,
+      "unsub": 0.004804392587508579,
+      "aov": 61.00555666666667,
+      "delivery": 0.9979452054794521,
+      "recipients": 1460.0,
+      "delivered": 1457.0,
+      "opens": 903.0,
+      "clicks": 79.0,
+      "orders": 9.0,
+      "revenue": 549.05001,
+      "unsubs": 7.0,
+      "bounce": 0.002054794520547909,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "WMihdH",
+   "name": "Handora Holiday Giveaway | Prize delivery (Worker metric VHWsMq)",
+   "status": "draft",
+   "stat": {
+    "open": 0.68,
+    "click": 0.36,
+    "ctor": 0.5294117647058824,
+    "cr": 0.28,
+    "rpr": 13.865599999999999,
+    "unsub": 0.0,
+    "aov": 49.519999999999996,
+    "delivery": 1.0,
+    "recipients": 25.0,
+    "delivered": 25.0,
+    "opens": 17.0,
+    "clicks": 9.0,
+    "orders": 7.0,
+    "revenue": 346.64,
+    "unsubs": 0.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "YzJaJc",
+     "name": "A little holiday luck: your Handora prize code",
+     "tpl": null,
+     "stat": {
+      "open": 0.68,
+      "click": 0.36,
+      "ctor": 0.5294117647058824,
+      "cr": 0.28,
+      "rpr": 13.865599999999999,
+      "unsub": 0.0,
+      "aov": 49.519999999999996,
+      "delivery": 1.0,
+      "recipients": 25.0,
+      "delivered": 25.0,
+      "opens": 17.0,
+      "clicks": 9.0,
+      "orders": 7.0,
+      "revenue": 346.64,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "UhCja2",
+   "name": "BFCM26 | F4 | 24h purchase reminder | DRAFT",
+   "status": "draft",
+   "stat": {
+    "open": 0.3979591836734694,
+    "click": 0.02040816326530612,
+    "ctor": 0.05128205128205128,
+    "cr": 0.030612244897959183,
+    "rpr": 2.9227551020408162,
+    "unsub": 0.0,
+    "aov": 95.47666666666667,
+    "delivery": 1.0,
+    "recipients": 98.0,
+    "delivered": 98.0,
+    "opens": 39.0,
+    "clicks": 2.0,
+    "orders": 3.0,
+    "revenue": 286.43,
+    "unsubs": 0.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "YqRSsd",
+     "name": "F4 Your next set comes with extra luck",
+     "tpl": null,
+     "stat": {
+      "open": 0.3979591836734694,
+      "click": 0.02040816326530612,
+      "ctor": 0.05128205128205128,
+      "cr": 0.030612244897959183,
+      "rpr": 2.9227551020408162,
+      "unsub": 0.0,
+      "aov": 95.47666666666667,
+      "delivery": 1.0,
+      "recipients": 98.0,
+      "delivered": 98.0,
+      "opens": 39.0,
+      "clicks": 2.0,
+      "orders": 3.0,
+      "revenue": 286.43,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "Xv5DPv",
+   "name": "Win-Back Stage 2 v1 (Kéo khách cũ quay lại sau 90 đến 180 ngày)",
+   "status": "live",
+   "stat": {
+    "open": 0.4797570850202429,
+    "click": 0.008771929824561403,
+    "ctor": 0.01828410689170183,
+    "cr": 0.0020242914979757085,
+    "rpr": 0.1734095494283793,
+    "unsub": 0.0020242914979757085,
+    "aov": 85.95333333333333,
+    "delivery": 0.9966375252185609,
+    "recipients": 1487.0,
+    "delivered": 1482.0,
+    "opens": 711.0,
+    "clicks": 13.0,
+    "orders": 3.0,
+    "revenue": 257.86,
+    "unsubs": 3.0,
+    "bounce": 0.00336247478143914,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "V5CHGp",
+     "name": "WB2 E1 Points and new (E1, điểm và hàng mới)",
+     "tpl": "WS4BcS",
+     "stat": {
+      "open": 0.49607329842931935,
+      "click": 0.014397905759162303,
+      "ctor": 0.029023746701846966,
+      "cr": 0.002617801047120419,
+      "rpr": 0.1439947780678851,
+      "unsub": 0.003926701570680628,
+      "aov": 55.15,
+      "delivery": 0.9973890339425587,
+      "recipients": 766.0,
+      "delivered": 764.0,
+      "opens": 379.0,
+      "clicks": 11.0,
+      "orders": 2.0,
+      "revenue": 110.3,
+      "unsubs": 3.0,
+      "bounce": 0.0026109660574412663,
+      "spam": null
+     }
+    },
+    {
+     "id": "SEbMzh",
+     "name": "WB2 E2 15% off (E2, giảm 15%)",
+     "tpl": "UsBF5L",
+     "stat": {
+      "open": 0.4623955431754875,
+      "click": 0.002785515320334262,
+      "ctor": 0.006024096385542169,
+      "cr": 0.001392757660167131,
+      "rpr": 0.20466019417475728,
+      "unsub": 0.0,
+      "aov": 147.56,
+      "delivery": 0.9958391123439667,
+      "recipients": 721.0,
+      "delivered": 718.0,
+      "opens": 332.0,
+      "clicks": 2.0,
+      "orders": 1.0,
+      "revenue": 147.56,
+      "unsubs": 0.0,
+      "bounce": 0.004160887656033285,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "V55QXV",
+   "name": "Win-Back v3.1 (Kéo khách cũ quay lại sau 45 đến 60 ngày, giữ 10% đối chứng)",
+   "status": "live",
+   "stat": {
+    "open": 0.45534591194968554,
+    "click": 0.005031446540880503,
+    "ctor": 0.011049723756906077,
+    "cr": 0.0037735849056603774,
+    "rpr": 0.32272271016311166,
+    "unsub": 0.0012578616352201257,
+    "aov": 85.73666666666666,
+    "delivery": 0.9974905897114178,
+    "recipients": 797.0,
+    "delivered": 795.0,
+    "opens": 362.0,
+    "clicks": 4.0,
+    "orders": 3.0,
+    "revenue": 257.21,
+    "unsubs": 1.0,
+    "bounce": 0.0025094102885822034,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "SDCUQP",
+     "name": "WB3.1 E1 what is new",
+     "tpl": "Us4Nmi",
+     "stat": {
+      "open": 0.45958429561200925,
+      "click": 0.0023094688221709007,
+      "ctor": 0.005025125628140704,
+      "cr": 0.0023094688221709007,
+      "rpr": 0.1615011547344111,
+      "unsub": 0.0,
+      "aov": 69.93,
+      "delivery": 1.0,
+      "recipients": 433.0,
+      "delivered": 433.0,
+      "opens": 199.0,
+      "clicks": 1.0,
+      "orders": 1.0,
+      "revenue": 69.93,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "WLSu92",
+     "name": "WB3.1 E2b offer + UGC (no click)",
+     "tpl": "YzimDv",
+     "stat": {
+      "open": 0.45,
+      "click": 0.008333333333333333,
+      "ctor": 0.018518518518518517,
+      "cr": 0.005555555555555556,
+      "rpr": 0.5173480662983425,
+      "unsub": 0.002777777777777778,
+      "aov": 93.64,
+      "delivery": 0.994475138121547,
+      "recipients": 362.0,
+      "delivered": 360.0,
+      "opens": 162.0,
+      "clicks": 3.0,
+      "orders": 2.0,
+      "revenue": 187.28,
+      "unsubs": 1.0,
+      "bounce": 0.0055248618784530246,
+      "spam": null
+     }
+    },
+    {
+     "id": "XWhj2S",
+     "name": "WB3.1 E3 final reminder",
+     "tpl": "RVYBSN",
+     "stat": {
+      "open": 0.5,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 2.0,
+      "delivered": 2.0,
+      "opens": 1.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "YjPvLS",
+   "name": "Review Request v2 (Fulfilled Order trigger)",
+   "status": "draft",
+   "stat": {
+    "open": 0.4145985401459854,
+    "click": 0.00291970802919708,
+    "ctor": 0.007042253521126761,
+    "cr": 0.00145985401459854,
+    "rpr": 0.18668367346938775,
+    "unsub": 0.0,
+    "aov": 128.065,
+    "delivery": 0.9985422740524781,
+    "recipients": 1372.0,
+    "delivered": 1370.0,
+    "opens": 568.0,
+    "clicks": 4.0,
+    "orders": 2.0,
+    "revenue": 256.13,
+    "unsubs": 0.0,
+    "bounce": 0.001457725947521915,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "X5MqxC",
+     "name": "E2 Reminder (T+14d)",
+     "tpl": null,
+     "stat": {
+      "open": 0.4048964218455744,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0018832391713747645,
+      "rpr": 0.15466165413533836,
+      "unsub": 0.0,
+      "aov": 82.28,
+      "delivery": 0.9981203007518797,
+      "recipients": 532.0,
+      "delivered": 531.0,
+      "opens": 215.0,
+      "clicks": 0.0,
+      "orders": 1.0,
+      "revenue": 82.28,
+      "unsubs": 0.0,
+      "bounce": 0.001879699248120259,
+      "spam": null
+     }
+    },
+    {
+     "id": "U7WG9h",
+     "name": "E1 Initial (T+10d)",
+     "tpl": null,
+     "stat": {
+      "open": 0.42857142857142855,
+      "click": 0.009523809523809525,
+      "ctor": 0.022222222222222223,
+      "cr": 0.002380952380952381,
+      "rpr": 0.4129453919239905,
+      "unsub": 0.0,
+      "aov": 173.85001,
+      "delivery": 0.997624703087886,
+      "recipients": 421.0,
+      "delivered": 420.0,
+      "opens": 180.0,
+      "clicks": 4.0,
+      "orders": 1.0,
+      "revenue": 173.85001,
+      "unsubs": 0.0,
+      "bounce": 0.002375296912114022,
+      "spam": null
+     }
+    },
+    {
+     "id": "UEkuqw",
+     "name": "E3 Last Call (T+19d)",
+     "tpl": null,
+     "stat": {
+      "open": 0.4128878281622912,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 419.0,
+      "delivered": 419.0,
+      "opens": 173.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "RsTmvj",
+   "name": "Redemption Reminder v1 (Nhắc đổi điểm từ 500 điểm)",
+   "status": "live",
+   "stat": {
+    "open": 0.5182481751824818,
+    "click": 0.032846715328467155,
+    "ctor": 0.06338028169014084,
+    "cr": 0.014598540145985401,
+    "rpr": 0.9071636363636364,
+    "unsub": 0.0,
+    "aov": 62.3675,
+    "delivery": 0.9963636363636363,
+    "recipients": 275.0,
+    "delivered": 274.0,
+    "opens": 142.0,
+    "clicks": 9.0,
+    "orders": 4.0,
+    "revenue": 249.47,
+    "unsubs": 0.0,
+    "bounce": 0.0036363636363636598,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "XN563S",
+     "name": "Redemption Reminder E1",
+     "tpl": "XgRMRm",
+     "stat": {
+      "open": 0.5182481751824818,
+      "click": 0.032846715328467155,
+      "ctor": 0.06338028169014084,
+      "cr": 0.014598540145985401,
+      "rpr": 0.9071636727272727,
+      "unsub": 0.0,
+      "aov": 62.3675025,
+      "delivery": 0.9963636363636363,
+      "recipients": 275.0,
+      "delivered": 274.0,
+      "opens": 142.0,
+      "clicks": 9.0,
+      "orders": 4.0,
+      "revenue": 249.47001,
+      "unsubs": 0.0,
+      "bounce": 0.0036363636363636598,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "WesLXe",
+   "name": "Review Request v4 Delivered (Xin đánh giá 5 ngày sau khi giao hàng)",
+   "status": "live",
+   "stat": {
+    "open": 0.38361266294227186,
+    "click": 0.01303538175046555,
+    "ctor": 0.03398058252427184,
+    "cr": 0.002793296089385475,
+    "rpr": 0.19196843082636955,
+    "unsub": 0.0037243947858473,
+    "aov": 68.91666666666667,
+    "delivery": 0.9972144846796658,
+    "recipients": 1077.0,
+    "delivered": 1074.0,
+    "opens": 412.0,
+    "clicks": 14.0,
+    "orders": 3.0,
+    "revenue": 206.75,
+    "unsubs": 4.0,
+    "bounce": 0.0027855153203342198,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "UYqFHY",
+     "name": "RR4 E1 review request",
+     "tpl": "YzgsJW",
+     "stat": {
+      "open": 0.38591549295774646,
+      "click": 0.018309859154929577,
+      "ctor": 0.04744525547445255,
+      "cr": 0.004225352112676056,
+      "rpr": 0.29078762306610406,
+      "unsub": 0.0028169014084507044,
+      "aov": 68.91666666666667,
+      "delivery": 0.9985935302390999,
+      "recipients": 711.0,
+      "delivered": 710.0,
+      "opens": 274.0,
+      "clicks": 13.0,
+      "orders": 3.0,
+      "revenue": 206.75,
+      "unsubs": 2.0,
+      "bounce": 0.0014064697609000865,
+      "spam": null
+     }
+    },
+    {
+     "id": "WGdiT5",
+     "name": "RR4 E2 reminder",
+     "tpl": "YuDcpy",
+     "stat": {
+      "open": 0.3791208791208791,
+      "click": 0.0027472527472527475,
+      "ctor": 0.007246376811594203,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.005494505494505495,
+      "aov": 0,
+      "delivery": 0.994535519125683,
+      "recipients": 366.0,
+      "delivered": 364.0,
+      "opens": 138.0,
+      "clicks": 1.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 2.0,
+      "bounce": 0.005464480874316946,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "VQDqX6",
+   "name": "BFCM Early Access Confirm v1 (Xác nhận đăng ký chờ BFCM)",
+   "status": "draft",
+   "stat": {
+    "open": 0.5614035087719298,
+    "click": 0.05263157894736842,
+    "ctor": 0.09375,
+    "cr": 0.03508771929824561,
+    "rpr": 3.5420689655172413,
+    "unsub": 0.0,
+    "aov": 102.72,
+    "delivery": 0.9827586206896551,
+    "recipients": 58.0,
+    "delivered": 57.0,
+    "opens": 32.0,
+    "clicks": 3.0,
+    "orders": 2.0,
+    "revenue": 205.44,
+    "unsubs": 0.0,
+    "bounce": 0.017241379310344862,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "TrcuPY",
+     "name": "BFCM Confirm E1 (Xác nhận)",
+     "tpl": null,
+     "stat": {
+      "open": 0.5614035087719298,
+      "click": 0.05263157894736842,
+      "ctor": 0.09375,
+      "cr": 0.03508771929824561,
+      "rpr": 3.5420689655172413,
+      "unsub": 0.0,
+      "aov": 102.72,
+      "delivery": 0.9827586206896551,
+      "recipients": 58.0,
+      "delivered": 57.0,
+      "opens": 32.0,
+      "clicks": 3.0,
+      "orders": 2.0,
+      "revenue": 205.44,
+      "unsubs": 0.0,
+      "bounce": 0.017241379310344862,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "QNmW9u",
+   "name": "Win-Back v2 (2026-07 segment-triggered)",
+   "status": "draft",
+   "stat": {
+    "open": 0.3983050847457627,
+    "click": 0.012711864406779662,
+    "ctor": 0.031914893617021274,
+    "cr": 0.00423728813559322,
+    "rpr": 0.4127426160337552,
+    "unsub": 0.006355932203389831,
+    "aov": 97.82,
+    "delivery": 0.9957805907172996,
+    "recipients": 474.0,
+    "delivered": 472.0,
+    "opens": 188.0,
+    "clicks": 6.0,
+    "orders": 2.0,
+    "revenue": 195.64,
+    "unsubs": 3.0,
+    "bounce": 0.00421940928270037,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "Y6QuEM",
+     "name": "Email #1",
+     "tpl": null,
+     "stat": {
+      "open": 0.3963963963963964,
+      "click": 0.013513513513513514,
+      "ctor": 0.03409090909090909,
+      "cr": 0.0045045045045045045,
+      "rpr": 0.43964044943820224,
+      "unsub": 0.006756756756756757,
+      "aov": 97.82,
+      "delivery": 0.9977528089887641,
+      "recipients": 445.0,
+      "delivered": 444.0,
+      "opens": 176.0,
+      "clicks": 6.0,
+      "orders": 2.0,
+      "revenue": 195.64,
+      "unsubs": 3.0,
+      "bounce": 0.0022471910112359383,
+      "spam": null
+     }
+    },
+    {
+     "id": "TZabkE",
+     "name": "Email #3",
+     "tpl": null,
+     "stat": {
+      "open": 0.5,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 0.9473684210526315,
+      "recipients": 19.0,
+      "delivered": 18.0,
+      "opens": 9.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.052631578947368474,
+      "spam": null
+     }
+    },
+    {
+     "id": "UcbWfy",
+     "name": "Email #2",
+     "tpl": null,
+     "stat": {
+      "open": 0.3,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 10.0,
+      "delivered": 10.0,
+      "opens": 3.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "ShzsTg",
+   "name": "Post-Purchase Cross-Sell v3 (2026-05-17 no-AB)",
+   "status": "draft",
+   "stat": {
+    "open": 0.4214659685863874,
+    "click": 0.010471204188481676,
+    "ctor": 0.024844720496894408,
+    "cr": 0.0017452006980802793,
+    "rpr": 0.10060104529616724,
+    "unsub": 0.0017452006980802793,
+    "aov": 57.745,
+    "delivery": 0.9982578397212544,
+    "recipients": 1148.0,
+    "delivered": 1146.0,
+    "opens": 483.0,
+    "clicks": 12.0,
+    "orders": 2.0,
+    "revenue": 115.49,
+    "unsubs": 2.0,
+    "bounce": 0.0017421602787456303,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "WXcNsG",
+     "name": "A3 —15 days (mid-wear, replenishment kickoff)",
+     "tpl": null,
+     "stat": {
+      "open": 0.3879310344827586,
+      "click": 0.0028735632183908046,
+      "ctor": 0.007407407407407408,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0028735632183908046,
+      "aov": 0,
+      "delivery": 0.997134670487106,
+      "recipients": 349.0,
+      "delivered": 348.0,
+      "opens": 135.0,
+      "clicks": 1.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 1.0,
+      "bounce": 0.002865329512893977,
+      "spam": null
+     }
+    },
+    {
+     "id": "XvAAHV",
+     "name": "A4 — T+24 days (end-of-wear, urgency)",
+     "tpl": null,
+     "stat": {
+      "open": 0.42318840579710143,
+      "click": 0.008695652173913044,
+      "ctor": 0.02054794520547945,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 345.0,
+      "delivered": 345.0,
+      "opens": 146.0,
+      "clicks": 3.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "ScWcxS",
+     "name": "A2 — T+12 days (after expected delivery)",
+     "tpl": null,
+     "stat": {
+      "open": 0.4537037037037037,
+      "click": 0.037037037037037035,
+      "ctor": 0.08163265306122448,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 0.9908256880733946,
+      "recipients": 109.0,
+      "delivered": 108.0,
+      "opens": 49.0,
+      "clicks": 4.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.00917431192660545,
+      "spam": null
+     }
+    },
+    {
+     "id": "QSgQXe",
+     "name": "B4 — T+24 days",
+     "tpl": null,
+     "stat": {
+      "open": 0.42990654205607476,
+      "click": 0.009345794392523364,
+      "ctor": 0.021739130434782608,
+      "cr": 0.009345794392523364,
+      "rpr": 0.332803738317757,
+      "unsub": 0.0,
+      "aov": 35.61,
+      "delivery": 1.0,
+      "recipients": 107.0,
+      "delivered": 107.0,
+      "opens": 46.0,
+      "clicks": 1.0,
+      "orders": 1.0,
+      "revenue": 35.61,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "Y8BDky",
+     "name": "B3 — T+15 days",
+     "tpl": null,
+     "stat": {
+      "open": 0.46,
+      "click": 0.02,
+      "ctor": 0.043478260869565216,
+      "cr": 0.01,
+      "rpr": 0.7988,
+      "unsub": 0.01,
+      "aov": 79.88,
+      "delivery": 1.0,
+      "recipients": 100.0,
+      "delivered": 100.0,
+      "opens": 46.0,
+      "clicks": 2.0,
+      "orders": 1.0,
+      "revenue": 79.88,
+      "unsubs": 1.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "VMMXyQ",
+     "name": "B2 — T+12 days",
+     "tpl": null,
+     "stat": {
+      "open": 0.38095238095238093,
+      "click": 0.015873015873015872,
+      "ctor": 0.041666666666666664,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 63.0,
+      "delivered": 63.0,
+      "opens": 24.0,
+      "clicks": 1.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "X3Q4N6",
+     "name": "BRANCH B — Repeat buyer",
+     "tpl": null,
+     "stat": {
+      "open": 0.44,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 50.0,
+      "delivered": 50.0,
+      "opens": 22.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "XER7qH",
+     "name": "BRANCH A — First-time buyer",
+     "tpl": null,
+     "stat": {
+      "open": 0.6,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 25.0,
+      "delivered": 25.0,
+      "opens": 15.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "WW8wfv",
+   "name": "BFCM26 | F5 | Day 3 holiday favorites | DRAFT",
+   "status": "draft",
+   "stat": {
+    "open": 0.29375,
+    "click": 0.0,
+    "ctor": 0.0,
+    "cr": 0.00625,
+    "rpr": 0.61525,
+    "unsub": 0.0,
+    "aov": 98.44,
+    "delivery": 1.0,
+    "recipients": 160.0,
+    "delivered": 160.0,
+    "opens": 47.0,
+    "clicks": 0.0,
+    "orders": 1.0,
+    "revenue": 98.44,
+    "unsubs": 0.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "Wj7tCS",
+     "name": "F5 Find your holiday favorite",
+     "tpl": null,
+     "stat": {
+      "open": 0.29375,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.00625,
+      "rpr": 0.61525,
+      "unsub": 0.0,
+      "aov": 98.44,
+      "delivery": 1.0,
+      "recipients": 160.0,
+      "delivered": 160.0,
+      "opens": 47.0,
+      "clicks": 0.0,
+      "orders": 1.0,
+      "revenue": 98.44,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "TVeg49",
+   "name": "Review Request v3 Bridge (Xin đánh giá cho đơn gửi trước 27/10, tắt khoảng 25/11)",
+   "status": "live",
+   "stat": {
+    "open": 0.3721461187214612,
+    "click": 0.00684931506849315,
+    "ctor": 0.018404907975460124,
+    "cr": 0.00228310502283105,
+    "rpr": 0.15210045662100458,
+    "unsub": 0.0,
+    "aov": 66.62,
+    "delivery": 1.0,
+    "recipients": 438.0,
+    "delivered": 438.0,
+    "opens": 163.0,
+    "clicks": 3.0,
+    "orders": 1.0,
+    "revenue": 66.62,
+    "unsubs": 0.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "VHE9yC",
+     "name": "RR3b E1 review request (delivered)",
+     "tpl": "Xw6357",
+     "stat": {
+      "open": 0.3741496598639456,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 294.0,
+      "delivered": 294.0,
+      "opens": 110.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "RvMjV3",
+     "name": "RR3b E2 reminder (delivered)",
+     "tpl": "Tiddrw",
+     "stat": {
+      "open": 0.3680555555555556,
+      "click": 0.020833333333333332,
+      "ctor": 0.05660377358490566,
+      "cr": 0.006944444444444444,
+      "rpr": 0.46263888888888893,
+      "unsub": 0.0,
+      "aov": 66.62,
+      "delivery": 1.0,
+      "recipients": 144.0,
+      "delivered": 144.0,
+      "opens": 53.0,
+      "clicks": 3.0,
+      "orders": 1.0,
+      "revenue": 66.62,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "SWnZTg",
+   "name": "[NHAP] Xmas delay apology don 01-10/12 - event ngay 5, trang thai Handora app+Shipora",
+   "status": "draft",
+   "stat": {
+    "open": 0.8103448275862069,
+    "click": 0.09770114942528736,
+    "ctor": 0.12056737588652482,
+    "cr": 0.005747126436781609,
+    "rpr": 0.24480000000000002,
+    "unsub": 0.0,
+    "aov": 42.84,
+    "delivery": 0.9942857142857143,
+    "recipients": 175.0,
+    "delivered": 174.0,
+    "opens": 141.0,
+    "clicks": 17.0,
+    "orders": 1.0,
+    "revenue": 42.84,
+    "unsubs": 0.0,
+    "bounce": 0.005714285714285672,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "WsBwyQ",
+     "name": "A - chua roi xuong (app+Shipora)",
+     "tpl": null,
+     "stat": {
+      "open": 0.8057553956834532,
+      "click": 0.007194244604316547,
+      "ctor": 0.008928571428571428,
+      "cr": 0.007194244604316547,
+      "rpr": 0.30600000000000005,
+      "unsub": 0.0,
+      "aov": 42.84,
+      "delivery": 0.9928571428571429,
+      "recipients": 140.0,
+      "delivered": 139.0,
+      "opens": 112.0,
+      "clicks": 1.0,
+      "orders": 1.0,
+      "revenue": 42.84,
+      "unsubs": 0.0,
+      "bounce": 0.0071428571428571175,
+      "spam": null
+     }
+    },
+    {
+     "id": "RGkUE2",
+     "name": "B - da roi xuong (app+Shipora)",
+     "tpl": null,
+     "stat": {
+      "open": 0.8285714285714286,
+      "click": 0.45714285714285713,
+      "ctor": 0.5517241379310345,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 35.0,
+      "delivered": 35.0,
+      "opens": 29.0,
+      "clicks": 16.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "TmKyQg",
+   "name": "Replenishment v2 (Nhắc mua lại, chia nhánh theo số bộ, giữ 10% đối chứng)",
+   "status": "live",
+   "stat": {
+    "open": 0.3247422680412371,
+    "click": 0.0,
+    "ctor": 0.0,
+    "cr": 0.0,
+    "rpr": 0.0,
+    "unsub": 0.005154639175257732,
+    "aov": 0,
+    "delivery": 1.0,
+    "recipients": 194.0,
+    "delivered": 194.0,
+    "opens": 63.0,
+    "clicks": 0.0,
+    "orders": 0.0,
+    "revenue": 0.0,
+    "unsubs": 1.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "RuGqYp",
+     "name": "A E2 social proof",
+     "tpl": "Th8iuS",
+     "stat": {
+      "open": 0.32967032967032966,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 91.0,
+      "delivered": 91.0,
+      "opens": 30.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "WRY5vQ",
+     "name": "B E2 social proof",
+     "tpl": "QRFnmL",
+     "stat": {
+      "open": 0.34177215189873417,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.012658227848101266,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 79.0,
+      "delivered": 79.0,
+      "opens": 27.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 1.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "SE7fSf",
+     "name": "C E2 social proof",
+     "tpl": "Usx9nJ",
+     "stat": {
+      "open": 0.35714285714285715,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 14.0,
+      "delivered": 14.0,
+      "opens": 5.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "VBVYgA",
+     "name": "A E3B care guide",
+     "tpl": "Rq5aCZ",
+     "stat": {
+      "open": 0.1111111111111111,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 9.0,
+      "delivered": 9.0,
+      "opens": 1.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    },
+    {
+     "id": "WMkPas",
+     "name": "B E3B care guide",
+     "tpl": "YzLGEV",
+     "stat": {
+      "open": 0.0,
+      "click": 0.0,
+      "ctor": 0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 1.0,
+      "delivered": 1.0,
+      "opens": 0.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "VEUs4H",
+   "name": "Abandoned Search v1 (2026-07)",
+   "status": "draft",
+   "stat": {
+    "open": 0.32432432432432434,
+    "click": 0.0,
+    "ctor": 0.0,
+    "cr": 0.0,
+    "rpr": 0.0,
+    "unsub": 0.0,
+    "aov": 0,
+    "delivery": 1.0,
+    "recipients": 37.0,
+    "delivered": 37.0,
+    "opens": 12.0,
+    "clicks": 0.0,
+    "orders": 0.0,
+    "revenue": 0.0,
+    "unsubs": 0.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "TgVKAA",
+     "name": "Email #1",
+     "tpl": null,
+     "stat": {
+      "open": 0.32432432432432434,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 37.0,
+      "delivered": 37.0,
+      "opens": 12.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "XrsLHH",
+   "name": "Review Care v1 (Chăm sóc đánh giá 1 đến 3 sao)",
+   "status": "live",
+   "stat": {
+    "open": 0.5555555555555556,
+    "click": 0.0,
+    "ctor": 0.0,
+    "cr": 0.0,
+    "rpr": 0.0,
+    "unsub": 0.0,
+    "aov": 0,
+    "delivery": 1.0,
+    "recipients": 9.0,
+    "delivered": 9.0,
+    "opens": 5.0,
+    "clicks": 0.0,
+    "orders": 0.0,
+    "revenue": 0.0,
+    "unsubs": 0.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "VypCRQ",
+     "name": "Care E1 low rating",
+     "tpl": "RkwPef",
+     "stat": {
+      "open": 0.5555555555555556,
+      "click": 0.0,
+      "ctor": 0.0,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 9.0,
+      "delivered": 9.0,
+      "opens": 5.0,
+      "clicks": 0.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "TqpW6p",
+   "name": "Loyalty Birthday Reward v1 (Quà sinh nhật)",
+   "status": "live",
+   "stat": {
+    "open": 0.8333333333333334,
+    "click": 0.3333333333333333,
+    "ctor": 0.4,
+    "cr": 0.0,
+    "rpr": 0.0,
+    "unsub": 0.0,
+    "aov": 0,
+    "delivery": 1.0,
+    "recipients": 6.0,
+    "delivered": 6.0,
+    "opens": 5.0,
+    "clicks": 2.0,
+    "orders": 0.0,
+    "revenue": 0.0,
+    "unsubs": 0.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "messages": [
+    {
+     "id": "WZfH7m",
+     "name": "Birthday Reward email",
+     "tpl": "QYWZXh",
+     "stat": {
+      "open": 0.8333333333333334,
+      "click": 0.3333333333333333,
+      "ctor": 0.4,
+      "cr": 0.0,
+      "rpr": 0.0,
+      "unsub": 0.0,
+      "aov": 0,
+      "delivery": 1.0,
+      "recipients": 6.0,
+      "delivered": 6.0,
+      "opens": 5.0,
+      "clicks": 2.0,
+      "orders": 0.0,
+      "revenue": 0.0,
+      "unsubs": 0.0,
+      "bounce": 0.0,
+      "spam": null
+     }
+    }
+   ]
+  }
+ ],
+ "mails": [
+  {
+   "id": "camp-01M92SMM",
+   "kind": "camp",
+   "name": "12-21 WIN-A2",
+   "subject": "Cozy sets that last",
+   "preheader": "2 to 4 weeks of wear. Up to 30% off 5+ sets.",
+   "status": "approved",
+   "status_note": "Owner duyệt · chờ 2026-12-21",
+   "used": [
+    {
+     "type": "Camp",
+     "name": "12-21 WIN-A2",
+     "when": "2026-12-21"
+    }
+   ],
+   "tpl": "SW77bi",
+   "img": "camp-WIN-A2.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [
+    "HND | T2 Khách ấm | mở mail 30 ngày hoặc click 60 ngày, chưa vào T1"
+   ],
+   "exclude": [
+    "HND | T1 Khách nóng | click, xem SP, thêm giỏ hoặc mua trong 30 ngày",
+    "HND | Trần: đã nhận ≥2 campaign email trong 7 ngày",
+    "HND — Suppress (unengaged — always exclude)",
+    "HND | VIP và Club còn tương tác | click hoặc mua trong 90 ngày",
+    "HND | Sunset Completed Unengaged (Đã qua Sunset vẫn không tương tác, loại khỏi campaign)"
+   ],
+   "stat": null,
+   "history": [
+    {
+     "at": "2026-12-17T18:23:15",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "SW77bi-12171822.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "camp-01M92SMD",
+   "kind": "camp",
+   "name": "12-21 CAP-A1",
+   "subject": "Capricorn season starts Dec 22",
+   "preheader": "Golden, glossy, ready for winter.",
+   "status": "approved",
+   "status_note": "Owner duyệt · chờ 2026-12-21",
+   "used": [
+    {
+     "type": "Camp",
+     "name": "12-21 CAP-A1",
+     "when": "2026-12-21"
+    }
+   ],
+   "tpl": "RDsKKb",
+   "img": "camp-CAP-A1.jpg",
+   "ref": {
+    "key": "glamnetic/glamnetic-2026-wrapped-64Q-ZeTDnokouXgw",
+    "label": "Wrapped list"
+   },
+   "family": "cap",
+   "audience": [
+    "HND | T1 Khách nóng | click, xem SP, thêm giỏ hoặc mua trong 30 ngày",
+    "HND | VIP và Club còn tương tác | click hoặc mua trong 90 ngày"
+   ],
+   "exclude": [
+    "HND — Suppress (unengaged — always exclude)",
+    "HND | Trần: đã nhận ≥3 campaign email trong 7 ngày",
+    "HND | Sunset Completed Unengaged (Đã qua Sunset vẫn không tương tác, loại khỏi campaign)"
+   ],
+   "stat": null,
+   "history": [
+    {
+     "at": "2026-12-17T18:22:19",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "RDsKKb-12171820.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "camp-01M9MF0H",
+   "kind": "camp",
+   "name": "12-19 P1-A-T2-AU",
+   "subject": "Pink hearts, painted by hand",
+   "preheader": "Valentine sets, hand painted. Up to 30% off 5+ sets.",
+   "status": "approved",
+   "status_note": "Owner duyệt · chờ 2026-12-19",
+   "used": [
+    {
+     "type": "Camp",
+     "name": "12-19 P1-A-T2-AU",
+     "when": "2026-12-19"
+    }
+   ],
+   "tpl": "VEnU29",
+   "img": "camp-P1-A-T2-AU.jpg",
+   "ref": {
+    "key": "glamnetic/a-new-season-of-glam-icons-is-here-Yb4n2NSETmBTXAFC",
+    "label": "Hero lớn + lưới SP"
+   },
+   "family": "hero",
+   "audience": [
+    "AU | Engaged (Khách Úc gửi được mail, đã mua hoặc mở/click 90 ngày)",
+    "HND | T2 Khách ấm | mở mail 30 ngày hoặc click 60 ngày, chưa vào T1"
+   ],
+   "exclude": [
+    "HND | Trần: đã nhận ≥2 campaign email trong 7 ngày",
+    "HND — Suppress (unengaged — always exclude)",
+    "HND | Sunset Completed Unengaged (Đã qua Sunset vẫn không tương tác, loại khỏi campaign)"
+   ],
+   "stat": null,
+   "history": []
+  },
+  {
+   "id": "camp-01M8RGH3",
+   "kind": "camp",
+   "name": "12-19 P1-A",
+   "subject": "Pink hearts, painted by hand",
+   "preheader": "Valentine sets, hand painted. Up to 30% off 5+ sets.",
+   "status": "approved",
+   "status_note": "Owner duyệt · chờ 2026-12-19",
+   "used": [
+    {
+     "type": "Camp",
+     "name": "12-19 P1-A",
+     "when": "2026-12-19"
+    }
+   ],
+   "tpl": "XStRT5",
+   "img": "camp-P1-A.jpg",
+   "ref": {
+    "key": "glamnetic/a-new-season-of-glam-icons-is-here-Yb4n2NSETmBTXAFC",
+    "label": "Hero lớn + lưới SP"
+   },
+   "family": "hero",
+   "audience": [
+    "HND | T1 Khách nóng | click, xem SP, thêm giỏ hoặc mua trong 30 ngày",
+    "HND | VIP và Club còn tương tác | click hoặc mua trong 90 ngày"
+   ],
+   "exclude": [
+    "HND — Suppress (unengaged — always exclude)",
+    "HND | Trần: đã nhận ≥3 campaign email trong 7 ngày",
+    "HND | Sunset Completed Unengaged (Đã qua Sunset vẫn không tương tác, loại khỏi campaign)"
+   ],
+   "stat": null,
+   "history": [
+    {
+     "at": "2026-12-17T19:50:46",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "XStRT5-12171949.html"
+    },
+    {
+     "at": "2026-12-17T21:02:50",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "XStRT5-12172101.html"
+    },
+    {
+     "at": "2026-12-17T21:05:52",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "XStRT5-12172105.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "camp-01M9MCC0",
+   "kind": "camp",
+   "name": "12-18 LNY-W1",
+   "subject": "Find your Lunar New Year set",
+   "preheader": "New hand painted sets. Swap size free within 30 days.",
+   "status": "approved",
+   "status_note": "Owner duyệt · chờ 2026-12-18",
+   "used": [
+    {
+     "type": "Camp",
+     "name": "12-18 LNY-W1",
+     "when": "2026-12-18"
+    }
+   ],
+   "tpl": "XWVPGV",
+   "img": "camp-LNY-W1.jpg",
+   "ref": {
+    "key": "glamnetic/a-new-season-of-glam-icons-is-here-Yb4n2NSETmBTXAFC",
+    "label": "Hero lớn + lưới SP"
+   },
+   "family": "hero",
+   "audience": [
+    "HND | L2 Mua 1 lần rồi im | 1 đơn, đã quá 60 ngày"
+   ],
+   "exclude": [
+    "HND | Trần: đã nhận ≥2 campaign email trong 7 ngày",
+    "HND — Suppress (unengaged — always exclude)",
+    "HND | Sunset Completed Unengaged (Đã qua Sunset vẫn không tương tác, loại khỏi campaign)"
+   ],
+   "stat": null,
+   "history": []
+  },
+  {
+   "id": "camp-01M9MCBC",
+   "kind": "camp",
+   "name": "12-17 AQUA-C1",
+   "subject": "Pantone 2027 Aqua Splash is here",
+   "preheader": "Three new aqua sets. Buy 2 Get 1 Free.",
+   "status": "running",
+   "status_note": "Đang gửi",
+   "used": [
+    {
+     "type": "Camp",
+     "name": "12-17 AQUA-C1",
+     "when": "2026-12-17"
+    }
+   ],
+   "tpl": "Sha9Wr",
+   "img": null,
+   "ref": {
+    "key": "glamnetic/a-new-season-of-glam-icons-is-here-Yb4n2NSETmBTXAFC",
+    "label": "Hero lớn + lưới SP"
+   },
+   "family": "hero",
+   "audience": [
+    "HND | T3b Nguội 90–120 ngày | có tương tác 90–120 ngày trước, không tương tác/mua 90 ngày gần đây",
+    "HND | T3 Khách nguội | có tương tác từ 31 đến 90 ngày trước"
+   ],
+   "exclude": [
+    "HND | Trần: đã nhận ≥2 campaign email trong 7 ngày",
+    "HND — Suppress (unengaged — always exclude)",
+    "HND | Sunset Completed Unengaged (Đã qua Sunset vẫn không tương tác, loại khỏi campaign)"
+   ],
+   "stat": null,
+   "history": []
+  },
+  {
+   "id": "flow-WiJ264",
+   "kind": "flow",
+   "name": "Email 4 — Day 6 — Wearers / Social proof",
+   "subject": "3 weeks, not a chip",
+   "preheader": "Real reviews from real customers. 10% still on.",
+   "status": "approved",
+   "status_note": "Owner duyệt · đã đẩy thiết kế mới 17/12",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Welcome Series v4",
+     "when": "live"
+    }
+   ],
+   "tpl": "Y79TAx",
+   "img": "flow-Y79TAx.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.26892573900504685,
+    "click": 0.006488824801730353,
+    "ctor": 0.024128686327077747,
+    "cr": 0.0,
+    "rpr": 0.0,
+    "unsub": 0.003604902667627974,
+    "aov": 0,
+    "delivery": 0.9971243709561467,
+    "recipients": 1391.0,
+    "delivered": 1387.0,
+    "opens": 373.0,
+    "clicks": 9.0,
+    "orders": 0.0,
+    "revenue": 0.0,
+    "unsubs": 5.0,
+    "bounce": 0.0028756290438533005,
+    "spam": null
+   },
+   "history": [
+    {
+     "at": "2026-12-17T18:26:45",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "Y79TAx-12171826.html"
+    },
+    {
+     "at": "2026-12-17T19:35:13",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "Y79TAx-12171934.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "flow-S6Rcst",
+   "kind": "flow",
+   "name": "Email 5 — Day 10 — Last call",
+   "subject": "One last note about your 10%",
+   "preheader": "Your WELCOME10 still works whenever you’re ready.",
+   "status": "approved",
+   "status_note": "Owner duyệt · đã đẩy thiết kế mới 17/12",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Welcome Series v4",
+     "when": "live"
+    }
+   ],
+   "tpl": "TTh5WW",
+   "img": "flow-TTh5WW.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.2990936555891239,
+    "click": 0.0030211480362537764,
+    "ctor": 0.010101010101010102,
+    "cr": 0.0007552870090634441,
+    "rpr": 0.05457013574660633,
+    "unsub": 0.0037764350453172208,
+    "aov": 72.36,
+    "delivery": 0.9984917043740573,
+    "recipients": 1326.0,
+    "delivered": 1324.0,
+    "opens": 396.0,
+    "clicks": 4.0,
+    "orders": 1.0,
+    "revenue": 72.36,
+    "unsubs": 5.0,
+    "bounce": 0.0015082956259426794,
+    "spam": null
+   },
+   "history": [
+    {
+     "at": "2026-12-17T18:36:56",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "TTh5WW-12171836.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "flow-V2QNXi",
+   "kind": "flow",
+   "name": "AC A2 10% (T+23h)",
+   "subject": "Here’s 10% off your set",
+   "preheader": "Your cart is saved. CART10 applies when you tap.",
+   "status": "keep",
+   "status_note": "Giữ bản cũ hiệu quả (KEEP)",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Abandoned Cart v2",
+     "when": "live"
+    }
+   ],
+   "tpl": "WPgGtM",
+   "img": "flow-WPgGtM.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.3313782991202346,
+    "click": 0.015640273704789834,
+    "ctor": 0.0471976401179941,
+    "cr": 0.011730205278592375,
+    "rpr": 0.9350048496605238,
+    "unsub": 0.002932551319648094,
+    "aov": 80.3325,
+    "delivery": 0.9922405431619786,
+    "recipients": 1031.0,
+    "delivered": 1023.0,
+    "opens": 339.0,
+    "clicks": 16.0,
+    "orders": 12.0,
+    "revenue": 963.99,
+    "unsubs": 3.0,
+    "bounce": 0.007759456838021372,
+    "spam": null
+   },
+   "history": []
+  },
+  {
+   "id": "flow-QNXZjH",
+   "kind": "flow",
+   "name": "AC A3 15% final (T+71h)",
+   "subject": "Our best offer on your cart: 15% off",
+   "preheader": "CART15 applies when you tap.",
+   "status": "keep",
+   "status_note": "Giữ bản cũ hiệu quả (KEEP)",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Abandoned Cart v2",
+     "when": "live"
+    }
+   ],
+   "tpl": "SBpSQc",
+   "img": "flow-SBpSQc.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.3289630512514899,
+    "click": 0.015494636471990465,
+    "ctor": 0.04710144927536232,
+    "cr": 0.017878426698450536,
+    "rpr": 1.537035714285714,
+    "unsub": 0.0011918951132300357,
+    "aov": 86.074,
+    "delivery": 0.9988095238095238,
+    "recipients": 840.0,
+    "delivered": 839.0,
+    "opens": 276.0,
+    "clicks": 13.0,
+    "orders": 15.0,
+    "revenue": 1291.11,
+    "unsubs": 1.0,
+    "bounce": 0.0011904761904761862,
+    "spam": null
+   },
+   "history": []
+  },
+  {
+   "id": "flow-Xwvk2V",
+   "kind": "flow",
+   "name": "B2",
+   "subject": "Wondering about fit? Start here",
+   "preheader": "Find your size in about a minute.",
+   "status": "running",
+   "status_note": "Đang chạy",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Browse Abandonment v1",
+     "when": "live"
+    }
+   ],
+   "tpl": "Xab7NB",
+   "img": "flow-Xab7NB.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.3084610259826782,
+    "click": 0.019320453031312457,
+    "ctor": 0.06263498920086392,
+    "cr": 0.004663557628247834,
+    "rpr": 0.3768924369189907,
+    "unsub": 0.003997335109926716,
+    "aov": 81.08571571428571,
+    "delivery": 0.9966799468791501,
+    "recipients": 1506.0,
+    "delivered": 1501.0,
+    "opens": 463.0,
+    "clicks": 29.0,
+    "orders": 7.0,
+    "revenue": 567.60001,
+    "unsubs": 6.0,
+    "bounce": 0.0033200531208499307,
+    "spam": null
+   },
+   "history": []
+  },
+  {
+   "id": "flow-TiCwpk",
+   "kind": "flow",
+   "name": "B3",
+   "subject": "A little 10% nudge on the one you liked",
+   "preheader": "Tap the code and it applies at checkout.",
+   "status": "keep",
+   "status_note": "Giữ bản cũ hiệu quả (KEEP)",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Browse Abandonment v1",
+     "when": "live"
+    }
+   ],
+   "tpl": "RGgcVL",
+   "img": "flow-RGgcVL.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.37177121771217714,
+    "click": 0.011992619926199263,
+    "ctor": 0.03225806451612903,
+    "cr": 0.007380073800738007,
+    "rpr": 0.8266117216117216,
+    "unsub": 0.0009225092250922509,
+    "aov": 112.8325,
+    "delivery": 0.9926739926739927,
+    "recipients": 1092.0,
+    "delivered": 1084.0,
+    "opens": 403.0,
+    "clicks": 13.0,
+    "orders": 8.0,
+    "revenue": 902.66,
+    "unsubs": 1.0,
+    "bounce": 0.0073260073260073,
+    "spam": null
+   },
+   "history": []
+  },
+  {
+   "id": "flow-QTMWSi",
+   "kind": "flow",
+   "name": "Email #1",
+   "subject": "Here’s 15% off your next set",
+   "preheader": "A thank you for your first order.",
+   "status": "running",
+   "status_note": "Đang chạy",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Second Purchase v1",
+     "when": "live"
+    }
+   ],
+   "tpl": "T78S6i",
+   "img": "flow-T78S6i.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.43037974683544306,
+    "click": 0.010710808179162609,
+    "ctor": 0.024886877828054297,
+    "cr": 0.0038948393378773127,
+    "rpr": 0.4567735762876579,
+    "unsub": 0.0019474196689386564,
+    "aov": 117.5050025,
+    "delivery": 0.9980563654033042,
+    "recipients": 1029.0,
+    "delivered": 1027.0,
+    "opens": 442.0,
+    "clicks": 11.0,
+    "orders": 4.0,
+    "revenue": 470.02001,
+    "unsubs": 2.0,
+    "bounce": 0.0019436345966957758,
+    "spam": null
+   },
+   "history": []
+  },
+  {
+   "id": "flow-VLtPd5",
+   "kind": "flow",
+   "name": "Email #2",
+   "subject": "Your points are waiting, {{ first_name|default:'there' }}",
+   "preheader": "Every $1 earns 5 points. Here’s what they unlock.",
+   "status": "approved",
+   "status_note": "Owner duyệt · đã đẩy thiết kế mới 17/12",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Second Purchase v1",
+     "when": "live"
+    }
+   ],
+   "tpl": "VShzDb",
+   "img": "flow-VShzDb.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.4373522458628842,
+    "click": 0.018912529550827423,
+    "ctor": 0.043243243243243246,
+    "cr": 0.0035460992907801418,
+    "rpr": 0.3731560283687943,
+    "unsub": 0.001182033096926714,
+    "aov": 105.23,
+    "delivery": 1.0,
+    "recipients": 846.0,
+    "delivered": 846.0,
+    "opens": 370.0,
+    "clicks": 16.0,
+    "orders": 3.0,
+    "revenue": 315.69,
+    "unsubs": 1.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "history": [
+    {
+     "at": "2026-12-17T18:27:44",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "VShzDb-12171826.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "flow-S4C3CL",
+   "kind": "flow",
+   "name": "Email #3",
+   "subject": "Your 15% is still here",
+   "preheader": "Last reminder. Your 15% is still here.",
+   "status": "running",
+   "status_note": "Đang chạy",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Second Purchase v1",
+     "when": "live"
+    }
+   ],
+   "tpl": "YmLL2N",
+   "img": "flow-YmLL2N.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.4094955489614243,
+    "click": 0.010385756676557863,
+    "ctor": 0.025362318840579712,
+    "cr": 0.002967359050445104,
+    "rpr": 0.27183976261127596,
+    "unsub": 0.005934718100890208,
+    "aov": 91.61,
+    "delivery": 1.0,
+    "recipients": 674.0,
+    "delivered": 674.0,
+    "opens": 276.0,
+    "clicks": 7.0,
+    "orders": 2.0,
+    "revenue": 183.22,
+    "unsubs": 4.0,
+    "bounce": 0.0,
+    "spam": null
+   },
+   "history": []
+  },
+  {
+   "id": "flow-RQXqcQ",
+   "kind": "flow",
+   "name": "G2",
+   "subject": "{{ first_name|default:'there' }}, before we go quiet",
+   "preheader": "Here’s what you’d miss, plus 15% off.",
+   "status": "approved",
+   "status_note": "Owner duyệt · đã đẩy thiết kế mới 17/12",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Sunset Re-engagement v2",
+     "when": "live"
+    }
+   ],
+   "tpl": "VrPbdN",
+   "img": "flow-VrPbdN.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.3132530120481928,
+    "click": 0.012048192771084338,
+    "ctor": 0.038461538461538464,
+    "cr": 0.0015060240963855422,
+    "rpr": 0.06496257485029941,
+    "unsub": 0.0007530120481927711,
+    "aov": 43.395,
+    "delivery": 0.9940119760479041,
+    "recipients": 1336.0,
+    "delivered": 1328.0,
+    "opens": 416.0,
+    "clicks": 16.0,
+    "orders": 2.0,
+    "revenue": 86.79,
+    "unsubs": 1.0,
+    "bounce": 0.005988023952095856,
+    "spam": null
+   },
+   "history": [
+    {
+     "at": "2026-12-17T18:36:51",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "VrPbdN-12171836.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "flow-UPGy2r",
+   "kind": "flow",
+   "name": "Points Earned email",
+   "subject": "You just earned {{ event.points_change }} points",
+   "preheader": "Here’s what your points unlock.",
+   "status": "approved",
+   "status_note": "Owner duyệt · đã đẩy thiết kế mới 17/12",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Loyalty Points Earned v1",
+     "when": "live"
+    }
+   ],
+   "tpl": "WC8rwU",
+   "img": "flow-WC8rwU.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.6197666437886067,
+    "click": 0.05422100205902539,
+    "ctor": 0.08748615725359911,
+    "cr": 0.0061770761839396015,
+    "rpr": 0.3760616506849315,
+    "unsub": 0.004804392587508579,
+    "aov": 61.00555666666667,
+    "delivery": 0.9979452054794521,
+    "recipients": 1460.0,
+    "delivered": 1457.0,
+    "opens": 903.0,
+    "clicks": 79.0,
+    "orders": 9.0,
+    "revenue": 549.05001,
+    "unsubs": 7.0,
+    "bounce": 0.002054794520547909,
+    "spam": null
+   },
+   "history": [
+    {
+     "at": "2026-12-17T18:27:43",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "WC8rwU-12171827.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "flow-V5CHGp",
+   "kind": "flow",
+   "name": "WB2 E1 Points and new (E1, điểm và hàng mới)",
+   "subject": "{% if person|lookup:'Smile Points Balance' %}{% if first_name %}{{ first_name }}, you{% else %}You{% endif %} still have points to spend{% else %}{% if first_name %}{{ first_name }}, it’s{% else %}It’s{% endif %} been a while{% endif %}",
+   "preheader": "New hand painted sets since your last order.",
+   "status": "approved",
+   "status_note": "Owner duyệt · đã đẩy thiết kế mới 17/12",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Win-Back Stage 2 v1",
+     "when": "live"
+    }
+   ],
+   "tpl": "WS4BcS",
+   "img": "flow-WS4BcS.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.49607329842931935,
+    "click": 0.014397905759162303,
+    "ctor": 0.029023746701846966,
+    "cr": 0.002617801047120419,
+    "rpr": 0.1439947780678851,
+    "unsub": 0.003926701570680628,
+    "aov": 55.15,
+    "delivery": 0.9973890339425587,
+    "recipients": 766.0,
+    "delivered": 764.0,
+    "opens": 379.0,
+    "clicks": 11.0,
+    "orders": 2.0,
+    "revenue": 110.3,
+    "unsubs": 3.0,
+    "bounce": 0.0026109660574412663,
+    "spam": null
+   },
+   "history": [
+    {
+     "at": "2026-12-17T18:26:59",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "WS4BcS-12171826.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "flow-SEbMzh",
+   "kind": "flow",
+   "name": "WB2 E2 15% off (E2, giảm 15%)",
+   "subject": "It’s been a while. Here’s 15% off",
+   "preheader": "Any hand painted set. Tap the code to apply.",
+   "status": "approved",
+   "status_note": "Owner duyệt · đã đẩy thiết kế mới 17/12",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Win-Back Stage 2 v1",
+     "when": "live"
+    }
+   ],
+   "tpl": "UsBF5L",
+   "img": "flow-UsBF5L.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.4623955431754875,
+    "click": 0.002785515320334262,
+    "ctor": 0.006024096385542169,
+    "cr": 0.001392757660167131,
+    "rpr": 0.20466019417475728,
+    "unsub": 0.0,
+    "aov": 147.56,
+    "delivery": 0.9958391123439667,
+    "recipients": 721.0,
+    "delivered": 718.0,
+    "opens": 332.0,
+    "clicks": 2.0,
+    "orders": 1.0,
+    "revenue": 147.56,
+    "unsubs": 0.0,
+    "bounce": 0.004160887656033285,
+    "spam": null
+   },
+   "history": [
+    {
+     "at": "2026-12-17T18:37:12",
+     "note": "Đẩy thiết kế mới (DSG1217) lên Klaviyo — bản cũ đã backup",
+     "backup": "UsBF5L-12171836.html"
+    },
+    {
+     "at": "trước 17/12",
+     "note": "Bản cũ (backup HTML, giữ để đối chiếu)",
+     "backup": null
+    }
+   ]
+  },
+  {
+   "id": "flow-WLSu92",
+   "kind": "flow",
+   "name": "WB3.1 E2b offer + UGC (no click)",
+   "subject": "See how our customers style theirs",
+   "preheader": "Real sets, real hands, and your 15% is inside.",
+   "status": "running",
+   "status_note": "Đang chạy",
+   "used": [
+    {
+     "type": "Flow",
+     "name": "Win-Back v3.1",
+     "when": "live"
+    }
+   ],
+   "tpl": "YzimDv",
+   "img": "flow-YzimDv.jpg",
+   "ref": {
+    "key": "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB",
+    "label": "Basic (collage 4 ảnh)"
+   },
+   "family": "basic",
+   "audience": [],
+   "exclude": [],
+   "stat": {
+    "open": 0.45,
+    "click": 0.008333333333333333,
+    "ctor": 0.018518518518518517,
+    "cr": 0.005555555555555556,
+    "rpr": 0.5173480662983425,
+    "unsub": 0.002777777777777778,
+    "aov": 93.64,
+    "delivery": 0.994475138121547,
+    "recipients": 362.0,
+    "delivered": 360.0,
+    "opens": 162.0,
+    "clicks": 3.0,
+    "orders": 2.0,
+    "revenue": 187.28,
+    "unsubs": 1.0,
+    "bounce": 0.0055248618784530246,
+    "spam": null
+   },
+   "history": []
+  }
+ ],
+ "segments": [
+  {
+   "id": "XmY2Pb",
+   "name": "HND | T2 Khách ấm | mở mail 30 ngày hoặc click 60 ngày, chưa vào T1",
+   "role": "include",
+   "camps": [
+    "12-21 WIN-A2",
+    "12-19 P1-A-T2-AU"
+   ]
+  },
+  {
+   "id": "RFHB4i",
+   "name": "HND | T1 Khách nóng | click, xem SP, thêm giỏ hoặc mua trong 30 ngày",
+   "role": "exclude",
+   "camps": [
+    "12-21 WIN-A2",
+    "12-21 CAP-A1",
+    "12-19 P1-A"
+   ]
+  },
+  {
+   "id": "SGjkg9",
+   "name": "HND | Trần: đã nhận ≥2 campaign email trong 7 ngày",
+   "role": "exclude",
+   "camps": [
+    "12-21 WIN-A2",
+    "12-19 P1-A-T2-AU",
+    "12-18 LNY-W1",
+    "12-17 AQUA-C1"
+   ]
+  },
+  {
+   "id": "UZNWNB",
+   "name": "HND — Suppress (unengaged — always exclude)",
+   "role": "exclude",
+   "camps": [
+    "12-21 WIN-A2",
+    "12-21 CAP-A1",
+    "12-19 P1-A-T2-AU",
+    "12-19 P1-A",
+    "12-18 LNY-W1",
+    "12-17 AQUA-C1"
+   ]
+  },
+  {
+   "id": "XWC5gn",
+   "name": "HND | VIP và Club còn tương tác | click hoặc mua trong 90 ngày",
+   "role": "exclude",
+   "camps": [
+    "12-21 WIN-A2",
+    "12-21 CAP-A1",
+    "12-19 P1-A"
+   ]
+  },
+  {
+   "id": "Yste9R",
+   "name": "HND | Sunset Completed Unengaged (Đã qua Sunset vẫn không tương tác, loại khỏi campaign)",
+   "role": "exclude",
+   "camps": [
+    "12-21 WIN-A2",
+    "12-21 CAP-A1",
+    "12-19 P1-A-T2-AU",
+    "12-19 P1-A",
+    "12-18 LNY-W1",
+    "12-17 AQUA-C1"
+   ]
+  },
+  {
+   "id": "Xxdcwm",
+   "name": "HND | Trần: đã nhận ≥3 campaign email trong 7 ngày",
+   "role": "exclude",
+   "camps": [
+    "12-21 CAP-A1",
+    "12-19 P1-A"
+   ]
+  },
+  {
+   "id": "RUM4v3",
+   "name": "AU | Engaged (Khách Úc gửi được mail, đã mua hoặc mở/click 90 ngày)",
+   "role": "include",
+   "camps": [
+    "12-19 P1-A-T2-AU"
+   ]
+  },
+  {
+   "id": "RtR688",
+   "name": "HND | L2 Mua 1 lần rồi im | 1 đơn, đã quá 60 ngày",
+   "role": "include",
+   "camps": [
+    "12-18 LNY-W1"
+   ]
+  },
+  {
+   "id": "VAP9Nw",
+   "name": "HND | T3b Nguội 90–120 ngày | có tương tác 90–120 ngày trước, không tương tác/mua 90 ngày gần đây",
+   "role": "include",
+   "camps": [
+    "12-17 AQUA-C1"
+   ]
+  },
+  {
+   "id": "YsKBmD",
+   "name": "HND | T3 Khách nguội | có tương tác từ 31 đến 90 ngày trước",
+   "role": "include",
+   "camps": [
+    "12-17 AQUA-C1"
+   ]
+  }
+ ],
+ "used_by": {
+  "glamnetic/take-our-mani-match-quiz-SYfb3-oJPuJ7NmEB": {
+   "template": "Basic (collage 4 ảnh)",
+   "mails": [
+    {
+     "id": "camp-01M92SMM",
+     "name": "12-21 WIN-A2",
+     "rpr": null,
+     "n": null
+    },
+    {
+     "id": "flow-WiJ264",
+     "name": "Email 4 — Day 6 — Wearers / Social proof",
+     "rpr": 0.0,
+     "n": 1391.0
+    },
+    {
+     "id": "flow-S6Rcst",
+     "name": "Email 5 — Day 10 — Last call",
+     "rpr": 0.05457013574660633,
+     "n": 1326.0
+    },
+    {
+     "id": "flow-V2QNXi",
+     "name": "AC A2 10% (T+23h)",
+     "rpr": 0.9350048496605238,
+     "n": 1031.0
+    },
+    {
+     "id": "flow-QNXZjH",
+     "name": "AC A3 15% final (T+71h)",
+     "rpr": 1.537035714285714,
+     "n": 840.0
+    },
+    {
+     "id": "flow-Xwvk2V",
+     "name": "B2",
+     "rpr": 0.3768924369189907,
+     "n": 1506.0
+    },
+    {
+     "id": "flow-TiCwpk",
+     "name": "B3",
+     "rpr": 0.8266117216117216,
+     "n": 1092.0
+    },
+    {
+     "id": "flow-QTMWSi",
+     "name": "Email #1",
+     "rpr": 0.4567735762876579,
+     "n": 1029.0
+    },
+    {
+     "id": "flow-VLtPd5",
+     "name": "Email #2",
+     "rpr": 0.3731560283687943,
+     "n": 846.0
+    },
+    {
+     "id": "flow-S4C3CL",
+     "name": "Email #3",
+     "rpr": 0.27183976261127596,
+     "n": 674.0
+    },
+    {
+     "id": "flow-RQXqcQ",
+     "name": "G2",
+     "rpr": 0.06496257485029941,
+     "n": 1336.0
+    },
+    {
+     "id": "flow-UPGy2r",
+     "name": "Points Earned email",
+     "rpr": 0.3760616506849315,
+     "n": 1460.0
+    },
+    {
+     "id": "flow-V5CHGp",
+     "name": "WB2 E1 Points and new (E1, điểm và hàng mới)",
+     "rpr": 0.1439947780678851,
+     "n": 766.0
+    },
+    {
+     "id": "flow-SEbMzh",
+     "name": "WB2 E2 15% off (E2, giảm 15%)",
+     "rpr": 0.20466019417475728,
+     "n": 721.0
+    },
+    {
+     "id": "flow-WLSu92",
+     "name": "WB3.1 E2b offer + UGC (no click)",
+     "rpr": 0.5173480662983425,
+     "n": 362.0
+    }
+   ]
+  },
+  "glamnetic/glamnetic-2026-wrapped-64Q-ZeTDnokouXgw": {
+   "template": "Wrapped list",
+   "mails": [
+    {
+     "id": "camp-01M92SMD",
+     "name": "12-21 CAP-A1",
+     "rpr": null,
+     "n": null
+    }
+   ]
+  },
+  "glamnetic/a-new-season-of-glam-icons-is-here-Yb4n2NSETmBTXAFC": {
+   "template": "Hero lớn + lưới SP",
+   "mails": [
+    {
+     "id": "camp-01M9MF0H",
+     "name": "12-19 P1-A-T2-AU",
+     "rpr": null,
+     "n": null
+    },
+    {
+     "id": "camp-01M8RGH3",
+     "name": "12-19 P1-A",
+     "rpr": null,
+     "n": null
+    },
+    {
+     "id": "camp-01M9MCC0",
+     "name": "12-18 LNY-W1",
+     "rpr": null,
+     "n": null
+    },
+    {
+     "id": "camp-01M9MCBC",
+     "name": "12-17 AQUA-C1",
+     "rpr": null,
+     "n": null
+    }
+   ]
+  }
+ }
+}
