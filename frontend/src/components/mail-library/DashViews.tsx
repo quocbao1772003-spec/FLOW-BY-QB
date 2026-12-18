@@ -7,7 +7,7 @@ import dash from "./mock/dash.json";
 
 interface Stat { recipients: number; delivered: number; opens: number; clicks: number; orders: number; revenue: number; unsubs: number; open: number; click: number; ctor: number; cr: number; rpr: number; unsub: number; aov: number; delivery: number; bounce: number; spam: number | null }
 interface Hist { at: string; note: string; backup: string | null }
-interface HMail { id: string; kind: "camp" | "flow"; name: string; subject: string | null; preheader: string | null; status: string; status_note: string; used: { type: string; name: string; when: string }[]; tpl: string; img: string | null; ref: { key: string; label: string }; audience: string[]; exclude: string[]; stat: Stat | null; history: Hist[] }
+interface HMail { id: string; kind: "camp" | "flow"; name: string; subject: string | null; preheader: string | null; status: string; status_note: string; used: { type: string; name: string; when: string }[]; tpl: string; img: string | null; ref: { key: string; label: string } | null; audience: string[]; exclude: string[]; stat: Stat | null; history: Hist[] }
 interface FlowMsg { id: string; name: string; tpl: string | null; stat: Stat }
 interface Flow { id: string; name: string; status: string; stat: Stat; messages: FlowMsg[] }
 type Kpi = Stat & { orders: number; revenue: number };
@@ -68,7 +68,7 @@ export function useDash() {
     let off = false;
     api<DashData>("/api/ml/dash").then((r) => {
       if (off || !r || !Array.isArray(r.mails) || !r.avg) return;
-      D = r; AVG = r.avg; USED_BY = r.used_by || {}; bump((n) => n + 1);
+      D = r; AVG = r.avg; USED_BY = r.used_by || {}; DASH_SRC = srcLine(r); bump((n) => n + 1);
     }).catch(() => {});
     return () => { off = true; };
   }, []);
@@ -110,7 +110,7 @@ export function HandoraMails({ onRef }: { onRef(glamKey: string): void }) {
               </div>
               <button type="button" className="hd-tile__n" onClick={() => setOpen(m)}>{m.name}</button>
               <span className="hd-tile__u">{m.used[0].type}: {m.used[0].name}{m.kind === "camp" ? ` · ${m.used[0].when.slice(5).replace("-", "/")}` : ""}</span>
-              <button type="button" className="hd-ref" onClick={() => onRef(m.ref.key)} title="Xem mail Glamnetic tham chiếu">↗ Khuôn Glam: {m.ref.label}</button>
+              {m.ref && <button type="button" className="hd-ref" onClick={() => onRef(m.ref!.key)} title="Xem mail Glamnetic tham chiếu">↗ Khuôn Glam: {m.ref.label}</button>}
               {m.stat ? <MetricCells stat={m.stat} /> : <div className="hd-wait">Chờ đồng bộ Klaviyo<MetricCells stat={null} pending /></div>}
             </div>
           </article>
@@ -139,7 +139,7 @@ function HandoraDetail({ m, onClose, onRef }: { m: HMail; onClose(): void; onRef
             <dt>Trạng thái</dt><dd><span className={`hd-badge hd-s--${m.status}`}>{STATUS[m.status]}</span> <span className="ml-dim">{m.status_note}</span></dd>
             <dt>Đang dùng cho</dt><dd>{m.used.map((u) => `${u.type}: ${u.name}`).join(" · ")}</dd>
             <dt>Template</dt><dd className="hd-mono">{m.tpl}</dd>
-            <dt>Khuôn Glam</dt><dd><button type="button" className="ml-lk" onClick={() => onRef(m.ref.key)}>{m.ref.label} ↗</button></dd>
+            <dt>Khuôn Glam</dt><dd>{m.ref ? <button type="button" className="ml-lk" onClick={() => onRef(m.ref!.key)}>{m.ref.label} ↗</button> : <span className="ml-dim">Chưa gắn</span>}</dd>
             {m.audience.length > 0 && <><dt>Gửi tới</dt><dd>{m.audience.join(" · ")}</dd></>}
             {m.exclude.length > 0 && <><dt>Loại trừ</dt><dd className="ml-dim">{m.exclude.length} nhóm (T1 nóng, trần 2 camp/7 ngày, suppress…)</dd></>}
           </dl>
@@ -321,4 +321,6 @@ function FlowRows({ f, g, open, toggle }: { f: Flow; g: (typeof GROUPS)[number];
 }
 
 export let USED_BY: DashData["used_by"] = D.used_by;
+function srcLine(d: DashData) { return d.source === "klaviyo" ? `Số Klaviyo, đồng bộ ${(d.pulled || "").slice(0, 10)} · ${d.period?.label || ""}` : (d.note || "Dữ liệu mẫu 17/12 — chưa đồng bộ Klaviyo"); }
+export let DASH_SRC = srcLine(D);
 export type { Ch };

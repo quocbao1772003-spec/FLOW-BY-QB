@@ -17,3 +17,8 @@
 - Da lam: sync them `flow_series` (flow-series-reports weekly 90 ngay: interval, dates[], revenue[], recipients[], orders[]) + `periods` ({d30,d60,d90,prev90}: KPI tong flow = rates + recipients/orders/revenue) chi o nhanh co key; loi rieng -> bo truong do. Nhanh local khong co 2 truong nay.
 - Frontend Flow: Spark dung so that + nhan ngay tuan, an canh bao "minh hoa" khi co flow_series; select ky 30/60/90 bat khi co periods; checkbox "So cung ky" (chi ky 90, can prev90) hien Δ% KPI (unsub tang = do). Thieu -> giu minh hoa/disabled "cho dong bo".
 - Con cho key: shape flow-series-reports (date_times, results[].statistics list) + custom timeframe {start,end} chua kiem voi Klaviyo that.
+
+## LIB (MLDASH-1218-LIB, Owner duyet 18/12)
+- Sync: `used_by` tinh lai SAU khi do so Klaviyo (truoc do giu RPR cu cua mock), mail xep RPR cao truoc; camp moi khong ro khuon -> ref=null (truoc gan bua khuon mail dau).
+- Frontend: Lightbox dong nguon doc tu dash (DASH_SRC: "So Klaviyo, dong bo <ngay>" / note local) thay chu cung "Du lieu mau 17/12"; tab Mail Handora chiu ref null ("Chua gan").
+- Con cho: key read-only -> chay sync live + deploy (chung HD/FLOW).
