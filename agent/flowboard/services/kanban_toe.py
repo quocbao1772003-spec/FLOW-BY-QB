@@ -317,7 +317,8 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
               "openai_sub_only": (os.environ.get("FLOWBOARD_TOE_GPT_BACKEND") or "codex").strip().lower() == "codex"}
     watch = asyncio.get_event_loop().create_task(kd.watch_gpt(job_id, v))
     try:
-        raw_mid, used = await kd._request("edit_image", params, timeout_s=3600)
+        # Owner 18/12: hàng đợi gói ChatGPT tuần tự, lô 10 bộ chờ >1h → cho chờ 6h khi chạy Codex
+        raw_mid, used = await kd._request("edit_image", params, timeout_s=(6 * 3600 if params.get("openai_backend") == "codex" else 3600))
     finally:
         watch.cancel()
     used = kd.gpt_label(used)
