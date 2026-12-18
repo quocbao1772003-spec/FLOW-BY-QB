@@ -316,7 +316,8 @@ async def run(params: dict, inputs: list[str], body_common: dict) -> tuple[dict,
             return res, None
         if j.status in ("failed", "canceled"):
             return {**base, "attempts": j.attempts}, (j.last_error or "CODEX_FAILED")
-        if j.status == "queued" and fallback_state()["active"]:
+        # Owner 18/12: params["openai_sub_only"] (móng chân) = chỉ gói ChatGPT, hết lượt thì chờ reset, không sang API
+        if j.status == "queued" and not params.get("openai_sub_only") and fallback_state()["active"]:
             out = await _run_via_api(j.id, params, body_common, base)
             if out is not None:
                 return out

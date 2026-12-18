@@ -388,8 +388,10 @@ async def run(params: dict, *, edit_source: Optional[str] = None) -> tuple[dict,
     refs = [m for m in (params.get("ref_media_ids") or []) if isinstance(m, str) and m]
     inputs = ([edit_source] if edit_source else []) + [m for m in refs if m != edit_source]
     inputs = inputs[:MAX_EDIT_IMAGES]
-    if codex_image.backend() == "codex":
-        return await codex_image.run(params, inputs, body_common)
+    # per-request override (Owner 18/12: móng chân chạy gói ChatGPT) - params["openai_backend"] = "codex"
+    if codex_image.backend() == "codex" or params.get("openai_backend") == "codex":
+        res, err = await codex_image.run(params, inputs, body_common)
+        return ({"via": "codex", **res} if res and not err else res), err
     # Owner 11/12 tối: API key first, straight away; Codex only as a backup.
     res, err = await run_api(params, inputs, body_common)
     if err and codex_backup_ok(err):

@@ -14,6 +14,7 @@ Jobs share the store / view / region edit / history / pick routes of services/ka
 from __future__ import annotations
 
 import asyncio
+import os
 import json
 import logging
 import random
@@ -306,10 +307,14 @@ async def _make(job_id: str, job: dict, v: str, fix: str) -> tuple[str, str, str
         logger.warning("toe example refs skipped: %s", exc)
         ex = []
     prompt = toe_prompt(job, fix, examples=bool(ex))
-    await kd._set_var(job_id, v, status="running", step="ChatGPT đang vẽ móng chân (hàng đợi Codex)", rid=None)
+    await kd._set_var(job_id, v, status="running", step="ChatGPT đang vẽ móng chân (gói ChatGPT · hàng đợi Codex)", rid=None)
     params = {"prompt": prompt, "source_media_id": base, "ref_media_ids": hand + ex,
               "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": kd.GPT_MODEL, "quality": "high",
-              "background": "opaque"}
+              "background": "opaque",
+              # Owner 18/12: móng chân chạy qua gói ChatGPT (hàng đợi Codex), không tốn API key.
+              # FLOWBOARD_TOE_GPT_BACKEND=api để quay lại API trả phí.
+              "openai_backend": (os.environ.get("FLOWBOARD_TOE_GPT_BACKEND") or "codex").strip().lower(),
+              "openai_sub_only": (os.environ.get("FLOWBOARD_TOE_GPT_BACKEND") or "codex").strip().lower() == "codex"}
     watch = asyncio.get_event_loop().create_task(kd.watch_gpt(job_id, v))
     try:
         raw_mid, used = await kd._request("edit_image", params, timeout_s=3600)
