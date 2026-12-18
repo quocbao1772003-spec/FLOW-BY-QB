@@ -89,6 +89,24 @@ export interface TJob {
   variants: Partial<Record<"gpt" | "nb3", TVariant>>;
 }
 
+// ── chế độ C "Móng chân matching" (Owner 18/12/2026) — /api/kanban/design/toe ──
+export interface ToeJob {
+  id: string; mode: "toe"; inputs: string[]; note?: string; base_media_id?: string;
+  collection: { key: string; name: string }; analysis: { status: string; step: string };
+  variants: Partial<Record<"gpt" | "nb3", TVariant>>;
+}
+export const toe = {
+  base: () => call<{ media_id: string }>("GET", "/toe/base"),
+  create: (media_id: string, collection_key: string, collection_name: string, note?: string) =>
+    call<ToeJob>("POST", "/toe/jobs", { media_id, collection_key, collection_name, note: note || "" }),
+  get: (id: string) => call<ToeJob>("GET", `/jobs/${id}`),
+  generate: (id: string, variants: ("gpt" | "nb3")[], model?: string) =>
+    call<ToeJob>("POST", `/toe/jobs/${id}/generate`, { variants, model }),
+  edit: (id: string, v: "gpt" | "nb3", box: Box, request: string, model?: string) =>
+    call<ToeJob>("POST", `/jobs/${id}/variants/${v}/edit`, { box, request, model }),
+  pick: (id: string, v: "gpt" | "nb3", index: number) => call<ToeJob>("POST", `/jobs/${id}/variants/${v}/pick`, { index }),
+};
+
 export const theme = {
   templates: () => call<{ templates: NailTemplate[] }>("GET", "/templates"),
   create: (media_id: string, themeText: string, template: string, collection_key: string, collection_name: string) =>

@@ -176,3 +176,47 @@ async def theme_generate(job_id: str, body: ThemeGenIn):
         return kd.view(kt.generate(job_id, body.variants, body.model, body.fit))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+
+
+# ── chế độ C "Móng chân matching" (Owner 18/12/2026) — services/kanban_toe.py ──
+
+class ToeJobIn(BaseModel):
+    media_id: str = Field(min_length=4, max_length=80)
+    collection_key: str = Field(min_length=2, max_length=10)
+    collection_name: str = Field(default="", max_length=40)
+    note: str = Field(default="", max_length=400)
+
+
+@router.post("/toe/jobs")
+async def create_toe_job(body: ToeJobIn):
+    from flowboard.services import kanban_toe as kto
+    from flowboard.services import media as media_service
+
+    if media_service.cached_path(body.media_id) is None:
+        raise HTTPException(422, "Ảnh tay chưa tải lên xong (tải lại)")
+    return kd.view(kto.create(body.media_id, body.collection_key, body.collection_name, body.note))
+
+
+class ToeGenIn(BaseModel):
+    variants: List[str] = ["gpt", "nb3"]
+    model: str | None = Field(default=None, max_length=40)
+
+
+@router.post("/toe/jobs/{job_id}/generate")
+async def toe_generate(job_id: str, body: ToeGenIn):
+    from flowboard.services import kanban_toe as kto
+
+    job = _job(job_id)
+    if job.get("mode") != "toe":
+        raise HTTPException(422, "Phiên này không phải Móng chân matching")
+    try:
+        return kd.view(kto.generate(job_id, body.variants, body.model))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@router.get("/toe/base")
+async def toe_base():
+    from flowboard.services import kanban_toe as kto
+
+    return {"media_id": kto.base_media()}

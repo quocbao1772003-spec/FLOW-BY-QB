@@ -504,6 +504,8 @@ class PhotosetCreate(BaseModel):
     palette: List[dict] = []
     design_job: str = Field(default="", max_length=24)
     design_variant: str = Field(default="", max_length=12)
+    # chế độ C "Móng chân matching" (Owner 18/12): thẻ móng chân, KHÔNG chạy luồng ảnh tay/hộp/thumbnail
+    kind: str = Field(default="", max_length=8)
 
 
 @router.post("/cards/photoset")
@@ -569,15 +571,27 @@ async def create_photoset(body: PhotosetCreate):
 
     if chk["shopify"] is None and shopify_sku.configured():
         raise HTTPException(503, "Chưa kiểm được SKU trên Shopify, thử lại sau ít phút")
+    toe, hand_media = body.kind.strip().lower() == "toe", ""
+    if toe:
+        try:
+            from flowboard.services import kanban_design as kd
+
+            tj = kd.load(body.design_job)
+        except Exception:  # noqa: BLE001
+            tj = {}
+        if tj.get("mode") != "toe" or not tj.get("inputs"):
+            raise HTTPException(422, "Thẻ móng chân cần chọn 1 ảnh kết quả của chế độ C · Móng chân matching")
+        hand_media = tj["inputs"][0]
+        shape = "square"
     target = ps.board_for_collection(body.board_id, body.collection_key, body.collection_name)
     kb.require_board(target)  # never write onto a board this account can only view
     cid = ps.create_card(board_id=target, list_id=None, code=code, name=name,
                          collection_key=body.collection_key.strip().upper(),
                          collection_name=body.collection_name.strip(), shape=shape,
-                         white_media=white_media, ai_guessed=[_AI_LABEL[g] for g in guessed])
+                         white_media=white_media, ai_guessed=[_AI_LABEL[g] for g in guessed], kind="toe" if toe else "")
     pal = [{"hex": str(p.get("hex", ""))[:7].upper(), "name": str(p.get("name", ""))[:40]}
            for p in body.palette[:8] if isinstance(p, dict) and re.fullmatch(r"#[0-9A-Fa-f]{6}", str(p.get("hex", "")))]
-    if pal or body.design_job:
+    if (pal or body.design_job) and not toe:
         extra: dict = {"palette": pal}
         if body.design_job:
             try:
@@ -594,7 +608,10 @@ async def create_photoset(body: PhotosetCreate):
     if guessed:
         ps._comment(cid, "AI tự đoán từ ảnh: " + ", ".join(_AI_LABEL[g] for g in guessed)
                     + f" → tên {name}, mã {code}, collection {body.collection_name or body.collection_key}, dáng {shape}.")
-    ps.start(cid)
+    if toe:
+        ps.finish_toe_card(cid, hand_media)
+    else:
+        ps.start(cid)
     with get_session() as s:
         return kb.card_out(s, s.get(KanbanCard, cid), full=True)
 

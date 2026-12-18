@@ -25,7 +25,7 @@ const CARDS: { v: VariantKey; t: string; sub: string }[] = [
 ];
 
 interface Slot { key: number; preview: string; mediaId: string; busy: boolean; err: string }
-export interface DesignChoice { mediaId: string; variant: VariantKey; jobId: string; palette: DForm["palette"]; shape: string }
+export interface DesignChoice { mediaId: string; variant: VariantKey; jobId: string; palette: DForm["palette"]; shape: string; kind?: "toe" }
 
 export function DesignMode({ collection, disabled, onChoice }: {
   collection: { key: string; name: string };

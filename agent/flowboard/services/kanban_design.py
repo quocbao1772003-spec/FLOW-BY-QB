@@ -1027,6 +1027,10 @@ def resume_all(max_age_h: float = 24) -> int:
                 from flowboard.services import kanban_theme as kt
                 n += kt.resume(job)
                 continue
+            if job.get("mode") == "toe":  # chế độ C "Móng chân matching" (services/kanban_toe.py)
+                from flowboard.services import kanban_toe as kto
+                n += kto.resume(job)
+                continue
             if (job.get("analysis") or {}).get("status") == "running":
                 _spawn(jid, "analyze", _analyze(jid)); n += 1
             for v, cur in (job.get("variants") or {}).items():

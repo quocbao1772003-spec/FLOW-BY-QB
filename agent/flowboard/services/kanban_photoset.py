@@ -1435,8 +1435,16 @@ def board_for_collection(board_id: int, key: str, name: str) -> int:
 
 
 def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, collection_key: str,
-                collection_name: str, shape: str, white_media: str, ai_guessed: Optional[list] = None) -> int:
-    """Card + photo rows (white = approved reference, 5 shots 'regenerating'); job not started yet."""
+                collection_name: str, shape: str, white_media: str, ai_guessed: Optional[list] = None,
+                kind: str = "") -> int:
+    """Card + photo rows (white = approved reference, 5 shots 'regenerating'); job not started yet.
+
+    ``kind="toe"`` (Owner 18/12 chế độ C): toenail card = only the white toenail photo, no hand / box / thumbnail
+    shots (those are for fingernails); see finish_toe_card."""
+    if kind == "toe":
+        return _create_toe_card(board_id=board_id, list_id=list_id, code=code, name=name,
+                                collection_key=collection_key, collection_name=collection_name,
+                                white_media=white_media, ai_guessed=ai_guessed)
     uid = users.current_user_id.get()
     labels = [{"text": collection_name, "color": ""}] if collection_name else []
     desc = (f"Tạo từ popup Thẻ mới: ảnh nền trắng → 3 tay (nhẫn bạc, nhẫn vàng, cận) → tay da đen → hộp, "
@@ -1478,6 +1486,54 @@ def create_card(*, board_id: int, list_id: Optional[int], code: str, name: str, 
         s.add(c)
         s.commit()
         return c.id
+
+
+TOE_LABEL = "Móng chân"
+TOE_WHITE_LABEL = "1 Nền trắng móng chân"
+TOE_NOTE = "Bộ ảnh chân (foot photos) làm ở phase sau."
+
+
+def _create_toe_card(*, board_id: int, list_id: Optional[int], code: str, name: str, collection_key: str,
+                     collection_name: str, white_media: str, ai_guessed: Optional[list] = None) -> int:
+    """Toenail card: label "Móng chân", dáng square, ONE reference photo (the chosen toenail tray), straight to
+    "Chờ duyệt" - never the hand / dark-skin / box / 10-nail thumbnail pipeline (wrong for toenails)."""
+    uid = users.current_user_id.get()
+    labels = ([{"text": collection_name, "color": ""}] if collection_name else []) + [{"text": TOE_LABEL, "color": ""}]
+    desc = f"Móng chân matching (chế độ C): ảnh nền trắng móng chân → Chờ duyệt. Dáng square. {TOE_NOTE}"
+    if ai_guessed:
+        desc += " AI tự đoán: " + ", ".join(ai_guessed) + " (xem ảnh nền trắng, Owner chưa sửa)."
+    with get_session() as s:
+        lst = s.exec(select(KanbanList).where(KanbanList.board_id == board_id, KanbanList.auto_status == "done")).first()
+        if list_id is None:
+            l = lst or s.exec(select(KanbanList).where(KanbanList.board_id == board_id).order_by(KanbanList.pos)).first()
+            list_id = l.id
+        c = KanbanCard(board_id=board_id, list_id=list_id, pos=kb._end_pos(s, list_id), code=code, title=name,
+                       created_by_user_id=uid, description=desc, labels=labels, created_by=kb.actor_name(),
+                       auto_key="done",
+                       checklist=[{"text": "Owner duyệt ảnh nền trắng móng chân", "done": False},
+                                  {"text": "Bộ ảnh chân (phase sau)", "done": False}, {"text": "Up Shopify", "done": False}])
+        s.add(c)
+        s.commit()
+        s.refresh(c)
+        w = KanbanPhoto(card_id=c.id, created_by_user_id=uid, pos=1.0, label=TOE_WHITE_LABEL, media_id=white_media,
+                        status="approved", is_reference=True,
+                        history=[{"media_id": white_media, "at": kb.iso(kb.now()), "note": "Ảnh nền trắng móng chân (chế độ C)"}])
+        s.add(w)
+        s.flush()
+        c.photoset = {"status": "done", "kind": "toe", "step": "Chờ duyệt · " + TOE_NOTE, "name": name, "shape": "square",
+                      "collection_key": collection_key, "collection_name": collection_name,
+                      "photos": {"white": w.id}, "user_id": uid, "started_at": kb.iso(kb.now()),
+                      "finished_at": kb.iso(kb.now()), "source_media": white_media,
+                      "ai_guessed": list(ai_guessed or [])}
+        s.add(c)
+        s.commit()
+        return c.id
+
+
+def finish_toe_card(card_id: int, hand_media: str) -> None:
+    """Toe card: remember the original hand photo (meta.hand_media_id) and leave a note - NO pipeline is started."""
+    _set_meta(card_id, hand_media_id=hand_media, toe_note=TOE_NOTE)
+    _comment(card_id, f"Thẻ móng chân (chế độ C): nền trắng móng chân matching bộ tay gốc. {TOE_NOTE}")
 
 
 def retry_failed(card_id: int) -> int:
@@ -1528,7 +1584,7 @@ def summary(c: KanbanCard) -> Optional[dict]:
         return None
     return {k: m.get(k) for k in ("status", "step", "name", "shape", "collection_key", "collection_name",
                                   "folder", "files", "started_at", "finished_at", "error", "thumb",
-                                  "ai_guessed", "models", "retry_at")}
+                                  "ai_guessed", "models", "retry_at", "kind")}
 
 
 # ── Lane a: Canva thumbnail (Owner 09/12/2026) ────────────────────────────

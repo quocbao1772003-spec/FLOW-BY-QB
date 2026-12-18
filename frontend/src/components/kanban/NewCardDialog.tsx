@@ -5,6 +5,7 @@ import { IMAGE_ACCEPT, browserCanPreview, clipboardImages, isImageFile } from ".
 import { kb, type KbCard, type KbCollection, type KbSuggest } from "./api";
 import { DesignMode, type DesignChoice } from "./DesignMode";
 import { ThemeMode } from "./ThemeMode";
+import { ToeMode } from "./ToeMode";
 
 // Popup "Thẻ mới" (Owner 09/12/2026): 1 ảnh móng nền trắng + thông tin SP →
 // tạo thẻ và chạy nguyên luồng bộ ảnh SP (3 tay → tay da đen → hộp, bộ ref
@@ -39,7 +40,7 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
 }) {
   const [mode, setMode] = useState<Mode>("");
   // Tạo ảnh mẫu có 2 chế độ (Owner 11/12): A = từ ≤5 ảnh mẫu (cũ), B = redesign theo chủ đề (ThemeMode.tsx)
-  const [sub, setSub] = useState<"A" | "B">("A");
+  const [sub, setSub] = useState<"A" | "B" | "C">("A");
   const [choice, setChoice] = useState<DesignChoice | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
@@ -195,6 +196,7 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
           board_id: boardId, name: name.trim(), code: code.trim().toUpperCase(),
           collection_key: collKey, collection_name: collName, shape: choice.shape, white_media_id: choice.mediaId,
           ai_guessed: [], palette: choice.palette, design_job: choice.jobId, design_variant: choice.variant,
+          ...(choice.kind === "toe" ? { kind: "toe" as const } : {}),
         });
         onCreated(card);
       } catch (e) {
@@ -226,7 +228,8 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
   }
 
   const collOk = !errors.coll;
-  const steps = "Nền trắng → Tay nhẫn bạc → Tay nhẫn vàng → Tay cận → Tay da đen → Hộp";
+  const steps = mode === "design" && sub === "C" ? "Nền trắng móng chân → Chờ duyệt"
+    : "Nền trắng → Tay nhẫn bạc → Tay nhẫn vàng → Tay cận → Tay da đen → Hộp";
   return (
     <div className="tpl-dialog__backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="tpl-dialog kb-new kb-new--wide" role="dialog" aria-modal="true" aria-labelledby="kb-new-t">
@@ -273,7 +276,7 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
               <b>Có sẵn ảnh mẫu</b><small>1 ảnh khay nền trắng 2 hàng × 5 móng → chạy bộ ảnh SP</small>
             </button>
             <button type="button" aria-pressed={mode === "design"} disabled={!collOk || !!busy} onClick={() => setMode("design")}>
-              <b>Tạo ảnh mẫu</b><small>2 chế độ: A · từ ≤5 ảnh móng (3 bản) · B · redesign theo chủ đề trên form móng Handora (2 bản)</small>
+              <b>Tạo ảnh mẫu</b><small>3 chế độ: A · từ ≤5 ảnh móng (3 bản) · B · redesign theo chủ đề (2 bản) · C · móng chân matching (2 bản)</small>
             </button>
           </div>
         </div>
@@ -358,10 +361,15 @@ export function NewCardDialog({ boardId, boardName, onClose, onCreated }: {
               <button type="button" aria-pressed={sub === "B"} disabled={!!busy} onClick={() => { setSub("B"); setChoice(null); }}>
                 <b>B · Redesign theo chủ đề</b><small>1 ảnh 5 móng + chủ đề/màu + form móng → giữ bố cục, đổi màu &amp; hoạ tiết → 2 bản (ChatGPT · Nano Banana 3)</small>
               </button>
+              <button type="button" aria-pressed={sub === "C"} disabled={!!busy} onClick={() => { setSub("C"); setChoice(null); }}>
+                <b>C · Móng chân matching</b><small>Ảnh tay nền trắng → bộ móng chân matching (ngón cái vẽ 2D motif, 4 ngón trơn) → 2 bản</small>
+              </button>
             </div>
             {sub === "A"
               ? <DesignMode key="A" collection={{ key: collKey, name: collName }} disabled={!!busy} onChoice={setChoice} />
-              : <ThemeMode key="B" collection={{ key: collKey, name: collName }} disabled={!!busy} onChoice={setChoice} />}
+              : sub === "B"
+                ? <ThemeMode key="B" collection={{ key: collKey, name: collName }} disabled={!!busy} onChoice={setChoice} />
+                : <ToeMode key="C" collection={{ key: collKey, name: collName }} disabled={!!busy} onChoice={setChoice} />}
             <div className="kb-new__grid kb-new__grid--d">
               <div className="kb-new__form">
             <label className="kb-field">

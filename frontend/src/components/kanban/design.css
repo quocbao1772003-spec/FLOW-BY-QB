@@ -233,3 +233,8 @@
   .kbb-orig{grid-column:1/-1;flex-direction:row;align-items:center}
   .kbb-orig img{width:64px}
 }
+/* chế độ C · Móng chân matching (Owner 18/12/2026) */
+.ktoe-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;max-width:560px}
+.ktoe-base{border-color:var(--border-alpha-1);cursor:default}
+.ktoe-base .kd-slot__tag{background:var(--fg-3)}
+@media (max-width:520px){.ktoe-top{gap:8px}}
