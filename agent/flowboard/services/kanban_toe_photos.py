@@ -298,7 +298,11 @@ def qa_note(qa: dict) -> str:
              ("de_ok", "lệch màu ΔE"))
     bad = [lbl for k, lbl in names if qa.get(k) is False]
     de = f" · ΔE {max(qa['de'])}" if qa.get("de") else ""
-    return "tự chấm đạt" + de if not bad else f"tự chấm lỗi: {', '.join(bad)}{de}"
+    why = " ".join(qa.get("issues") or [])[:120]
+    why = f" · lý do AI: {why}" if why else ""
+    if qa.get("soft"):
+        return f"tự chấm đạt, {qa['soft']}{de}{why}"
+    return ("tự chấm đạt" + de + why) if not bad else f"tự chấm lỗi: {', '.join(bad)}{de}{why}"
 
 
 # ── job ───────────────────────────────────────────────────────────────────
@@ -323,12 +327,26 @@ async def _rotated_tray(card_id: int, white_mid: str, white_path: Path) -> str:
     return mid
 
 
+def gpt_model_label(used: str) -> str:
+    """Card label of a GPT result: a raw model id ("gpt-image-2.6-sunburst") is NOT a label - it ran via Codex
+    (or the API when FLOWBOARD_TOE_GPT_BACKEND=api); only the API fallback labels from the worker are kept."""
+    if used and used.startswith(("API OpenAI", "GPT Image (")):
+        return used
+    return kd.CODEX_LABEL if _backend() == "codex" else kd.API_MAIN_LABEL
+
+
+def soft_scene_only(qa: dict) -> bool:
+    """Only scene_ok failed (vision false positives on the scene): big/small/count fine and dE ok."""
+    return (not qa.get("pass") and qa.get("scene_ok") is False and qa.get("big_ok", True) and qa.get("small_ok", True)
+            and qa.get("count_ok", True) and qa.get("de_ok", True))
+
+
 async def _edit(prompt: str, mock_mid: str, tray_mid: str) -> tuple[str, str]:
     params = {"prompt": prompt, "source_media_id": mock_mid, "ref_media_ids": [tray_mid],
               "aspect_ratio": "IMAGE_ASPECT_RATIO_SQUARE", "image_model": kd.GPT_MODEL, "quality": "high",
               "background": "opaque", "openai_backend": _backend(), "openai_sub_only": _backend() == "codex"}
     raw, used = await kd._request("edit_image", params, timeout_s=(6 * 3600 if _backend() == "codex" else 3600))
-    return raw, kd.gpt_label(used)
+    return raw, gpt_model_label(used)
 
 
 async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_path: Path, tray_rot: Optional[str],
@@ -353,6 +371,8 @@ async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_pa
             continue
         mid = await kd._clean_star(raw)
         qa = await qa_check(mid, ref, d, white_png, tray_path)
+        if soft_scene_only(qa):  # Owner 18/12: accept, no retry (saves ChatGPT quota)
+            qa["pass"], qa["soft"] = True, "cảnh lệch nhẹ"
         if best is None or n_bad(qa) < n_bad(best["qa"]):
             best = {"mid": mid, "raw": raw, "model": used, "qa": qa}
         if qa.get("pass"):

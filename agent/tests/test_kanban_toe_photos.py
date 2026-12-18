@@ -137,3 +137,25 @@ def test_toe_photo_regenerate_goes_to_toe_photos_not_nb3(client, monkeypatch):
     # the white photo: 400 in Vietnamese
     r = client.post(f"/api/kanban/photos/{white}/reject", json={"reason": "x", "chips": [], "regenerate": True})
     assert r.status_code == 400 and "móng chân" in r.json()["detail"]
+
+
+def test_soft_scene_only_accepted_and_note():
+    q = ktp.parse_qa('{"big_ok": true, "small_ok": true, "count_ok": true, "scene_ok": false, "issues": ["skin tone differs"]}')
+    q["de_ok"] = True
+    assert ktp.soft_scene_only(q)
+    q["pass"], q["soft"] = True, "cảnh lệch nhẹ"
+    assert "cảnh lệch nhẹ" in ktp.qa_note(q) and "skin tone differs" in ktp.qa_note(q)
+    q2 = ktp.parse_qa('{"big_ok": true, "small_ok": false, "scene_ok": false}')
+    q2["de_ok"] = True
+    assert not ktp.soft_scene_only(q2)
+    q3 = dict(q, pass_=0, **{"pass": False}, de_ok=False)
+    assert not ktp.soft_scene_only(q3)
+
+
+def test_gpt_model_label(monkeypatch):
+    from flowboard.services import kanban_design as kd
+    assert ktp.gpt_model_label("gpt-image-2.6-sunburst") == kd.CODEX_LABEL
+    assert ktp.gpt_model_label("OPENAI:gpt-image-2.6-sunburst") == kd.CODEX_LABEL
+    assert ktp.gpt_model_label(kd.API_LABEL) == kd.API_LABEL
+    monkeypatch.setenv("FLOWBOARD_TOE_GPT_BACKEND", "api")
+    assert ktp.gpt_model_label("gpt-image-2.6-sunburst") == kd.API_MAIN_LABEL
