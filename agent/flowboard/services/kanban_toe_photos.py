@@ -375,6 +375,7 @@ NAIL_PALETTE = {
     "emerald": (20, 130, 80), "dark green": (25, 70, 45), "gold": (200, 160, 60), "silver": (190, 192, 198),
     "grey": (140, 140, 145), "charcoal": (60, 62, 68), "black": (15, 15, 18), "peach": (250, 190, 150),
     "coral": (245, 110, 100), "orange": (240, 130, 30), "yellow": (245, 220, 80),
+    "dusty rose": (190, 120, 130), "raspberry": (170, 40, 80), "berry": (130, 30, 70), "maroon": (100, 20, 30),
 }
 DIRECTION_DE = 12.0
 
@@ -398,8 +399,15 @@ def big_nail_direction(white_png: bytes, row: int = 0) -> Optional[str]:
     h, w = a.shape[:2]
     mx = int(w * 0.1)
     inner = a[:, mx:w - mx or None]
-    cut = np.median(inner[:max(1, int(h * 0.3))].reshape(-1, 3), axis=0)
-    tip = np.median(inner[h - max(1, int(h * 0.3)):].reshape(-1, 3), axis=0)
+    def _dominant(px):
+        # median of the more saturated half: drops white dots / highlights / pale fades on a coloured band
+        px = px.reshape(-1, 3).astype(int)
+        ch = px.max(1) - px.min(1)
+        keep = px[ch >= np.median(ch)]
+        return np.median(keep if len(keep) else px, axis=0)
+
+    cut = _dominant(inner[:max(1, int(h * 0.3))])
+    tip = _dominant(inner[h - max(1, int(h * 0.3)):])
     if float(kto.delta_e00(tuple(int(v) for v in cut), tuple(int(v) for v in tip))) <= DIRECTION_DE:
         return None
     cn, tn = colour_name(cut), colour_name(tip)
