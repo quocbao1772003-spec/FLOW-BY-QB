@@ -164,7 +164,7 @@ def toe_photo_prompt(name: str, d: dict, ref: str, rotated: Optional[bool] = Non
         tail += "Keep both gold toe rings exactly as they are.\n"
     if keep:
         tail += keep + "\n"
-    out = (head + renumber(d.get("readout") or "") + "\n" + orient_text(d, rotated) + "\n" + _COMMON + tail
+    out = (head + renumber(d.get("readout") or "") + "\n" + orient_text(d, rotated) + "\n" + (direction + "\n" if direction else "") + _COMMON + tail
            + "No added text, no watermark, no sparkle icon.")
     if fix:
         out += "\nIMPORTANT - a previous attempt had these problems, fix them: " + fix
