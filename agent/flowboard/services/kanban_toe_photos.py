@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 REFS_DIR = Path(__file__).resolve().parents[1] / "assets" / "toe_refs"
 REFS_CACHE = STORAGE_DIR / "kanban_design" / "_toe_refs.json"
 REF_KEYS = ("01", "02", "03", "04", "05")
-ROTATE_REFS = ("01", "03", "05")  # toes point UP: the tray (cuticle up, free edge down) is turned 180 deg first
+ROTATE_REFS = ("01", "03", "05")  # toes point UP: each tray nail is turned 180 deg in place first
 TWO_FEET = ("03",)
 LABELS = {"01": "Chân từ trên", "02": "Chân cận trước", "03": "Hai bàn chân", "04": "Chân nghiêng",
           "05": "Infographic chân"}
@@ -119,18 +119,15 @@ def orient_text(d: dict, rotated: bool) -> str:
     o = renumber(d.get("orient") or "")
     if not rotated:
         return o
-    m = re.search(r"free edge is at (.+?)[:;,]", o)
-    end = m.group(1) if m else "the tip end of the toes"
-    return ("Photo 2 was already turned 180 degrees to match the toes: on every nail of photo 2 the pointed free edge "
-            f"is at {end} and the cuticle end at the opposite end, exactly like the toes. Copy each nail exactly as "
-            "it appears in photo 2 - what is at the free-edge end of a nail in photo 2 goes at the tip end of the "
-            "toenail, what is at its cuticle end goes where the nail meets the skin. Do not rotate, flip or mirror "
-            "any design.")
+    return ("In photo 2 every nail is drawn with its free edge (tip) at the TOP and its cuticle at the BOTTOM, exactly "
+            "like the toes in photo 1 which point up. Copy each nail exactly as it looks in photo 2: the top of the "
+            "nail in photo 2 = the tip end of the toenail, the bottom of the nail in photo 2 = where the nail meets "
+            "the skin. Do not rotate, flip or mirror any design.")
 
 
 _COMMON = (
     "BIG TOE: copy the big nail of photo 2 exactly - same base colour, same hand-drawn motif in the same place and "
-    "size, same finish. Do not flip it end-to-end.\n"
+    "size, same finish.\n"
     "SMALL TOES: copy each small nail exactly (solid colour, cat-eye shimmer or french tip as in photo 2). Do not add "
     "charms, pearls, rhinestones, dots or motifs that are not in photo 2.\n"
     "Do not redesign, simplify, mirror or swap designs between toes. Keep every nail's colour as saturated as in "
@@ -225,6 +222,110 @@ def de_issues(checks: list[dict]) -> list[str]:
             f"{c['tray_rgb'][2]:02X}" for c in checks if c["de"] > DE_MAX][:3]
 
 
+# ── tray nail blobs (numpy only) + per-nail rotation + orientation QA ─────
+
+BLOB_DIFF = 40  # sum-abs RGB difference to the background colour
+ORIENT_MARGIN = 0.12
+ORIENT_MSG = ("big toe design is upside down: the free-edge part of the big nail in photo 2 must be at the toe tip")
+
+
+def _runs(flags, gap: int = 6) -> list[tuple[int, int]]:
+    """[start, end) runs of True in a 1-D bool array; runs closer than ``gap`` are merged."""
+    runs: list[list[int]] = []
+    for i in [int(v) for v in flags.nonzero()[0]]:
+        if runs and i - runs[-1][1] <= gap:
+            runs[-1][1] = i + 1
+        else:
+            runs.append([i, i + 1])
+    return [(a, b) for a, b in runs]
+
+
+def tray_blobs(im, rows: int = 2) -> list[list[tuple[int, int, int, int]]]:
+    """Nail bboxes (x0, y0, x1, y1) of a white tray photo: ``rows`` rows (top to bottom), nails left to right.
+    Background = median colour of the 4 corners; the bottom 10% (watermark) is ignored."""
+    import numpy as np
+
+    a = np.asarray(im.convert("RGB")).astype(int)
+    h, w = a.shape[:2]
+    c = max(2, min(h, w) // 100)
+    bg = np.median(np.concatenate([a[:c, :c].reshape(-1, 3), a[:c, -c:].reshape(-1, 3),
+                                   a[-c:, :c].reshape(-1, 3), a[-c:, -c:].reshape(-1, 3)]), axis=0)
+    mask = np.abs(a - bg).sum(axis=2) > BLOB_DIFF
+    mask[int(h * 0.9):] = False
+    ry = [(y0, y1) for y0, y1 in _runs(mask.sum(axis=1) >= 2) if mask[y0:y1].sum() > 50]
+    ry = sorted(sorted(ry, key=lambda r: -int(mask[r[0]:r[1]].sum()))[:rows])
+    out = []
+    for y0, y1 in ry:
+        band = mask[y0:y1]
+        cols = [(x0, x1) for x0, x1 in _runs(band.sum(axis=0) >= 2) if band[:, x0:x1].sum() > 50]
+        row = []
+        for x0, x1 in cols:
+            ys = band[:, x0:x1].any(axis=1).nonzero()[0]
+            row.append((x0, y0 + int(ys[0]), x1, y0 + int(ys[-1]) + 1))
+        out.append(row)
+    return out
+
+
+def rotate_nails_in_place(im, pad: int = 4):
+    """Image upright, but every nail blob turned 180 deg in place; watermark strip (bottom 10%) erased."""
+    import numpy as np
+    from PIL import Image
+
+    im = im.convert("RGB")
+    w, h = im.size
+    a = np.asarray(im)
+    c = max(2, min(h, w) // 100)
+    bg = tuple(int(v) for v in np.median(np.concatenate([a[:c, :c].reshape(-1, 3), a[:c, -c:].reshape(-1, 3),
+                                                       a[-c:, :c].reshape(-1, 3), a[-c:, -c:].reshape(-1, 3)]), axis=0))
+    out = im.copy()
+    for row in tray_blobs(im):
+        for x0, y0, x1, y1 in row:
+            box = (max(0, x0 - pad), max(0, y0 - pad), min(w, x1 + pad), min(h, y1 + pad))
+            crop = im.crop(box).rotate(180)
+            out.paste(Image.new("RGB", (box[2] - box[0], box[3] - box[1]), bg), box[:2])
+            out.paste(crop, box[:2])
+    out.paste(Image.new("RGB", (w, h - int(h * 0.9)), bg), (0, int(h * 0.9)))
+    return out
+
+
+def _unit48(im):
+    import numpy as np
+    from PIL import Image
+
+    v = np.asarray(im.convert("RGB").resize((48, 48), Image.BILINEAR)).astype(float).ravel()
+    v -= v.mean()
+    n = np.linalg.norm(v)
+    return v / n if n > 1e-9 else v
+
+
+def orientation_scores(out_png: bytes, d: dict, white_png: bytes) -> list[dict]:
+    """[{foot, s0, s180}] per foot: similarity of the generated big toenail (rotated to tray frame, tip down) to the
+    tray's big nail, as is (s0) and turned 180 (s180)."""
+    from PIL import Image
+
+    out = Image.open(io.BytesIO(out_png)).convert("RGB")
+    white = Image.open(io.BytesIO(white_png)).convert("RGB")
+    blobs = tray_blobs(white)
+    ow, oh = out.size
+    res = []
+    for foot in d.get("feet") or []:
+        big = next((n for n in foot.get("nails") or [] if n.get("toe") == "big" and not n.get("occluded")), None)
+        if big is None or not big.get("bbox") or big.get("axis_deg") is None:
+            continue
+        ri = 1 if foot.get("tray_row") == "bottom" else 0
+        if ri >= len(blobs) or not blobs[ri]:
+            continue
+        x, y, w, h = scale_bbox(big["bbox"], int(d.get("size") or ow), (ow, oh))
+        px, py = round(w * 0.12), round(h * 0.12)
+        crop = out.crop((max(0, x - px), max(0, y - py), min(ow, x + w + px), min(oh, y + h + py)))
+        crop = crop.rotate(float(big["axis_deg"]) - 90, expand=True, fillcolor=(255, 255, 255))
+        ref = _unit48(white.crop(blobs[ri][0]))
+        s0 = float(_unit48(crop) @ ref)
+        s180 = float(_unit48(crop.rotate(180)) @ ref)
+        res.append({"foot": foot.get("foot", ""), "s0": round(s0, 2), "s180": round(s180, 2)})
+    return res
+
+
 # ── QA ────────────────────────────────────────────────────────────────────
 
 _QA = (
@@ -284,18 +385,28 @@ async def qa_check(out_mid: str, ref: str, d: dict, white_png: bytes, tray_path:
     except Exception as exc:  # noqa: BLE001
         logger.warning("toe photos dE failed: %s", exc)
         qa["de_ok"] = True
+    try:
+        sc = await asyncio.to_thread(orientation_scores, p.read_bytes(), d, white_png)
+        qa["orient"] = sc
+        qa["orient_ok"] = not any(c["s180"] - c["s0"] > ORIENT_MARGIN for c in sc)
+        if not qa["orient_ok"]:
+            qa["pass"] = False
+            qa["issues"] = ([ORIENT_MSG] + qa["issues"])[:8]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("toe photos orientation QA failed: %s", exc)
+        qa["orient_ok"] = True
     return qa
 
 
 def n_bad(qa: dict) -> int:
-    return sum(1 for k in _OKS if qa.get(k) is False) + (0 if qa.get("de_ok", True) else 1)
+    return sum(1 for k in _OKS if qa.get(k) is False) + (0 if qa.get("de_ok", True) else 1) + (0 if qa.get("orient_ok", True) else 1)
 
 
 def qa_note(qa: dict) -> str:
     if qa.get("skipped") and "de" not in qa:
         return "chưa tự chấm được"
     names = (("big_ok", "móng ngón cái"), ("small_ok", "4 móng nhỏ"), ("count_ok", "số móng"), ("scene_ok", "cảnh"),
-             ("de_ok", "lệch màu ΔE"))
+             ("de_ok", "lệch màu ΔE"), ("orient_ok", "móng ngón cái bị ngược"))
     bad = [lbl for k, lbl in names if qa.get(k) is False]
     de = f" · ΔE {max(qa['de'])}" if qa.get("de") else ""
     why = " ".join(qa.get("issues") or [])[:120]
@@ -312,18 +423,18 @@ def _backend() -> str:
 
 
 async def _rotated_tray(card_id: int, white_mid: str, white_path: Path) -> str:
-    """Media of the tray turned 180 deg (cached per card on the white media id)."""
+    """Media of the tray upright with every nail turned 180 deg in place, watermark erased (cached per card)."""
     from PIL import Image
 
     with get_session() as s:
         cur = dict((s.get(KanbanCard, card_id).photoset or {}).get("toe_rot") or {})
-    if cur.get("src") == white_mid and cur.get("mid") and await ps._media_path(cur["mid"]) is not None:
+    if cur.get("src") == white_mid and cur.get("v") == 2 and cur.get("mid") and await ps._media_path(cur["mid"]) is not None:
         return cur["mid"]
-    im = Image.open(white_path).convert("RGB").rotate(180)
+    im = rotate_nails_in_place(Image.open(white_path))
     buf = io.BytesIO()
     im.save(buf, "PNG")
     mid = ps._save_local_media(buf.getvalue())
-    ps._set_meta(card_id, toe_rot={"src": white_mid, "mid": mid})
+    ps._set_meta(card_id, toe_rot={"src": white_mid, "mid": mid, "v": 2})
     return mid
 
 
@@ -338,7 +449,7 @@ def gpt_model_label(used: str) -> str:
 def soft_scene_only(qa: dict) -> bool:
     """Only scene_ok failed (vision false positives on the scene): big/small/count fine and dE ok."""
     return (not qa.get("pass") and qa.get("scene_ok") is False and qa.get("big_ok", True) and qa.get("small_ok", True)
-            and qa.get("count_ok", True) and qa.get("de_ok", True))
+            and qa.get("count_ok", True) and qa.get("de_ok", True) and qa.get("orient_ok", True))
 
 
 async def _edit(prompt: str, mock_mid: str, tray_mid: str) -> tuple[str, str]:

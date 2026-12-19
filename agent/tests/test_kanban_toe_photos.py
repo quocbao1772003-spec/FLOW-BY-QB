@@ -22,12 +22,12 @@ def test_renumber_swaps_photo_numbers():
 def test_prompt_orientation_and_rotation():
     p1 = ktp.toe_photo_prompt("Reindeer", ktp.load_ref("01"), "01")
     assert "Photo 1 (the image to EDIT)" in p1 and "photo 2" in p1 and "Image " not in p1
-    assert "already turned 180 degrees" in p1 and "upper-right end" in p1 and "Do not rotate" in p1
+    assert "free edge (tip) at the TOP" in p1 and "Do not rotate" in p1
     p2 = ktp.toe_photo_prompt("Reindeer", ktp.load_ref("02"), "02")
-    assert "already turned" not in p2 and "photo 2" in p2 and "toes point DOWN" in p2
+    assert "free edge (tip) at the TOP" not in p2 and "photo 2" in p2 and "toes point DOWN" in p2
     # rotated flag can be forced off (tray not turned): the json orient (rotate 180) is used instead
     p1b = ktp.toe_photo_prompt("Reindeer", ktp.load_ref("01"), "01", rotated=False)
-    assert "rotate each design 180 degrees" in p1b and "already turned" not in p1b
+    assert "rotate each design 180 degrees" in p1b and "free edge (tip) at the TOP" not in p1b
 
 
 def test_keep_text_only_for_05_and_two_feet_for_03():
@@ -159,3 +159,59 @@ def test_gpt_model_label(monkeypatch):
     assert ktp.gpt_model_label(kd.API_LABEL) == kd.API_LABEL
     monkeypatch.setenv("FLOWBOARD_TOE_GPT_BACKEND", "api")
     assert ktp.gpt_model_label("gpt-image-2.6-sunburst") == kd.API_MAIN_LABEL
+
+
+# ── blobs / per-nail rotation / orientation QA ──
+def _tray(flip=False, size=(600, 400)):
+    import numpy as np
+    a = np.full((size[1], size[0], 3), 255, np.uint8)
+    for r, y in enumerate((40, 190)):
+        for c in range(5):
+            x = 30 + c * 110
+            a[y:y + 100, x:x + 60] = (200, 120, 140)
+            mark = (x + 5, y + 5, x + 30, y + 30)  # asymmetric mark near the top-left
+            if flip:
+                mark = (x + 60 - 30, y + 100 - 30, x + 60 - 5, y + 100 - 5)
+            a[mark[1]:mark[3], mark[0]:mark[2]] = (20, 20, 20)
+    a[-30:-10, 200:400] = (120, 120, 120)  # watermark
+    return Image.fromarray(a)
+
+
+def test_tray_blobs_two_rows_five_nails():
+    rows = ktp.tray_blobs(_tray())
+    assert [len(r) for r in rows] == [5, 5]
+    assert rows[0][0] == (30, 40, 90, 140) and rows[1][4] == (470, 190, 530, 290)
+
+
+def test_rotate_nails_in_place_keeps_positions_flips_mark_erases_watermark():
+    a, b = _tray(), ktp.rotate_nails_in_place(_tray())
+    assert [len(r) for r in ktp.tray_blobs(b)] == [5, 5]
+    assert ktp.tray_blobs(b)[0][0] == (30, 40, 90, 140)
+    assert b.getpixel((35, 45)) == (200, 120, 140) and b.getpixel((80, 130)) == (20, 20, 20)
+    assert a.getpixel((35, 45)) == (20, 20, 20)
+    assert b.getpixel((300, 380)) == (255, 255, 255)
+
+
+def _pngb(im):
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_orientation_check_flags_flipped_and_passes_upright():
+    white = _pngb(_tray())
+    nail = _tray().crop((30, 40, 90, 140))  # top row big nail, cuticle up
+    d = {"size": 400, "feet": [{"foot": "right", "tray_row": "top", "nails": [
+        {"toe": "big", "bbox": [100, 100, 60, 100], "axis_deg": 90}]}]}
+
+    def photo(nailim):
+        bg = Image.new("RGB", (400, 400), (230, 200, 180))
+        bg.paste(nailim, (100, 100))
+        return _pngb(bg)
+    ok = ktp.orientation_scores(photo(nail), d, white)[0]
+    bad = ktp.orientation_scores(photo(nail.rotate(180)), d, white)[0]
+    assert ok["s0"] - ok["s180"] > 0.12 and bad["s180"] - bad["s0"] > 0.12
+    # axis 270 (tip up): the photo holds the tray nail turned 180 and must pass
+    d["feet"][0]["nails"][0]["axis_deg"] = 270
+    good_up = ktp.orientation_scores(photo(nail.rotate(180)), d, white)[0]
+    assert good_up["s0"] > good_up["s180"]
