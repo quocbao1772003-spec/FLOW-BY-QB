@@ -258,7 +258,10 @@ def tray_blobs(im, rows: int = 2) -> list[list[tuple[int, int, int, int]]]:
     out = []
     for y0, y1 in ry:
         band = mask[y0:y1]
-        cols = [(x0, x1) for x0, x1 in _runs(band.sum(axis=0) >= 2) if band[:, x0:x1].sum() > 50]
+        # nails sit only a few px apart and soft shadows bridge the gap: a column counts as nail only when it is
+        # covered over >= 25% of the row height, and runs are not merged across gaps
+        cov = band.sum(axis=0) >= max(2, int((y1 - y0) * 0.25))
+        cols = [(x0, x1) for x0, x1 in _runs(cov, gap=1) if band[:, x0:x1].sum() > 50 and x1 - x0 >= 6]
         row = []
         for x0, x1 in cols:
             ys = band[:, x0:x1].any(axis=1).nonzero()[0]
@@ -415,6 +418,30 @@ def big_nail_direction(white_png: bytes, row: int = 0) -> Optional[str]:
         return None
     return (f"BIG TOE DIRECTION: on the big toenail the end touching the skin/cuticle (nearest the foot) is {cn}; "
             f"the free edge at the very tip of the toe is {tn}. Never swap them.")
+
+
+def small_toe_line(white_png: bytes, row: int = 0) -> Optional[str]:
+    """Prompt line naming the colour of each small tray nail (top row, blobs 2..5) in toe order, so GPT does not
+    count the small toes from the wrong side. None when the 4 small nails are all alike."""
+    import numpy as np
+    from PIL import Image
+
+    im = Image.open(io.BytesIO(white_png)).convert("RGB")
+    blobs = tray_blobs(im)
+    if row >= len(blobs) or len(blobs[row]) < 5:
+        return None
+    a = np.asarray(im)
+    names = []
+    for x0, y0, x1, y1 in blobs[row][1:5]:
+        w, h = x1 - x0, y1 - y0
+        px = a[y0 + h // 4:y1 - h // 4, x0 + w // 4:x1 - w // 4].reshape(-1, 3)
+        names.append(colour_name(np.median(px, axis=0)))
+    if len(set(names)) < 2:
+        return None
+    toes = ("second toe (next to the big toe)", "third toe", "fourth toe", "little toe (smallest, outermost)")
+    return "SMALL TOES, counted outward from the big toe: " + "; ".join(f"{t} = {n}" for t, n in zip(toes, names)) + (
+        ". (Colour names are approximate and only fix the ORDER: take the exact shade and finish of each nail from "
+        "photo 2, small nails left to right = second to little toe.)")
 
 
 # ── QA ────────────────────────────────────────────────────────────────────
@@ -583,6 +610,13 @@ async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_pa
         logger.warning("toe photos direction line failed: %s", exc)
         direction = None
     direction = direction or ""
+    try:
+        smalls = await asyncio.to_thread(small_toe_line, white_png, 0)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("toe photos small-toe line failed: %s", exc)
+        smalls = None
+    if smalls:
+        direction = (direction + "\n" + smalls).strip()
     best, fix, last_err = None, note, ""
     budget, k, extra_used = MAX_RETRY + 1, 0, False
     while k < budget:
