@@ -2092,13 +2092,8 @@ async function boqRunWithModelFallback(tabId, projectId, prompt, mediaInputs, gr
   let last = null;
   let rejected = null;
   for (const model of order) {
-    const modelIsNb3 = /^BELUGA_THINKING_/.test(String(model)) || model === BOQ_NB3;
     const r = await boqRunOneWithFallback(tabId, projectId, prompt, mediaInputs, groupId,
-                                          Object.assign({}, job, {
-                                            model: model,
-                                            thinking: modelIsNb3 ? ((job && (job.thinking || job.nb3Thinking)) || null) : null,
-                                            resolution: modelIsNb3 ? ((job && (job.resolution || job.nb3Resolution)) || null) : null,
-                                          }));
+                                          Object.assign({}, job, { model: model }));
     if (r && r.reason === 'PUBLIC_ERROR_UNUSUAL_ACTIVITY') return r;
     // A stand-in model this account can't use (rejected outright, no credits
     // spent) — just move on to the next one.
@@ -2547,17 +2542,13 @@ async function handleBatchGenerateImagesViaBoq(msg) {
       const isNb3 = !model || model === BOQ_NB3 || /^BELUGA_THINKING_/.test(model);
       const thinking = isNb3 ? (BOQ_THINKING[String((it && it.thinkingLevel) || '').toLowerCase()] || null) : null;
       const resolution = isNb3 ? (BOQ_RESOLUTION[String((it && it.imageResolution) || '').toLowerCase()] || null) : null;
-      // 19/12/2026: a Pro job that falls back to NB3 must still ask NB3 for the
-      // 1k/2k tier — without it Google answers with a 384x512 preview.
-      const nb3Thinking = BOQ_THINKING[String((it && it.thinkingLevel) || '').toLowerCase()] || null;
-      const nb3Resolution = BOQ_RESOLUTION[String((it && it.imageResolution) || '').toLowerCase()] || null;
       return {
         prompt, inputs,
         job: {
           types, model,
           assetId: baseIdx === -1 ? null : inputs[baseIdx],
           aspect: (it && ASPECTS[it.imageAspectRatio]) || 1,
-          thinking, resolution, nb3Thinking, nb3Resolution, strictModel: !!(it && it.strictModel),
+          thinking, resolution, strictModel: !!(it && it.strictModel),
         },
       };
     })
