@@ -215,3 +215,59 @@ def test_orientation_check_flags_flipped_and_passes_upright():
     d["feet"][0]["nails"][0]["axis_deg"] = 270
     good_up = ktp.orientation_scores(photo(nail.rotate(180)), d, white)[0]
     assert good_up["s0"] > good_up["s180"]
+
+
+def _order_tray():
+    import numpy as np
+    a = np.full((400, 600, 3), 255, np.uint8)
+    cols = [(200, 0, 0), (0, 200, 0), (0, 0, 200), (200, 200, 0), (200, 0, 200)]
+    for c in range(5):
+        a[40:140, 30 + c * 110:90 + c * 110] = cols[c]
+    return Image.fromarray(a), cols
+
+
+def test_small_order_check():
+    tray, cols = _order_tray()
+    d = {"size": 600, "feet": [{"tray_row": "top", "nails": [
+        {"toe": "big", "bbox": [0, 0, 20, 20]}] + [
+        {"toe": "s", "bbox": [30 + i * 100, 200, 40, 40]} for i in range(4)]}]}
+
+    def photo(order):
+        im = Image.new("RGB", (600, 600), (255, 255, 255))
+        for i, ci in enumerate(order):
+            im.paste(Image.new("RGB", (40, 40), cols[ci]), (30 + i * 100, 200))
+        return _pngb(im)
+    assert ktp.small_order_issues(photo([1, 2, 3, 4]), d, _pngb(tray)) == []
+    bad = ktp.small_order_issues(photo([2, 1, 3, 4]), d, _pngb(tray))
+    assert bad and "wrong order: toe 1 should be #00C800" in bad[0]
+
+
+def test_make_photo_flips_tray_on_orientation_failure(monkeypatch, tmp_path):
+    from flowboard.services import kanban_photoset as ps
+    trays, prompts = [], []
+
+    async def edit(prompt, mock, tray):
+        trays.append(tray); prompts.append(prompt)
+        return "raw", "M"
+
+    async def clean(raw):
+        return raw
+
+    async def qa(mid, ref, d, wp, tp):
+        bad = len(trays) < 4
+        return {"pass": not bad, "issues": [ktp.ORIENT_MSG] if bad else [], "orient_ok": not bad,
+                "orient": [{"s0": -0.3 + 0.01 * len(trays), "s180": 0.5}]}
+
+    async def mp(mid):
+        return tmp_path / "w.png"
+    (tmp_path / "w.png").write_bytes(b"x")
+    monkeypatch.setattr(ktp, "_edit", edit)
+    monkeypatch.setattr(ktp.kd, "_clean_star", clean)
+    monkeypatch.setattr(ktp, "qa_check", qa)
+    monkeypatch.setattr(ktp, "ref_media", lambda r: "mock")
+    monkeypatch.setattr(ps, "_media_path", mp)
+    monkeypatch.setattr(ps, "_comment", lambda *a, **k: None)
+    import asyncio
+    res = asyncio.run(ktp.make_photo(1, "01", "X", "WHITE", tmp_path / "w.png", "ROT", lambda *a, **k: None))
+    assert trays == ["ROT", "WHITE", "ROT", "WHITE"] and res["qa"]["pass"] and res["tray"] == "original"
+    assert "free edge (tip) at the TOP" in prompts[0] and "free edge (tip) at the TOP" not in prompts[1]

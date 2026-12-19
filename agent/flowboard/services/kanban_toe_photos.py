@@ -326,6 +326,45 @@ def orientation_scores(out_png: bytes, d: dict, white_png: bytes) -> list[dict]:
     return res
 
 
+ORDER_DE = 15.0
+
+
+def small_order_issues(out_png: bytes, d: dict, white_png: bytes) -> list[str]:
+    """Each small toe (second..little) must match ITS OWN tray small nail (top-row blobs 2..5): when another tray nail
+    matches better AND the own one is off by dE00 > ORDER_DE -> issue."""
+    from PIL import Image
+
+    out = Image.open(io.BytesIO(out_png)).convert("RGB")
+    white = Image.open(io.BytesIO(white_png)).convert("RGB")
+    blobs = tray_blobs(white)
+    wpng = white_png
+    ow, oh = out.size
+    issues: list[str] = []
+    for foot in d.get("feet") or []:
+        ri = 1 if foot.get("tray_row") == "bottom" else 0
+        if ri >= len(blobs) or len(blobs[ri]) < 5:
+            continue
+        tray = []
+        for x0, y0, x1, y1 in blobs[ri][1:5]:
+            tray.append(box_colour(wpng, (x0, y0, x1 - x0, y1 - y0)))
+        smalls = [n for n in foot.get("nails") or [] if n.get("toe") != "big"][:4]
+        for k, n in enumerate(smalls):
+            if n.get("occluded") or not n.get("bbox"):
+                continue
+            rgb = box_colour(_to_png(out), scale_bbox(n["bbox"], int(d.get("size") or ow), (ow, oh)))
+            des = [float(kto.delta_e00(rgb, t)) for t in tray]
+            if des.index(min(des)) != k and des[k] > ORDER_DE:
+                t = tray[k]
+                issues.append(f"small toenails in wrong order: toe {k + 1} should be #{t[0]:02X}{t[1]:02X}{t[2]:02X}")
+    return issues[:3]
+
+
+def _to_png(im) -> bytes:
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
 # ── QA ────────────────────────────────────────────────────────────────────
 
 _QA = (
@@ -395,20 +434,30 @@ async def qa_check(out_mid: str, ref: str, d: dict, white_png: bytes, tray_path:
     except Exception as exc:  # noqa: BLE001
         logger.warning("toe photos orientation QA failed: %s", exc)
         qa["orient_ok"] = True
+    try:
+        oi = await asyncio.to_thread(small_order_issues, p.read_bytes(), d, white_png)
+        qa["order_ok"] = not oi
+        if oi:
+            qa["pass"] = False
+            qa["issues"] = (qa["issues"] + oi)[:8]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("toe photos order QA failed: %s", exc)
+        qa["order_ok"] = True
     return qa
 
 
 def n_bad(qa: dict) -> int:
-    return sum(1 for k in _OKS if qa.get(k) is False) + (0 if qa.get("de_ok", True) else 1) + (0 if qa.get("orient_ok", True) else 1)
+    return sum(1 for k in _OKS if qa.get(k) is False) + (0 if qa.get("de_ok", True) else 1) + (0 if qa.get("orient_ok", True) else 1) + (0 if qa.get("order_ok", True) else 1)
 
 
 def qa_note(qa: dict) -> str:
     if qa.get("skipped") and "de" not in qa:
         return "chưa tự chấm được"
     names = (("big_ok", "móng ngón cái"), ("small_ok", "4 móng nhỏ"), ("count_ok", "số móng"), ("scene_ok", "cảnh"),
-             ("de_ok", "lệch màu ΔE"), ("orient_ok", "móng ngón cái bị ngược"))
+             ("de_ok", "lệch màu ΔE"), ("orient_ok", "móng ngón cái bị ngược"), ("order_ok", "thứ tự 4 móng nhỏ"))
     bad = [lbl for k, lbl in names if qa.get(k) is False]
     de = f" · ΔE {max(qa['de'])}" if qa.get("de") else ""
+    de += f" · khay {qa['tray']}" if qa.get("tray") else ""
     why = " ".join(qa.get("issues") or [])[:120]
     why = f" · lý do AI: {why}" if why else ""
     if qa.get("soft"):
@@ -449,7 +498,7 @@ def gpt_model_label(used: str) -> str:
 def soft_scene_only(qa: dict) -> bool:
     """Only scene_ok failed (vision false positives on the scene): big/small/count fine and dE ok."""
     return (not qa.get("pass") and qa.get("scene_ok") is False and qa.get("big_ok", True) and qa.get("small_ok", True)
-            and qa.get("count_ok", True) and qa.get("de_ok", True) and qa.get("orient_ok", True))
+            and qa.get("count_ok", True) and qa.get("de_ok", True) and qa.get("orient_ok", True) and qa.get("order_ok", True))
 
 
 async def _edit(prompt: str, mock_mid: str, tray_mid: str) -> tuple[str, str]:
@@ -460,44 +509,63 @@ async def _edit(prompt: str, mock_mid: str, tray_mid: str) -> tuple[str, str]:
     return raw, gpt_model_label(used)
 
 
+def _rank(qa: dict) -> tuple:
+    """Lower = better: fewer failed checks, then the larger worst (s0 - s180) orientation margin."""
+    sc = qa.get("orient") or []
+    return (n_bad(qa), -min((c["s0"] - c["s180"] for c in sc), default=0.0))
+
+
 async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_path: Path, tray_rot: Optional[str],
                      step, note: str = "") -> dict:
-    """One foot photo with the QA / retry loop. -> {mid, raw, model, qa, error}; mid None when no attempt produced one."""
+    """One foot photo with the QA / retry loop. -> {mid, raw, model, qa, tray, error}; mid None when no attempt produced
+    one. Toes-up refs alternate the tray variant (rotated-in-place <-> original) after an orientation failure, with 1
+    extra attempt when the last failure was orientation."""
     d = load_ref(ref)
     mock = ref_media(ref)
-    rotated = needs_rotation(ref) and tray_rot is not None
-    tray = tray_rot if rotated else white_mid
-    tray_path = (await ps._media_path(tray)) or white_path
+    can_flip = needs_rotation(ref) and tray_rot is not None
+    rotated = can_flip
     white_png = white_path.read_bytes()
     best, fix, last_err = None, note, ""
-    for k in range(MAX_RETRY + 1):
+    budget, k, extra_used = MAX_RETRY + 1, 0, False
+    while k < budget:
+        tray = tray_rot if rotated else white_mid
+        tray_path = (await ps._media_path(tray)) or white_path
+        variant = "rotated" if rotated else "original"
         step(f" (tạo lại {k}/{MAX_RETRY})" if k else "")
+        k += 1
+        orient_fail = False
         try:
             raw, used = await _edit(toe_photo_prompt(name, d, ref, rotated, fix), mock, tray)
         except Exception as exc:  # noqa: BLE001
             last_err = str(exc)[:200]
-            logger.warning("toe photos %s try %d: %s", ref, k + 1, exc)
-            if k < MAX_RETRY:
-                await asyncio.sleep(ps.RETRY_GAPS[min(k, len(ps.RETRY_GAPS) - 1)])
+            logger.warning("toe photos %s try %d: %s", ref, k, exc)
+            if k < budget:
+                await asyncio.sleep(ps.RETRY_GAPS[min(k - 1, len(ps.RETRY_GAPS) - 1)])
             continue
         mid = await kd._clean_star(raw)
         qa = await qa_check(mid, ref, d, white_png, tray_path)
+        qa["tray"] = variant
         if soft_scene_only(qa):  # Owner 18/12: accept, no retry (saves ChatGPT quota)
             qa["pass"], qa["soft"] = True, "cảnh lệch nhẹ"
-        if best is None or n_bad(qa) < n_bad(best["qa"]):
-            best = {"mid": mid, "raw": raw, "model": used, "qa": qa}
+        if best is None or _rank(qa) < _rank(best["qa"]):
+            best = {"mid": mid, "raw": raw, "model": used, "qa": qa, "tray": variant}
         if qa.get("pass"):
             break
+        orient_fail = qa.get("orient_ok") is False
+        if orient_fail and not extra_used and k == budget:
+            budget, extra_used = budget + 1, True
+        if orient_fail and can_flip:
+            rotated = not rotated
         fix = " ".join(qa.get("issues") or []) or "match photo 2's designs on every toe more exactly."
         ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: AI soát thấy lỗi ({qa_note(qa)}) → "
-                             + ("tự tạo lại." if k < MAX_RETRY else "hết lượt tạo lại."))
+                             + ("tự tạo lại." if k < budget else "hết lượt tạo lại."))
     return best or {"mid": None, "error": last_err}
 
 
 def _attach(card_id: int, ref: str, res: dict, uid: Optional[int]) -> int:
     """Create / update the card photo of ``ref`` with the result; position after the white photo, random refs by number, 05 last."""
     key = photo_key(ref)
-    hist = [{"media_id": res["raw"], "at": kb.iso(kb.now()), "note": f"Ảnh thô {res['model']}", "model": res["model"],
+    hist = [{"media_id": res["raw"], "at": kb.iso(kb.now()), "note": f"Ảnh thô {res['model']} · khay {res.get('tray', '?')}", "model": res["model"],
              "kind": "fresh"}]
     if res["mid"] != res["raw"]:
         hist.append({"media_id": res["mid"], "at": kb.iso(kb.now()), "note": "Đã làm sạch ✦/nhãn AI"})
