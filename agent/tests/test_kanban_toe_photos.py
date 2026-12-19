@@ -271,3 +271,16 @@ def test_make_photo_flips_tray_on_orientation_failure(monkeypatch, tmp_path):
     res = asyncio.run(ktp.make_photo(1, "01", "X", "WHITE", tmp_path / "w.png", "ROT", lambda *a, **k: None))
     assert trays == ["ROT", "WHITE", "ROT", "WHITE"] and res["qa"]["pass"] and res["tray"] == "original"
     assert "free edge (tip) at the TOP" in prompts[0] and "free edge (tip) at the TOP" not in prompts[1]
+
+
+def test_big_nail_direction_line():
+    import numpy as np
+    a = np.full((400, 600, 3), 255, np.uint8)
+    a[40:140, 30:90] = (200, 20, 40)    # red at the cuticle end (top)
+    a[100:140, 30:90] = (30, 70, 190)  # cobalt blue at the free edge (bottom)
+    line = ktp.big_nail_direction(_pngb(Image.fromarray(a)))
+    assert line and "is red;" in line and "very tip of the toe is cobalt blue" in line and "Never swap" in line
+    a[40:140, 30:90] = (200, 20, 40)    # uniform nail -> no line
+    assert ktp.big_nail_direction(_pngb(Image.fromarray(a))) is None
+    p = ktp.toe_photo_prompt("X", ktp.load_ref("01"), "01", direction=line)
+    assert p.index("BIG TOE DIRECTION") < p.index("BIG TOE: copy")

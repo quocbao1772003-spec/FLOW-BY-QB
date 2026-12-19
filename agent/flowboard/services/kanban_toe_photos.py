@@ -139,7 +139,8 @@ _COMMON = (
 )
 
 
-def toe_photo_prompt(name: str, d: dict, ref: str, rotated: Optional[bool] = None, fix: str = "") -> str:
+def toe_photo_prompt(name: str, d: dict, ref: str, rotated: Optional[bool] = None, fix: str = "",
+                     direction: str = "") -> str:
     """Prompt of PROMPTS.md (P-TOE / P-TOE-2), numbered for the Codex worker: photo 1 = foot photo (edit source),
     photo 2 = toenail tray. ``rotated`` = the tray sent with it was turned 180 degrees (toes point up)."""
     rotated = needs_rotation(ref) if rotated is None else rotated
@@ -365,6 +366,49 @@ def _to_png(im) -> bytes:
     return buf.getvalue()
 
 
+NAIL_PALETTE = {
+    "milky white": (245, 242, 235), "cream": (240, 226, 200), "nude beige": (214, 178, 150), "blush pink": (240, 195, 200),
+    "baby pink": (248, 210, 225), "hot pink": (230, 60, 140), "red": (200, 20, 40), "cherry red": (150, 10, 30),
+    "burgundy": (110, 20, 40), "wine": (90, 25, 55), "brown": (120, 75, 50), "chocolate": (70, 40, 30),
+    "lilac": (200, 175, 220), "lavender": (180, 160, 215), "purple": (110, 50, 150), "navy": (25, 35, 90),
+    "cobalt blue": (30, 70, 190), "sky blue": (140, 190, 235), "mint": (170, 225, 200), "sage": (150, 170, 130),
+    "emerald": (20, 130, 80), "dark green": (25, 70, 45), "gold": (200, 160, 60), "silver": (190, 192, 198),
+    "grey": (140, 140, 145), "charcoal": (60, 62, 68), "black": (15, 15, 18), "peach": (250, 190, 150),
+    "coral": (245, 110, 100), "orange": (240, 130, 30), "yellow": (245, 220, 80),
+}
+DIRECTION_DE = 12.0
+
+
+def colour_name(rgb) -> str:
+    return min(NAIL_PALETTE, key=lambda n: float(kto.delta_e00(tuple(rgb), NAIL_PALETTE[n])))
+
+
+def big_nail_direction(white_png: bytes, row: int = 0) -> Optional[str]:
+    """Prompt line naming the colours at the cuticle end (top 30%) and free edge (bottom 30%) of the tray's big nail
+    (top row, leftmost blob; tray: cuticle top, free edge bottom). None when both ends look alike."""
+    import numpy as np
+    from PIL import Image
+
+    im = Image.open(io.BytesIO(white_png)).convert("RGB")
+    blobs = tray_blobs(im)
+    if row >= len(blobs) or not blobs[row]:
+        return None
+    x0, y0, x1, y1 = blobs[row][0]
+    a = np.asarray(im)[y0:y1, x0:x1]
+    h, w = a.shape[:2]
+    mx = int(w * 0.1)
+    inner = a[:, mx:w - mx or None]
+    cut = np.median(inner[:max(1, int(h * 0.3))].reshape(-1, 3), axis=0)
+    tip = np.median(inner[h - max(1, int(h * 0.3)):].reshape(-1, 3), axis=0)
+    if float(kto.delta_e00(tuple(int(v) for v in cut), tuple(int(v) for v in tip))) <= DIRECTION_DE:
+        return None
+    cn, tn = colour_name(cut), colour_name(tip)
+    if cn == tn:
+        return None
+    return (f"BIG TOE DIRECTION: on the big toenail the end touching the skin/cuticle (nearest the foot) is {cn}; "
+            f"the free edge at the very tip of the toe is {tn}. Never swap them.")
+
+
 # ── QA ────────────────────────────────────────────────────────────────────
 
 _QA = (
@@ -525,6 +569,12 @@ async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_pa
     can_flip = needs_rotation(ref) and tray_rot is not None
     rotated = can_flip
     white_png = white_path.read_bytes()
+    try:
+        direction = await asyncio.to_thread(big_nail_direction, white_png, 0)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("toe photos direction line failed: %s", exc)
+        direction = None
+    direction = direction or ""
     best, fix, last_err = None, note, ""
     budget, k, extra_used = MAX_RETRY + 1, 0, False
     while k < budget:
@@ -535,7 +585,7 @@ async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_pa
         k += 1
         orient_fail = False
         try:
-            raw, used = await _edit(toe_photo_prompt(name, d, ref, rotated, fix), mock, tray)
+            raw, used = await _edit(toe_photo_prompt(name, d, ref, rotated, fix, direction), mock, tray)
         except Exception as exc:  # noqa: BLE001
             last_err = str(exc)[:200]
             logger.warning("toe photos %s try %d: %s", ref, k, exc)
@@ -557,6 +607,8 @@ async def make_photo(card_id: int, ref: str, name: str, white_mid: str, white_pa
         if orient_fail and can_flip:
             rotated = not rotated
         fix = " ".join(qa.get("issues") or []) or "match photo 2's designs on every toe more exactly."
+        if orient_fail and direction:
+            fix = direction + " " + fix
         ps._comment(card_id, f"Ảnh chân {LABELS[ref]}: AI soát thấy lỗi ({qa_note(qa)}) → "
                              + ("tự tạo lại." if k < budget else "hết lượt tạo lại."))
     return best or {"mid": None, "error": last_err}

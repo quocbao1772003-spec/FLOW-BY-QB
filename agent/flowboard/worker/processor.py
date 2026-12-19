@@ -1254,7 +1254,15 @@ class WorkerController:
                 task.add_done_callback(self._tasks.discard)
                 continue
             if uid is None:
-                await self._process_one(rid)
+                # Never run inline: a hung Flow job without a user id froze this loop, so queued Codex /
+                # other-user jobs waited behind it. One at a time per lane (as before), but off the loop.
+                n_anon = 1
+                lanes = self._user_lanes.get((0, f"anon:{lane}"))
+                if lanes is None:
+                    lanes = self._user_lanes[(0, f"anon:{lane}")] = _UserLanes(n_anon)
+                task = asyncio.create_task(self._run_for_user(lanes, rid, None, None))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
                 continue
             # The user counts as "running" from the moment the job is queued,
             # so the balancer spreads the next users away from their account.

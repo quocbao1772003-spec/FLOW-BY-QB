@@ -980,3 +980,49 @@ def test_omni_flash_resolve_model():
     import pytest as _pt
     with _pt.raises(ValueError, match="unsupported"):
         resolve_omni_flash_model(5)
+
+
+def test_hung_flow_job_without_user_does_not_block_codex_job(client):
+    """A hung Flow edit (no _user_id) must not stall the dispatcher loop: a later OpenAI/Codex edit still runs."""
+    from flowboard.db import get_session
+    from flowboard.db.models import Request
+
+    async def go():
+        hang = asyncio.Event()
+        done = asyncio.Event()
+
+        async def flow_h(params):
+            await hang.wait()
+            return {"media_ids": ["f"]}, None
+
+        async def codex_h(params):
+            done.set()
+            return {"media_ids": ["c"]}, None
+
+        calls = {"n": 0}
+
+        async def handler(params):
+            return await (codex_h(params) if params.get("openai_backend") == "codex" else flow_h(params))
+        w = WorkerController(handlers={"edit_image": handler})
+        with get_session() as s:
+            ids = []
+            for p in ({"image_model": "NANO_BANANA_3", "prompt": "a", "source_media_id": "x"},
+                      {"image_model": "OPENAI:gpt-image-2.6-sunburst", "openai_backend": "codex",
+                       "prompt": "b", "source_media_id": "x"}):
+                r = Request(type="edit_image", params=p)
+                s.add(r)
+                s.commit()
+                s.refresh(r)
+                ids.append(r.id)
+        task = asyncio.create_task(w.start())
+        for i in ids:
+            w.enqueue(i)
+        try:
+            await asyncio.wait_for(done.wait(), 5)
+        finally:
+            hang.set()
+            w.request_shutdown()
+            await asyncio.wait_for(task, 5)
+        return done.is_set()
+
+    assert asyncio.run(go())
