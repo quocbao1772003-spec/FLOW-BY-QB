@@ -60,6 +60,7 @@ async def _handler(websocket) -> None:
         return
     logger.info("extension connected (profile %s…)", hello["instanceId"][:8])
     nudger = asyncio.create_task(_nudge_identity(client, websocket))
+    watchdog = asyncio.create_task(_stale_watchdog(client, websocket))
 
     # Hand the extension the secret it needs to authenticate HTTP callbacks.
     try:
@@ -88,8 +89,35 @@ async def _handler(websocket) -> None:
         pass
     finally:
         nudger.cancel()
+        watchdog.cancel()
         pool.detach(websocket)
         logger.info("extension disconnected (profile %s…)", hello["instanceId"][:8])
+
+
+# The extension pings every ~24 s. A socket that stays silent this long is dead
+# (sleeping PC, dropped tunnel) even though no close frame ever arrived; without
+# this it stays "connected" and keeps being picked for jobs that then time out.
+STALE_AFTER_S = 150.0
+STALE_CHECK_S = 30.0
+
+
+async def _stale_watchdog(client, websocket) -> None:
+    try:
+        while True:
+            await asyncio.sleep(STALE_CHECK_S)
+            if not client.owns_extension(websocket):
+                return
+            if client.idle_s > STALE_AFTER_S:
+                logger.warning("bridge silent for %.0fs - closing stale socket", client.idle_s)
+                # Detach right away; closing the socket then ends the read loop.
+                pool.detach(websocket)
+                try:
+                    await websocket.close(code=4005, reason="stale")
+                except Exception:  # noqa: BLE001
+                    pass
+                return
+    except asyncio.CancelledError:
+        pass
 
 
 async def _nudge_identity(client, websocket) -> None:

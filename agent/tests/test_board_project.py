@@ -57,7 +57,7 @@ def test_get_returns_existing_binding(client):
     assert r.json() == {"flow_project_id": "pid-x", "created": False}
 
 
-def test_bootstrap_surfaces_sdk_error_as_502(client):
+def test_bootstrap_surfaces_transport_error_as_503(client):
     async def failing_create(title, tool="PINHOLE"):
         return {"raw": {"error": "extension_disconnected"}, "error": "extension_disconnected"}
 
@@ -65,7 +65,7 @@ def test_bootstrap_surfaces_sdk_error_as_502(client):
     with patch("flowboard.routes.projects.get_flow_sdk") as m:
         m.return_value.create_project = AsyncMock(side_effect=failing_create)
         r = client.post(f"/api/boards/{b['id']}/project")
-        assert r.status_code == 502
+        assert r.status_code == 503
         detail = r.json()["detail"]
         assert detail["message"] == "extension_disconnected"
         assert detail["raw"]["error"] == "extension_disconnected"

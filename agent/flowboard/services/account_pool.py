@@ -351,7 +351,11 @@ class AccountPool:
         return info
 
     def is_available(self, client: Any, now: Optional[float] = None) -> bool:
-        return client.connected and self._exhausted(self.key_of(client), now) is None
+        # ``healthy`` (19/12/2026): a bridge that just timed out / lost its
+        # socket repeatedly is skipped for a few minutes instead of being
+        # re-picked on every call. Clients without the attribute count healthy.
+        return (client.connected and getattr(client, "healthy", True)
+                and self._exhausted(self.key_of(client), now) is None)
 
     def _select(self, exclude: tuple = ()) -> Optional[Any]:
         now = time.time()
@@ -711,6 +715,9 @@ class AccountPool:
                 "requests": stats.get("request_count", 0),
                 "failed": stats.get("failed_count", 0),
                 "last_error": stats.get("last_error"),
+                "healthy": c.healthy,
+                "unhealthy_until": c.unhealthy_until,
+                "health_reason": c.health_reason,
                 "extension_version": stats.get("extension_version"),
                 "disabled": self.is_disabled(key),
                 "disabled_reason": ((self._state.get("disabled") or {}).get(key) or {}).get("reason"),

@@ -62,9 +62,19 @@ class FlowClient:
     """Singleton bridge client."""
 
     DEFAULT_TIMEOUT = 180.0  # seconds
+    # Account health (19/12/2026): this many transport failures in a row
+    # (timeout / extension_disconnected / socket send error) park the account
+    # for HEALTH_COOLDOWN_S so the pool stops choosing it; any success or a
+    # fresh bridge connection clears it. Google-side errors do not count.
+    HEALTH_FAIL_THRESHOLD = 2
+    HEALTH_COOLDOWN_S = 300.0
 
     def __init__(self) -> None:
         self._ws: Optional[Any] = None
+        self._last_rx: float = 0.0          # last time the bridge sent us anything
+        self._consec_fail: int = 0
+        self._unhealthy_until: float = 0.0
+        self._health_reason: Optional[str] = None
         # A browser profile owns the bridge for this agent session. Reconnects
         # may resume it; a second profile must never steal its requests/identity.
         self._extension_instance: Optional[str] = None
@@ -116,6 +126,41 @@ class FlowClient:
     def callback_secret(self) -> str:
         return self._callback_secret
 
+    # ── health (consecutive transport failures) ───────────────────────────
+    @property
+    def healthy(self) -> bool:
+        return time.time() >= self._unhealthy_until
+
+    @property
+    def health_reason(self) -> Optional[str]:
+        return self._health_reason if not self.healthy else None
+
+    @property
+    def unhealthy_until(self) -> Optional[float]:
+        return self._unhealthy_until if not self.healthy else None
+
+    def note_ok(self) -> None:
+        self._consec_fail = 0
+        self._unhealthy_until = 0.0
+        self._health_reason = None
+
+    def note_transport_failure(self, reason: str) -> None:
+        self._consec_fail += 1
+        self._health_reason = reason
+        if self._consec_fail >= self.HEALTH_FAIL_THRESHOLD or reason == "extension_disconnected":
+            self._unhealthy_until = time.time() + self.HEALTH_COOLDOWN_S
+            logger.warning("bridge %s parked %ds after %d failure(s): %s",
+                           (self._extension_instance or "?")[:8], int(self.HEALTH_COOLDOWN_S),
+                           self._consec_fail, reason)
+
+    def touch(self) -> None:
+        self._last_rx = time.time()
+
+    @property
+    def idle_s(self) -> float:
+        """Seconds since the bridge last said anything (stale-socket check)."""
+        return time.time() - self._last_rx if self._last_rx else 0.0
+
     def set_extension(self, ws: Any, *, instance_id: Optional[str] = None,
                       version: Optional[str] = None) -> bool:
         if self._ws is not None and self._ws is not ws:
@@ -123,6 +168,8 @@ class FlowClient:
         if self._extension_instance and instance_id != self._extension_instance:
             return False
         self._ws = ws
+        self.touch()
+        self.note_ok()  # a fresh connection is a fresh start
         if instance_id:
             self._extension_instance = instance_id
         self._extension_version = version
@@ -240,7 +287,13 @@ class FlowClient:
 
     # ── inbound handling ───────────────────────────────────────────────────
     async def handle_message(self, data: dict) -> None:
+        self.touch()
         t = data.get("type")
+        if t == "ping":
+            # Answer so the extension can see a live server, and so a dead
+            # socket shows up as a send error (notify clears it).
+            await self.notify({"type": "pong"})
+            return
         if t == "extension_ready":
             self._flow_key_present = bool(data.get("flowKeyPresent"))
             logger.info("extension_ready flowKeyPresent=%s", self._flow_key_present)
@@ -318,6 +371,7 @@ class FlowClient:
 
         Returns True if a pending future matched.
         """
+        self.touch()
         req_id = data.get("id")
         if not req_id or req_id not in self._pending:
             return False
@@ -372,15 +426,19 @@ class FlowClient:
         """
         if not self.connected or self._ws is None:
             return False
+        ws = self._ws
         try:
-            await self._ws.send(json.dumps(message))
+            await ws.send(json.dumps(message))
             return True
         except Exception as exc:  # noqa: BLE001
-            logger.warning("notify failed: %s", exc)
+            logger.warning("notify failed, dropping dead socket: %s", exc)
+            self.clear_extension(ws)
             return False
 
     async def _send(self, method: str, params: dict, timeout: Optional[float] = None) -> dict:
         if not self.connected:
+            self._last_error = "extension_disconnected"
+            self.note_transport_failure("extension_disconnected")
             return {"error": "extension_disconnected"}
 
         req_id = str(uuid.uuid4())
@@ -390,23 +448,42 @@ class FlowClient:
         self._request_count += 1
 
         payload = {"id": req_id, "method": method, "params": params}
+        ws = self._ws
         try:
-            await self._ws.send(json.dumps(payload))
-            return await asyncio.wait_for(fut, timeout=timeout or self.DEFAULT_TIMEOUT)
+            try:
+                await ws.send(json.dumps(payload))
+            except Exception as exc:  # noqa: BLE001
+                # Send failed: the socket is dead even though we still held it.
+                self._pending.pop(req_id, None)
+                self.clear_extension(ws)
+                self._failed_count += 1
+                self._last_error = "extension_disconnected"
+                logger.warning("send failed, socket dropped: %s", exc)
+                self.note_transport_failure("extension_disconnected")
+                return {"error": "extension_disconnected"}
+            res = await asyncio.wait_for(fut, timeout=timeout or self.DEFAULT_TIMEOUT)
+            self.note_ok()
+            return res
         except asyncio.TimeoutError:
             self._pending.pop(req_id, None)
             self._failed_count += 1
             self._last_error = "timeout"
+            if self._ws is ws or self._ws is None:
+                self.note_transport_failure("timeout")
             return {"error": "timeout"}
         except ConnectionError as exc:
             self._pending.pop(req_id, None)
             self._failed_count += 1
             self._last_error = str(exc)
+            if self._ws is ws or self._ws is None:  # not a reconnect swap
+                self.note_transport_failure(str(exc))
             return {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001
             self._pending.pop(req_id, None)
             self._failed_count += 1
             self._last_error = str(exc)
+            if self._ws is ws or self._ws is None:
+                self.note_transport_failure("extension_disconnected")
             return {"error": str(exc)}
 
     async def api_request(
@@ -496,6 +573,8 @@ class FlowClient:
             "success_count": self._success_count,
             "failed_count": self._failed_count,
             "last_error": self._last_error,
+            "healthy": self.healthy,
+            "idle_s": round(self.idle_s, 1),
         }
 
 

@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/boards", tags=["board-projects"])
 
+# Errors that mean "this bridge is unresponsive", not "Google refused".
+TRANSPORT_ERRORS = ("timeout", "extension_disconnected")
+MAX_ACCOUNT_TRIES = 3
+
 
 @router.get("/{board_id}/project")
 def get_board_project(board_id: int):
@@ -35,23 +39,46 @@ def get_board_project(board_id: int):
 async def ensure_board_project(board_id: int):
     # Cheap path: DB hit only. With several Google accounts connected each
     # account gets its own project for the board (projects are per account).
-    account = account_projects.current_account()
     with get_session() as s:
         board = s.get(Board, board_id)
         if not board:
             raise HTTPException(404, "board not found")
         board_name = board.name
-    existing_pid = account_projects.bound_project(board_id, account)
-    if existing_pid is not None:
-        return {"flow_project_id": existing_pid, "created": False}
 
-    # Release the session before the extension round-trip.
-    resp = await get_flow_sdk().create_project(title=board_name or "Untitled")
+    # 19/12/2026: a transport failure (timeout / lost socket) parks the account
+    # in the pool (FlowClient health), so current_account() moves to another
+    # healthy bridge on the next loop turn instead of failing every call.
+    tried: list[str] = []
+    resp: dict = {}
+    account = None
+    for _ in range(MAX_ACCOUNT_TRIES):
+        account = account_projects.current_account()
+        existing_pid = account_projects.bound_project(board_id, account)
+        if existing_pid is not None:
+            return {"flow_project_id": existing_pid, "created": False}
+        if (account or "") in tried:
+            break
+        tried.append(account or "")
+        # Release the session before the extension round-trip.
+        resp = await get_flow_sdk().create_project(title=board_name or "Untitled")
+        if not resp.get("error"):
+            break
+        if resp["error"] not in TRANSPORT_ERRORS:
+            # Surface the extension/TRPC error cleanly to the caller.
+            raise HTTPException(
+                status_code=502,
+                detail={"message": resp["error"], "raw": resp.get("raw")},
+            )
     if resp.get("error"):
-        # Surface the extension/TRPC error cleanly to the caller.
         raise HTTPException(
-            status_code=502,
-            detail={"message": resp["error"], "raw": resp.get("raw")},
+            status_code=503,
+            detail={
+                "code": "flow_account_unavailable",
+                "message": resp["error"],
+                "account": account,
+                "tried": [t for t in tried if t],
+                "raw": resp.get("raw"),
+            },
         )
     flow_project_id = resp.get("project_id")
     if not isinstance(flow_project_id, str) or not flow_project_id:
