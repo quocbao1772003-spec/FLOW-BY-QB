@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconSearch, IconClose } from "../../canvas/icons";
 import { DOW_VI, fmtDay, fmtShort, mlApi, mlMedia, modelLabel, occColor, occLabel, offerLabel, type MlCalendar, type MlCard, type MlDetail, type MlFacetItem, type MlFacets, type MlMeta, type MlQuery, type MlTemplate } from "./api";
 import { MailLightbox } from "./Lightbox";
+import { HandoraMails, Metrics, USED_BY, useDash, type Ch } from "./DashViews";
 import "../design-library/design-library.css";
 import "../ads-shared/ads-tokens.css";
 import "./mail-library.css";
 
 // Thư viện mail — mail đối thủ từ Milled. 3 tab: Thư viện | Lịch gửi | Khuôn. Trạng thái nằm trên hash #ml?... để chia sẻ link.
 
-type View = "lib" | "cal" | "tpl";
-interface St extends MlQuery { view: View; key: string | null; day?: string }
+type View = "lib" | "cal" | "tpl" | "hd" | "dash";
+interface St extends MlQuery { view: View; key: string | null; day?: string; ch?: Ch }
 const FIELDS: (keyof MlQuery)[] = ["brand", "template", "occasion", "offer_type", "month", "has_model", "d0", "d1", "q"];
 const PER = 48;
 
@@ -17,7 +18,7 @@ function readHash(): St {
   const raw = window.location.hash.startsWith("#ml") ? window.location.hash.slice(4).replace(/^\?/, "") : "";
   const p = new URLSearchParams(raw);
   const v = p.get("v");
-  const s: St = { view: v === "cal" || v === "tpl" ? v : "lib", key: p.get("k"), day: p.get("day") || undefined };
+  const s: St = { view: v === "cal" || v === "tpl" || v === "hd" || v === "dash" ? v : "lib", key: p.get("k"), day: p.get("day") || undefined, ch: (p.get("ch") as Ch) || undefined };
   for (const f of FIELDS) { const x = p.get(f); if (x) s[f] = x; }
   return s;
 }
@@ -26,6 +27,7 @@ function writeHash(s: St, push: boolean) {
   if (s.view !== "lib") p.set("v", s.view);
   for (const f of FIELDS) if (s[f]) p.set(f, String(s[f]));
   if (s.day) p.set("day", s.day);
+  if (s.ch) p.set("ch", s.ch);
   if (s.key) p.set("k", s.key);
   const t = p.toString();
   const url = t ? `#ml?${t}` : "#ml";
@@ -79,6 +81,7 @@ function FacetGroup({ title, items, on, onPick, label }: { title: string; items:
 }
 
 export function MailLibraryPage() {
+  useDash();
   const [st, setSt] = useState<St>(() => readHash());
   const [meta, setMeta] = useState<MlMeta | null>(null);
   const [facets, setFacets] = useState<MlFacets | null>(null);
@@ -166,13 +169,19 @@ export function MailLibraryPage() {
           <button type="button" className={st.view === "lib" ? "on" : ""} onClick={() => update({ view: "lib", key: null, day: undefined })}>Thư viện</button>
           <button type="button" className={st.view === "cal" ? "on" : ""} onClick={() => update({ view: "cal", key: null })}>Lịch gửi</button>
           <button type="button" className={st.view === "tpl" ? "on" : ""} onClick={() => update({ view: "tpl", key: null })}>Khuôn</button>
+          <button type="button" className={st.view === "hd" ? "on" : ""} onClick={() => update({ view: "hd", key: null })}>Mail Handora</button>
+          <button type="button" className={st.view === "dash" ? "on" : ""} onClick={() => update({ view: "dash", key: null })}>Số liệu</button>
         </div>
       </header>
 
       {error && <p className="page__empty dl-error">✗ {error}</p>}
       {meta?.missing && <p className="page__empty">{meta.note || "Chưa có dữ liệu Thư viện mail trên server."}</p>}
 
-      {st.view === "cal" ? (
+      {st.view === "hd" ? (
+        <HandoraMails onRef={(k) => update({ view: "lib", key: k })} />
+      ) : st.view === "dash" ? (
+        <Metrics ch={st.ch || "flow"} onCh={(c) => update({ ch: c })} />
+      ) : st.view === "cal" ? (
         <CalendarView brands={brands} brand={st.brand} onBrand={(b) => update({ brand: b })} day={st.day} onDay={(d) => update({ day: d })} onOpen={openMail} />
       ) : st.view === "tpl" ? (
         <TemplatesView brands={brands} brand={st.brand} onBrand={(b) => update({ brand: b })} onPick={(t) => update({ view: "lib", template: t, key: null })} onOpen={openMail} />
@@ -227,7 +236,7 @@ export function MailLibraryPage() {
           </div>
         </>
       )}
-      {st.key && <MailLightbox d={detail} onClose={closeMail} onFilter={filterFromLb} />}
+      {st.key && <MailLightbox d={detail} onClose={closeMail} onFilter={filterFromLb} usedBy={USED_BY[st.key] || null} />}
     </div>
   );
 }

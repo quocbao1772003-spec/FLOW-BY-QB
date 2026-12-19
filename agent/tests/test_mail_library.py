@@ -115,3 +115,13 @@ def test_media(client, mlib):
     assert client.get("/api/ml/media/thumb/glam/a.jpg").status_code == 200
     assert client.get("/api/ml/media/thumb/glam/nope.jpg").status_code == 404
     assert client.get("/api/ml/media/..%2F..%2Fsecret.txt").status_code in (400, 404)
+
+
+def test_dash_404_then_served(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(ml, "ML_DIR", tmp_path)
+    assert client.get("/api/ml/dash").status_code == 404
+    (tmp_path / "dash.json").write_text(json.dumps({"note": "n", "mails": [], "avg": {}, "source": "local"}), encoding="utf-8")
+    r = client.get("/api/ml/dash")
+    assert r.status_code == 200 and r.json()["source"] == "local"
+    (tmp_path / "dash.json").write_text("{bad", encoding="utf-8")
+    assert client.get("/api/ml/dash").status_code == 404
